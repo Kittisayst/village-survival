@@ -1,5 +1,10 @@
 import EasyStar from 'easystarjs';
-import { CellOccupantType, GridCell, NatureNodeEntity } from '../types/game.types';
+import {
+  BuildingEntity,
+  CellOccupantType,
+  GridCell,
+  NatureNodeEntity,
+} from '../types/game.types';
 
 export const GRID_SIZE = 50; // 50x50 cells (from 0 to 49)
 // An enemy walks up to this many extra cells to an opening before breaking a wall instead
@@ -230,6 +235,16 @@ export class GridManager {
       }
     }
     this.syncPathfinderGrid();
+  }
+
+  /** Marks a building's footprint. Farms are walkable; a campfire only blocks the fire itself. */
+  public occupyBuilding(b: BuildingEntity): void {
+    const [w, d] = b.size;
+    const walkable = b.type === 'farm' || b.type === 'campfire';
+    this.occupyRect(b.gridX, b.gridZ, w, d, 'building', b.id, walkable);
+    if (b.type === 'campfire') {
+      this.occupyRect(b.gridX + 1, b.gridZ + 1, 1, 1, 'building', b.id, false);
+    }
   }
 
   public clearRect(gridX: number, gridZ: number, width: number, depth: number): void {

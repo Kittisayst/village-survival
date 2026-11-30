@@ -14,10 +14,12 @@ import {
   Sun,
   Moon,
   Thermometer,
+  Save,
 } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import { BUILDINGS_CONFIG, isVillageCenter } from '../../data/buildingsConfig';
+import { saveGame } from '../../engine/SaveSystem';
 import { Season } from '../../types/game.types';
 
 const SEASON_LABELS: Record<Season, { label: string; color: string }> = {
@@ -43,6 +45,7 @@ export const TopBar: React.FC = () => {
   const showGridLines = useUIStore((s) => s.showGridLines);
   const toggleGridLines = useUIStore((s) => s.toggleGridLines);
   const resetCamera = useUIStore((s) => s.resetCamera);
+  const showNotification = useUIStore((s) => s.showNotification);
 
   const maxPopulation = buildings.reduce((acc, b) => {
     if (!b.isConstructed) return acc;
@@ -184,6 +187,17 @@ export const TopBar: React.FC = () => {
           className="p-1.5 rounded-lg text-slate-300 hover:bg-slate-800 transition cursor-pointer"
         >
           <Compass className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={() => {
+            if (saveGame()) showNotification('💾 ບັນທຶກເກມແລ້ວ');
+          }}
+          disabled={!buildings.some(isVillageCenter)}
+          title="ບັນທຶກເກມ"
+          className="p-1.5 rounded-lg text-slate-300 hover:bg-slate-800 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Save className="w-4 h-4" />
         </button>
 
         <div className="h-4 w-px bg-slate-700 mx-1" />

@@ -5,6 +5,8 @@ import { BuildMenu } from './components/ui/BuildMenu';
 import { Inspector } from './components/ui/Inspector';
 import { JobPanel } from './components/ui/JobPanel';
 import { GameOverModal } from './components/ui/GameOverModal';
+import { StartMenu } from './components/ui/StartMenu';
+import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
 import { useUIStore } from './store/useUIStore';
 
@@ -15,6 +17,26 @@ export const App: React.FC = () => {
   useEffect(() => {
     initNewGame();
   }, [initNewGame]);
+
+  useEffect(() => {
+    // Save when the player closes or switches away from the page
+    const saveIfHidden = () => {
+      if (document.visibilityState === 'hidden') saveGame();
+    };
+    document.addEventListener('visibilitychange', saveIfHidden);
+    window.addEventListener('pagehide', saveGame);
+
+    // A lost village cannot be resumed
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.gameStatus === 'gameover' && previous.gameStatus !== 'gameover') clearSave();
+    });
+
+    return () => {
+      document.removeEventListener('visibilitychange', saveIfHidden);
+      window.removeEventListener('pagehide', saveGame);
+      unsubscribe();
+    };
+  }, []);
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
@@ -39,6 +61,9 @@ export const App: React.FC = () => {
 
       {/* Victory / Game Over Modal */}
       <GameOverModal />
+
+      {/* Continue or start over, when a save exists */}
+      <StartMenu />
 
       {/* 3D WebGL Viewport */}
       <GameScene />

@@ -294,10 +294,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       attackCooldown: 0,
     };
 
-    const walkable = type === 'farm' || isCampfire;
-    gridManager.occupyRect(gridX, gridZ, w, d, 'building', id, walkable);
-    // People sit around the fire but not in it
-    if (isCampfire) gridManager.occupyRect(gridX + 1, gridZ + 1, 1, 1, 'building', id, false);
+    gridManager.occupyBuilding(newBuilding);
 
     set({
       resources: newResources,
@@ -339,8 +336,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         maxHp: hall.maxHp,
         hallProgress: undefined,
       };
-      const [w, d] = target.size;
-      gridManager.occupyRect(target.gridX, target.gridZ, w, d, 'building', target.id, false);
+      gridManager.occupyBuilding(updated);
     }
 
     set({

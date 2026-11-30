@@ -1,6 +1,7 @@
 import React from 'react';
 import { Trophy, Skull, RotateCcw, Infinity as InfinityIcon } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
+import { clearSave } from '../../engine/SaveSystem';
 
 export const GameOverModal: React.FC = () => {
   const gameStatus = useGameStore((s) => s.gameStatus);
@@ -77,7 +78,10 @@ export const GameOverModal: React.FC = () => {
           )}
 
           <button
-            onClick={initNewGame}
+            onClick={() => {
+              clearSave();
+              initNewGame();
+            }}
             className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />

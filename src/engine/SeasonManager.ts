@@ -2,6 +2,7 @@ import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { Season } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
+import { saveGame } from './SaveSystem';
 
 /**
  * Phase 3.1 & 3.4:
@@ -80,6 +81,8 @@ export class SeasonManager {
       this.checkDailyPopulationGrowth();
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
       useGameStore.getState().checkVictoryOrDefeat();
+      // Autosave last, so a reload cannot skip the new day's raid
+      saveGame();
     }
   }
 
