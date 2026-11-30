@@ -1,12 +1,13 @@
 import React, { Suspense } from 'react';
 import { ThreeEvent } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { Html, useGLTF } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
 import { gridManager } from '../../engine/GridManager';
 import { BuildingEntity } from '../../types/game.types';
 import { CampfireModel } from './CampfireModel';
+import { GltfModel, modelUrl } from './GltfModel';
 
 const ConstructionScaffolding: React.FC<{
   w: number;
@@ -69,6 +70,11 @@ const CampfireMesh: React.FC = () => (
   </group>
 );
 
+// Built in art/blender/house.blend; winter puts snow on the roof
+const HOUSE_MODELS = [1, 2, 3].map((level) => modelUrl(`buildings/house_lv${level}.glb`));
+HOUSE_MODELS.forEach((url) => useGLTF.preload(url));
+const SNOW_ROOF = { Roof: '#f1f5f9' };
+
 const BuildingMesh: React.FC<{
   building: BuildingEntity;
   season: 'spring' | 'summer' | 'autumn' | 'winter';
@@ -94,7 +100,7 @@ const BuildingMesh: React.FC<{
       )}
 
       {/* Stone Foundation Plinth */}
-      {building.type !== 'campfire' && (
+      {building.type !== 'campfire' && !(building.type === 'house' && building.isConstructed) && (
         <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
           <boxGeometry args={[w * 0.94, 0.16, d * 0.94]} />
           <meshStandardMaterial color="#57534e" roughness={0.9} />
@@ -121,6 +127,13 @@ const BuildingMesh: React.FC<{
           progress={building.constructionProgress}
           nameLao={config.nameLao}
         />
+      ) : building.type === 'house' ? (
+        <Suspense fallback={null}>
+          <GltfModel
+            url={HOUSE_MODELS[building.level - 1]}
+            tints={isWinter ? SNOW_ROOF : undefined}
+          />
+        </Suspense>
       ) : building.type === 'farm' ? (
         <group position={[0, 0.16, 0]}>
           <mesh position={[0, 0.05, 0]} receiveShadow>
