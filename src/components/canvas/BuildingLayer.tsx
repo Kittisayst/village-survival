@@ -1,12 +1,12 @@
-import React, { useRef } from 'react';
-import { ThreeEvent, useFrame } from '@react-three/fiber';
-import * as THREE from 'three';
+import React, { Suspense } from 'react';
+import { ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
 import { gridManager } from '../../engine/GridManager';
 import { BuildingEntity } from '../../types/game.types';
+import { CampfireModel } from './CampfireModel';
 
 const ConstructionScaffolding: React.FC<{
   w: number;
@@ -60,57 +60,14 @@ const ConstructionScaffolding: React.FC<{
   );
 };
 
-const CampfireMesh: React.FC = () => {
-  const flameRef = useRef<THREE.Group>(null);
-
-  useFrame(({ clock }) => {
-    if (!flameRef.current) return;
-    const t = clock.getElapsedTime();
-    flameRef.current.scale.y = 1 + Math.sin(t * 9) * 0.12 + Math.sin(t * 23) * 0.06;
-  });
-
-  return (
-    <group>
-      {/* Trampled earth around the fire */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} receiveShadow>
-        <circleGeometry args={[1.45, 32]} />
-        <meshStandardMaterial color="#57432b" roughness={1} />
-      </mesh>
-
-      {/* Stone ring */}
-      {Array.from({ length: 8 }, (_, i) => {
-        const a = (i / 8) * Math.PI * 2;
-        return (
-          <mesh key={i} position={[Math.cos(a) * 0.45, 0.08, Math.sin(a) * 0.45]} castShadow>
-            <dodecahedronGeometry args={[0.12, 0]} />
-            <meshStandardMaterial color="#78716c" roughness={0.9} />
-          </mesh>
-        );
-      })}
-
-      {/* Crossed logs */}
-      {[0, Math.PI / 3, -Math.PI / 3].map((angle) => (
-        <mesh key={angle} position={[0, 0.12, 0]} rotation={[Math.PI / 2, 0, angle]} castShadow>
-          <cylinderGeometry args={[0.07, 0.07, 0.7, 6]} />
-          <meshStandardMaterial color="#78350f" roughness={0.9} />
-        </mesh>
-      ))}
-
-      <group ref={flameRef} position={[0, 0.15, 0]}>
-        <mesh position={[0, 0.3, 0]}>
-          <coneGeometry args={[0.25, 0.65, 8]} />
-          <meshBasicMaterial color="#f97316" />
-        </mesh>
-        <mesh position={[0, 0.22, 0.08]}>
-          <coneGeometry args={[0.14, 0.42, 8]} />
-          <meshBasicMaterial color="#fde047" />
-        </mesh>
-      </group>
-
-      <pointLight position={[0, 1, 0]} color="#fb923c" intensity={6} distance={9} />
-    </group>
-  );
-};
+const CampfireMesh: React.FC = () => (
+  <group>
+    <Suspense fallback={null}>
+      <CampfireModel />
+    </Suspense>
+    <pointLight position={[0, 1, 0]} color="#fb923c" intensity={6} distance={9} />
+  </group>
+);
 
 const BuildingMesh: React.FC<{
   building: BuildingEntity;
