@@ -1,4 +1,4 @@
-import { BUILDINGS_CONFIG } from '../data/buildingsConfig';
+import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import {
@@ -219,7 +219,7 @@ export class CombatSystem {
           } else if (targetBuilding) {
             targetBuilding.hp = Math.max(0, targetBuilding.hp - enemy.damage);
             // Bandits steal a small amount of resources when hitting Town Hall
-            if (targetBuilding.type === 'town_hall' && enemy.type.startsWith('bandit')) {
+            if (isVillageCenter(targetBuilding) && enemy.type.startsWith('bandit')) {
               useGameStore.getState().consumeResource('food', 2);
             }
             if (
@@ -263,7 +263,7 @@ export class CombatSystem {
         const b = currentState.buildings.find((item) => item.id === bid);
         if (!b) continue;
 
-        if (b.type === 'town_hall') {
+        if (isVillageCenter(b)) {
           currentState.checkVictoryOrDefeat();
           return;
         }

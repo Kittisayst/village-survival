@@ -1,6 +1,34 @@
-import { BuildingConfig, BuildingType } from '../types/game.types';
+import { BuildingConfig, BuildingEntity, BuildingType, Resources } from '../types/game.types';
+
+export const CAMPFIRE_UPGRADE_COST: Partial<Resources> = { wood: 60, stone: 30 };
+
+/** The heart of the village: the campfire, or the Town Hall it grows into. */
+export const isVillageCenter = (b: BuildingEntity): boolean =>
+  b.type === 'campfire' || b.type === 'town_hall';
+
+/** Something builders still have to work on. */
+export const isBuildSite = (b: BuildingEntity): boolean =>
+  !b.isConstructed || b.hallProgress !== undefined;
 
 export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
+  campfire: {
+    type: 'campfire',
+    nameLao: 'ກອງໄຟ',
+    nameEn: 'Campfire',
+    category: 'housing',
+    size: [3, 3],
+    color: '#ea580c',
+    accentColor: '#78350f',
+    height: 1.0,
+    levels: [
+      {
+        level: 1,
+        maxHp: 300,
+        cost: {},
+        description: 'ໃຈກາງໝູ່ບ້ານຊົ່ວຄາວ: ເກັບຊັບພະຍາກອນ ແລະ ໃຫ້ຄົນບໍ່ມີເຮືອນຜີງໄຟ',
+      },
+    ],
+  },
   town_hall: {
     type: 'town_hall',
     nameLao: 'ສາງກາງໝູ່ບ້ານ',

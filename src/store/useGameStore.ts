@@ -13,7 +13,12 @@ import {
   Season,
   VillagerEntity,
 } from '../types/game.types';
-import { BUILDINGS_CONFIG } from '../data/buildingsConfig';
+import {
+  BUILDINGS_CONFIG,
+  CAMPFIRE_UPGRADE_COST,
+  isBuildSite,
+  isVillageCenter,
+} from '../data/buildingsConfig';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
@@ -130,57 +135,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   initNewGame: () => {
     gridManager.resetGrid();
 
-    const thConfig = BUILDINGS_CONFIG.town_hall;
-    const thX = 24;
-    const thZ = 24;
-    const townHall: BuildingEntity = {
-      id: 'building_town_hall_main',
-      type: 'town_hall',
-      gridX: thX,
-      gridZ: thZ,
-      size: thConfig.size,
-      rotation: 0,
-      level: 1,
-      hp: thConfig.levels[0].maxHp,
-      maxHp: thConfig.levels[0].maxHp,
-      isConstructed: true,
-      constructionProgress: 100,
-    };
-
-    gridManager.occupyRect(
-      thX,
-      thZ,
-      thConfig.size[0],
-      thConfig.size[1],
-      'building',
-      townHall.id,
-      false
-    );
-
-    const houseConfig = BUILDINGS_CONFIG.house;
-    const starterHouse: BuildingEntity = {
-      id: 'building_house_starter',
-      type: 'house',
-      gridX: 21,
-      gridZ: 24,
-      size: houseConfig.size,
-      rotation: 0,
-      level: 1,
-      hp: houseConfig.levels[0].maxHp,
-      maxHp: houseConfig.levels[0].maxHp,
-      isConstructed: true,
-      constructionProgress: 100,
-    };
-    gridManager.occupyRect(
-      starterHouse.gridX,
-      starterHouse.gridZ,
-      starterHouse.size[0],
-      starterHouse.size[1],
-      'building',
-      starterHouse.id,
-      false
-    );
-
     const natureNodes = gridManager.generateNatureNodes();
 
     const makeVillager = (
@@ -226,14 +180,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       season: 'spring',
       timeOfDay: 0.28,
       temperature: 22,
-      gameSpeed: 1,
+      gameSpeed: 0,
       gameStatus: 'playing',
       gameOverReason: undefined,
       bossDefeated: false,
       wavesCleared: 0,
       enemiesKilled: 0,
       rallyPoint: null,
-      buildings: [townHall, starterHouse],
+      buildings: [],
       natureNodes,
       villagers: initialVillagers,
       enemies: [],
@@ -243,7 +197,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
   },
 
-  setGameSpeed: (speed) => set({ gameSpeed: speed }),
+  setGameSpeed: (speed) => {
+    // Time does not start before the village has a campfire
+    if (!get().buildings.some(isVillageCenter)) return;
+    set({ gameSpeed: speed });
+  },
 
   continueEndlessMode: () => set({ gameStatus: 'endless', gameSpeed: 1 }),
 
@@ -294,11 +252,15 @@ export const useGameStore = create<GameState>((set, get) => ({
     const config = BUILDINGS_CONFIG[type];
     const level1 = config.levels[0];
 
-    if (type === 'town_hall' && state.buildings.some((b) => b.type === 'town_hall')) {
-      return {
-        ok: false,
-        reason: 'ສາງກາງໝູ່ບ້ານ (Town Hall) ສາມາດມີໄດ້ພຽງ 1 ຫຼັງເທົ່ານັ້ນ!',
-      };
+    const founded = state.buildings.some(isVillageCenter);
+    if (!founded && type !== 'campfire') {
+      return { ok: false, reason: 'ຕ້ອງວາງກອງໄຟກ່ອນ!' };
+    }
+    if (type === 'town_hall') {
+      return { ok: false, reason: 'ສາງກາງໝູ່ບ້ານໄດ້ຈາກການອັບເກດກອງໄຟ!' };
+    }
+    if (type === 'campfire' && founded) {
+      return { ok: false, reason: 'ກອງໄຟ/ສາງກາງ ມີໄດ້ພຽງ 1 ບ່ອນເທົ່ານັ້ນ!' };
     }
 
     if (!state.canAfford(level1.cost)) {
@@ -316,6 +278,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     const id = `building_${type}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const isCampfire = type === 'campfire';
     const newBuilding: BuildingEntity = {
       id,
       type,
@@ -324,20 +287,23 @@ export const useGameStore = create<GameState>((set, get) => ({
       size: [w, d],
       rotation,
       level: 1,
-      hp: Math.floor(level1.maxHp * 0.25),
+      hp: isCampfire ? level1.maxHp : Math.floor(level1.maxHp * 0.25),
       maxHp: level1.maxHp,
-      isConstructed: false,
-      constructionProgress: 0,
+      isConstructed: isCampfire,
+      constructionProgress: isCampfire ? 100 : 0,
       attackCooldown: 0,
     };
 
-    const walkable = type === 'farm';
+    const walkable = type === 'farm' || isCampfire;
     gridManager.occupyRect(gridX, gridZ, w, d, 'building', id, walkable);
+    // People sit around the fire but not in it
+    if (isCampfire) gridManager.occupyRect(gridX + 1, gridZ + 1, 1, 1, 'building', id, false);
 
     set({
       resources: newResources,
       buildings: [...state.buildings, newBuilding],
       gridVersion: state.gridVersion + 1,
+      ...(isCampfire ? { gameSpeed: 1 as const } : {}),
     });
 
     return { ok: true, buildingId: id };
@@ -345,22 +311,43 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   advanceBuildingConstruction: (buildingId, progressAmount) => {
     const state = get();
-    let completedNow = false;
-    const updated = state.buildings.map((b) => {
-      if (b.id !== buildingId || b.isConstructed) return b;
-      const nextProgress = Math.min(100, b.constructionProgress + progressAmount);
-      const isDone = nextProgress >= 100;
-      if (isDone) completedNow = true;
-      return {
-        ...b,
-        constructionProgress: nextProgress,
-        isConstructed: isDone,
-        hp: isDone ? b.maxHp : Math.max(b.hp, Math.floor((nextProgress / 100) * b.maxHp)),
-      };
-    });
+    const target = state.buildings.find((b) => b.id === buildingId);
+    if (!target || !isBuildSite(target)) return false;
 
-    set({ buildings: updated });
-    return completedNow;
+    const isHallUpgrade = target.hallProgress !== undefined;
+    const current = isHallUpgrade ? target.hallProgress! : target.constructionProgress;
+    const next = Math.min(100, current + progressAmount);
+    const done = next >= 100;
+
+    let updated: BuildingEntity;
+    if (!isHallUpgrade) {
+      updated = {
+        ...target,
+        constructionProgress: next,
+        isConstructed: done,
+        hp: done ? target.maxHp : Math.max(target.hp, Math.floor((next / 100) * target.maxHp)),
+      };
+    } else if (!done) {
+      updated = { ...target, hallProgress: next };
+    } else {
+      const hall = BUILDINGS_CONFIG.town_hall.levels[0];
+      updated = {
+        ...target,
+        type: 'town_hall',
+        level: 1,
+        hp: hall.maxHp,
+        maxHp: hall.maxHp,
+        hallProgress: undefined,
+      };
+      const [w, d] = target.size;
+      gridManager.occupyRect(target.gridX, target.gridZ, w, d, 'building', target.id, false);
+    }
+
+    set({
+      buildings: state.buildings.map((b) => (b.id === buildingId ? updated : b)),
+      ...(isHallUpgrade && done ? { gridVersion: state.gridVersion + 1 } : {}),
+    });
+    return done;
   },
 
   repairBuilding: (buildingId, amount) => {
@@ -379,6 +366,26 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     if (!building.isConstructed) {
       return { ok: false, reason: 'ຕ້ອງລໍຖ້າໃຫ້ຊ່າງກໍ່ສ້າງອາຄານນີ້ໃຫ້ສຳເລັດກ່ອນ!' };
+    }
+
+    if (building.type === 'campfire') {
+      if (building.hallProgress !== undefined) {
+        return { ok: false, reason: 'ກຳລັງສ້າງສາງກາງຢູ່ແລ້ວ!' };
+      }
+      if (!state.canAfford(CAMPFIRE_UPGRADE_COST)) {
+        return { ok: false, reason: 'ຊັບພະຍາກອນບໍ່ພຽງພໍສຳລັບການອັບເກດ!' };
+      }
+      const paid = { ...state.resources };
+      for (const [key, val] of Object.entries(CAMPFIRE_UPGRADE_COST)) {
+        paid[key as keyof Resources] -= val ?? 0;
+      }
+      set({
+        resources: paid,
+        buildings: state.buildings.map((b) =>
+          b.id === buildingId ? { ...b, hallProgress: 0 } : b
+        ),
+      });
+      return { ok: true };
     }
 
     const config = BUILDINGS_CONFIG[building.type];
@@ -427,8 +434,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     const building = state.buildings.find((b) => b.id === buildingId);
     if (!building) return { ok: false, reason: 'ບໍ່ພົບອາຄານ' };
 
-    if (building.type === 'town_hall') {
-      return { ok: false, reason: 'ບໍ່ສາມາດທຸບສາງກາງໝູ່ບ້ານ (Town Hall) ໄດ້!' };
+    if (isVillageCenter(building)) {
+      return { ok: false, reason: 'ບໍ່ສາມາດທຸບໃຈກາງໝູ່ບ້ານໄດ້!' };
     }
 
     const config = BUILDINGS_CONFIG[building.type];
@@ -723,12 +730,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     if (state.gameStatus === 'gameover') return;
 
-    const townHall = state.buildings.find((b) => b.type === 'town_hall');
-    if (!townHall || townHall.hp <= 0) {
+    const center = state.buildings.find(isVillageCenter);
+    if (center && center.hp <= 0) {
       set({
         gameStatus: 'gameover',
         gameSpeed: 0,
-        gameOverReason: 'ສາງກາງໝູ່ບ້ານ (Town Hall) ຖືກໂຈນປ່າທຳລາຍຈົນໝົດສິ້ນ!',
+        gameOverReason: 'ໃຈກາງໝູ່ບ້ານຖືກທຳລາຍຈົນໝົດສິ້ນ!',
       });
       return;
     }
@@ -745,7 +752,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     // GDD Section 8 Victory: Survive 3 years (or reach Year 3+), Town Hall Lv.3, and defeat Bandit Boss
     if (
       state.gameStatus === 'playing' &&
-      townHall.level >= 3 &&
+      center?.type === 'town_hall' &&
+      center.level >= 3 &&
       state.bossDefeated &&
       state.year >= 3
     ) {

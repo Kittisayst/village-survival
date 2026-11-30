@@ -23,6 +23,7 @@ export const Terrain: React.FC = () => {
   const showGridLines = useUIStore((s) => s.showGridLines);
   const setHoveredGridCell = useUIStore((s) => s.setHoveredGridCell);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
+  const selectBuildType = useUIStore((s) => s.selectBuildType);
   const selectNature = useUIStore((s) => s.selectNature);
   const selectVillager = useUIStore((s) => s.selectVillager);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
@@ -71,6 +72,8 @@ export const Terrain: React.FC = () => {
       const result = placeBuilding(selectedBuildType, gx, gz, buildRotation);
       if (!result.ok && result.reason) {
         showNotification(result.reason);
+      } else if (selectedBuildType === 'campfire') {
+        selectBuildType(null);
       }
     } else {
       selectBuilding(null);

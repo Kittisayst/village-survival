@@ -14,7 +14,11 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
-import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import {
+  BUILDINGS_CONFIG,
+  CAMPFIRE_UPGRADE_COST,
+  isVillageCenter,
+} from '../../data/buildingsConfig';
 import { JOB_LIST, JOBS_CONFIG } from '../../data/jobsConfig';
 import { Resources } from '../../types/game.types';
 
@@ -204,8 +208,51 @@ export const Inspector: React.FC = () => {
           </div>
         )}
 
+        {/* Campfire -> Town Hall */}
+        {building.type === 'campfire' && (
+          <div className="border-t border-slate-800 pt-3">
+            {building.hallProgress === undefined ? (
+              <>
+                <div className="text-xs text-amber-300 font-medium mb-2.5">
+                  ຄ່າໃຊ້ຈ່າຍ: {formatCost(CAMPFIRE_UPGRADE_COST)}
+                </div>
+                <button
+                  onClick={() => {
+                    const res = upgradeBuilding(building.id);
+                    if (res.ok) showNotification('ຊ່າງກໍ່ສ້າງຈະມາສ້າງສາງກາງ!');
+                    else if (res.reason) showNotification(res.reason);
+                  }}
+                  disabled={!canAfford(CAMPFIRE_UPGRADE_COST)}
+                  className={`w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer ${
+                    canAfford(CAMPFIRE_UPGRADE_COST)
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md'
+                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <ArrowUpCircle className="w-4 h-4" />
+                  ອັບເກດເປັນສາງກາງໝູ່ບ້ານ
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="text-xs text-amber-200 mb-2">
+                  ກຳລັງສ້າງສາງກາງ: <strong>{building.hallProgress}%</strong>
+                </div>
+                {import.meta.env.DEV && (
+                  <button
+                    onClick={() => advanceBuildingConstruction(building.id, 35)}
+                    className="w-full py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs cursor-pointer"
+                  >
+                    ຊ່ວຍເລັ່ງກໍ່ສ້າງ (+35%)
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {/* Upgrade Section */}
-        {building.isConstructed && (
+        {building.isConstructed && building.type !== 'campfire' && (
           <>
             {nextLevelCfg ? (
               <div className="border-t border-slate-800 pt-3 mb-3">
@@ -237,7 +284,7 @@ export const Inspector: React.FC = () => {
           </>
         )}
 
-        {building.type !== 'town_hall' && (
+        {!isVillageCenter(building) && (
           <button
             onClick={handleDemolish}
             className="w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 bg-rose-950/70 hover:bg-rose-900 border border-rose-700/60 text-rose-200 transition cursor-pointer"

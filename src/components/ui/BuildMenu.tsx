@@ -9,7 +9,11 @@ import {
   Flag,
   Swords,
 } from 'lucide-react';
-import { BUILDING_LIST, BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import {
+  BUILDING_LIST,
+  BUILDINGS_CONFIG,
+  isVillageCenter,
+} from '../../data/buildingsConfig';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { BuildingCategory, BuildingConfig } from '../../types/game.types';
@@ -41,8 +45,12 @@ export const BuildMenu: React.FC = () => {
   const setRallyPoint = useGameStore((s) => s.setRallyPoint);
   const spawnBanditWave = useGameStore((s) => s.spawnBanditWave);
 
-  const filteredBuildings = BUILDING_LIST.filter(
-    (b) => b.category === activeBuildCategory && b.type !== 'town_hall'
+  const founded = buildings.some(isVillageCenter);
+  // Before the village is founded the campfire is the only thing that can be built
+  const filteredBuildings = BUILDING_LIST.filter((b) =>
+    founded
+      ? b.category === activeBuildCategory && b.type !== 'town_hall' && b.type !== 'campfire'
+      : b.type === 'campfire'
   );
 
   const formatCost = (b: BuildingConfig) => {
@@ -96,8 +104,14 @@ export const BuildMenu: React.FC = () => {
         </div>
       )}
 
+      {!founded && (
+        <div className="pointer-events-auto bg-orange-950/95 border border-orange-400/70 text-orange-100 px-4 py-2 rounded-full shadow-lg text-xs font-semibold">
+          🔥 ເລີ່ມຕົ້ນ: ເລືອກ "ກອງໄຟ" ແລ້ວຄລິກວາງເທິງແຜນທີ່
+        </div>
+      )}
+
       {/* Building Cards Drawer */}
-      {activeBuildCategory && (
+      {(activeBuildCategory || !founded) && (
         <div className="pointer-events-auto flex items-center gap-2.5 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 p-3 rounded-2xl shadow-2xl">
           {filteredBuildings.map((b) => {
             const isSelected = selectedBuildType === b.type;
@@ -146,6 +160,7 @@ export const BuildMenu: React.FC = () => {
       )}
 
       {/* Bottom Category Tabs, Rally Point & Raid Trigger */}
+      {founded && (
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 px-3 py-2 rounded-2xl shadow-xl">
         <button
           onClick={toggleJobPanel}
@@ -219,6 +234,7 @@ export const BuildMenu: React.FC = () => {
         </button>
         )}
       </div>
+      )}
     </div>
   );
 };

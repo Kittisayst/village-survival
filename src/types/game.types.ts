@@ -5,6 +5,7 @@ export type Resources = Record<ResourceType, number>;
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export type BuildingType =
+  | 'campfire'
   | 'town_hall'
   | 'house'
   | 'farm'
@@ -31,6 +32,7 @@ export type VillagerState =
   | 'RETURN_TO_STORAGE'
   | 'SEEKING_FOOD'
   | 'SEEKING_WARMTH'
+  | 'GATHERING'
   | 'COMBAT';
 
 export type EnemyType = 'wolf' | 'bear' | 'bandit' | 'bandit_boss';
@@ -92,6 +94,7 @@ export interface BuildingEntity {
   isConstructed: boolean;
   constructionProgress: number; // 0 to 100
   attackCooldown?: number;
+  hallProgress?: number; // Campfire only: set while it is being built into the Town Hall
 }
 
 export interface NatureNodeEntity {

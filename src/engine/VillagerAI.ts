@@ -1,4 +1,4 @@
-import { BUILDINGS_CONFIG } from '../data/buildingsConfig';
+import { BUILDINGS_CONFIG, isBuildSite, isVillageCenter } from '../data/buildingsConfig';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
@@ -119,7 +119,26 @@ export class VillagerAIManager {
       }
     }
 
+    const slot = this.homelessSlot(v, index);
+    const night = this.isNight(state.timeOfDay);
+    const canBeCalled =
+      v.state === 'IDLE' || v.state === 'MOVE_TO_TARGET' || v.state === 'WORK';
+    if (slot !== null && night && canBeCalled && v.carryingAmount === 0) {
+      if (this.sendToCampfire(v, slot)) return;
+    }
+
     switch (v.state) {
+      case 'GATHERING': {
+        if (!this.moveAlongPath(v, effectiveSpeed, dt)) break;
+        this.faceCenter(v);
+        v.statusText = '🔥 ນັ່ງອ້ອມກອງໄຟ';
+        if (night && slot !== null) break;
+        // By day, look for work again every couple of seconds
+        v.workTimer += dt;
+        if (v.workTimer >= 2) this.resetToIdle(v, 'ກຳລັງຊອກຫາວຽກ...');
+        break;
+      }
+
       case 'COMBAT': {
         this.handleCombatState(v, effectiveSpeed, dt);
         break;
@@ -173,6 +192,8 @@ export class VillagerAIManager {
         }
 
         this.assignTaskForJob(v);
+        // Nothing to do: homeless villagers wait by the fire
+        if (slot !== null && (v.state as string) === 'IDLE') this.sendToCampfire(v, slot);
         break;
       }
 
@@ -221,6 +242,63 @@ export class VillagerAIManager {
         break;
       }
     }
+  }
+
+  private isNight(timeOfDay: number): boolean {
+    const hour = Math.floor(timeOfDay * 24);
+    return hour < 6 || hour >= 19;
+  }
+
+  /**
+   * Place around the fire for a villager without a home, or null if they have one.
+   * Soldiers and archers stand guard instead.
+   */
+  private homelessSlot(v: VillagerEntity, index: number): number | null {
+    if (v.job === 'soldier' || v.job === 'archer') return null;
+    const capacity = useGameStore.getState().getMaxPopulation();
+    return index >= capacity ? index - capacity : null;
+  }
+
+  /** Walk to a seat around the campfire, or in front of the Town Hall. */
+  private sendToCampfire(v: VillagerEntity, slot: number): boolean {
+    const center = useGameStore.getState().buildings.find(isVillageCenter);
+    if (!center) return false;
+
+    const [cx, cz] = gridManager.gridToWorldCenter(
+      center.gridX,
+      center.gridZ,
+      center.size[0],
+      center.size[1]
+    );
+    const angle = (slot % 8) * (Math.PI / 4);
+    const [x, z] =
+      center.type === 'campfire'
+        ? [cx + Math.cos(angle) * 1.2, cz + Math.sin(angle) * 1.2]
+        : [cx + ((slot % 6) - 2.5) * 0.6, cz + 2.1 + Math.floor(slot / 6) * 0.6];
+
+    const [gx, gz] = gridManager.worldToGrid(x, z);
+    const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+    if (!path) return false;
+
+    v.path = gridManager.isWalkableWorld(x, z) ? [...path, [x, z]] : path;
+    v.state = 'GATHERING';
+    v.targetEntityId = center.id;
+    v.targetType = 'building';
+    v.workTimer = 0;
+    v.statusText = '🔥 ກຳລັງໄປອ້ອມກອງໄຟ';
+    return true;
+  }
+
+  private faceCenter(v: VillagerEntity): void {
+    const center = useGameStore.getState().buildings.find(isVillageCenter);
+    if (!center) return;
+    const [cx, cz] = gridManager.gridToWorldCenter(
+      center.gridX,
+      center.gridZ,
+      center.size[0],
+      center.size[1]
+    );
+    v.rotationY = Math.atan2(cx - v.x, cz - v.z);
   }
 
   /**
@@ -338,7 +416,7 @@ export class VillagerAIManager {
       this.findNearestBuilding(
         v,
         state.buildings.filter(
-          (b) => (b.type === 'town_hall' || b.type === 'house') && b.isConstructed
+          (b) => (isVillageCenter(b) || b.type === 'house') && b.isConstructed
         )
       ) ?? state.buildings[0];
 
@@ -365,11 +443,12 @@ export class VillagerAIManager {
 
   private sendToWarmShelter(v: VillagerEntity): void {
     const state = useGameStore.getState();
+    const homeless = this.homelessSlot(v, state.villagers.indexOf(v)) !== null;
     const house =
       this.findNearestBuilding(
         v,
         state.buildings.filter(
-          (b) => (b.type === 'house' || b.type === 'town_hall') && b.isConstructed
+          (b) => (isVillageCenter(b) || (!homeless && b.type === 'house')) && b.isConstructed
         )
       ) ?? state.buildings[0];
 
@@ -471,7 +550,7 @@ export class VillagerAIManager {
     if (v.job === 'builder') {
       const site = this.findNearestBuilding(
         v,
-        state.buildings.filter((b) => !b.isConstructed)
+        state.buildings.filter(isBuildSite)
       );
       if (site) {
         this.navigateToBuilding(
@@ -484,7 +563,7 @@ export class VillagerAIManager {
 
       const damaged = this.findNearestBuilding(
         v,
-        state.buildings.filter((b) => b.isConstructed && b.hp < b.maxHp)
+        state.buildings.filter((b) => !isBuildSite(b) && b.hp < b.maxHp)
       );
       if (damaged) {
         this.navigateToBuilding(
@@ -571,10 +650,7 @@ export class VillagerAIManager {
     }
 
     // 5. Laborer
-    const unconstructed = this.findNearestBuilding(
-      v,
-      state.buildings.filter((b) => !b.isConstructed)
-    );
+    const unconstructed = this.findNearestBuilding(v, state.buildings.filter(isBuildSite));
     if (unconstructed && !state.villagers.some((other) => other.job === 'builder')) {
       this.navigateToBuilding(v, unconstructed, 'ຊ່ວຍກໍ່ສ້າງອາຄານ');
       return;
@@ -599,13 +675,15 @@ export class VillagerAIManager {
         return;
       }
 
-      if (!b.isConstructed) {
+      if (isBuildSite(b)) {
         const progressGain = v.job === 'builder' ? 25 : 15;
         const finished = state.advanceBuildingConstruction(b.id, progressGain);
         if (finished) {
-          this.resetToIdle(v, `ສ້າງ ${BUILDINGS_CONFIG[b.type].nameLao} ສຳເລັດແລ້ວ!`);
+          const builtType = b.hallProgress !== undefined ? 'town_hall' : b.type;
+          this.resetToIdle(v, `ສ້າງ ${BUILDINGS_CONFIG[builtType].nameLao} ສຳເລັດແລ້ວ!`);
         } else {
-          v.statusText = `ກຳລັງກໍ່ສ້າງ (${Math.min(100, b.constructionProgress + progressGain)}%)`;
+          const progress = b.hallProgress ?? b.constructionProgress;
+          v.statusText = `ກຳລັງກໍ່ສ້າງ (${Math.min(100, progress + progressGain)}%)`;
         }
         return;
       }
@@ -661,7 +739,7 @@ export class VillagerAIManager {
 
   private sendToTownHall(v: VillagerEntity): void {
     const state = useGameStore.getState();
-    const townHall = state.buildings.find((b) => b.type === 'town_hall');
+    const townHall = state.buildings.find(isVillageCenter);
     if (!townHall) {
       if (v.carryingResource && v.carryingAmount > 0) {
         state.depositResource(v.carryingResource, v.carryingAmount);
@@ -766,7 +844,7 @@ export class VillagerAIManager {
     if (v.targetType === 'building') {
       const b = state.buildings.find((item) => item.id === v.targetEntityId);
       if (!b) return false;
-      if (v.job === 'builder' && b.isConstructed && b.hp >= b.maxHp) return false;
+      if (v.job === 'builder' && !isBuildSite(b) && b.hp >= b.maxHp) return false;
       if (b.type === 'farm' && state.season === 'winter') return false;
       return true;
     }
@@ -779,8 +857,10 @@ export class VillagerAIManager {
   private getWorkingLabel(v: VillagerEntity): string {
     if (v.targetType === 'building') {
       const b = useGameStore.getState().buildings.find((item) => item.id === v.targetEntityId);
-      if (b && !b.isConstructed) {
-        return `ກຳລັງກໍ່ສ້າງ ${BUILDINGS_CONFIG[b.type].nameLao} (${b.constructionProgress}%)`;
+      if (b && isBuildSite(b)) {
+        const builtType = b.hallProgress !== undefined ? 'town_hall' : b.type;
+        const progress = b.hallProgress ?? b.constructionProgress;
+        return `ກຳລັງກໍ່ສ້າງ ${BUILDINGS_CONFIG[builtType].nameLao} (${progress}%)`;
       }
       if (b && b.hp < b.maxHp && v.job === 'builder') {
         return `🔧 ກຳລັງສ້ອມແປງ ${BUILDINGS_CONFIG[b.type].nameLao}`;

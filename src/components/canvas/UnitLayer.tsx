@@ -50,7 +50,8 @@ const VillagerMesh: React.FC<{
       villager.state === 'MOVE_TO_TARGET' ||
       villager.state === 'RETURN_TO_STORAGE' ||
       villager.state === 'SEEKING_FOOD' ||
-      villager.state === 'SEEKING_WARMTH';
+      villager.state === 'SEEKING_WARMTH' ||
+      (villager.state === 'GATHERING' && villager.path.length > 0);
 
     if (isMoving && gameSpeed > 0) {
       groupRef.current.position.y = Math.abs(Math.sin(t * 10)) * 0.08;
