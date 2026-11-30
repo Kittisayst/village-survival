@@ -1,0 +1,191 @@
+import React, { useEffect, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, Sky } from '@react-three/drei';
+import * as THREE from 'three';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import { Terrain } from './Terrain';
+import { NatureLayer } from './NatureLayer';
+import { BuildingLayer } from './BuildingLayer';
+import { UnitLayer } from './UnitLayer';
+import { WeatherFX } from './WeatherFX';
+import { useUIStore } from '../../store/useUIStore';
+import { useGameStore } from '../../store/useGameStore';
+import { seasonManager } from '../../engine/SeasonManager';
+
+const DayNightCycleController: React.FC = () => {
+  const dirLightRef = useRef<THREE.DirectionalLight>(null);
+  const ambientLightRef = useRef<THREE.AmbientLight>(null);
+
+  useFrame((_, delta) => {
+    seasonManager.update(delta);
+
+    const { timeOfDay, season } = useGameStore.getState();
+    // Sun arc angle: rises at 0.2, peaks at 0.5, sets at 0.8
+    const angle = (timeOfDay - 0.25) * Math.PI * 2;
+    const sunHeight = Math.sin(angle);
+    const sunHorizontal = Math.cos(angle);
+
+    if (dirLightRef.current) {
+      dirLightRef.current.position.set(sunHorizontal * 35, Math.max(6, sunHeight * 38), 18);
+      // Daylight vs Night moonlight intensity
+      const dayFactor = THREE.MathUtils.clamp((sunHeight + 0.2) / 1.2, 0.25, 1.35);
+      dirLightRef.current.intensity = season === 'winter' ? dayFactor * 0.9 : dayFactor;
+
+      if (sunHeight < 0) {
+        dirLightRef.current.color.set('#93c5fd'); // Cool moonlight
+      } else if (sunHeight < 0.28) {
+        dirLightRef.current.color.set('#fdba74'); // Golden dawn/dusk
+      } else {
+        dirLightRef.current.color.set(season === 'winter' ? '#e0f2fe' : '#fffbeb');
+      }
+    }
+
+    if (ambientLightRef.current) {
+      const amb = THREE.MathUtils.clamp((sunHeight + 0.4) * 0.55, 0.25, 0.7);
+      ambientLightRef.current.intensity = amb;
+    }
+  });
+
+  return (
+    <>
+      <ambientLight ref={ambientLightRef} intensity={0.6} />
+      <directionalLight
+        ref={dirLightRef}
+        castShadow
+        position={[25, 35, 20]}
+        intensity={1.3}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-30}
+        shadow-camera-right={30}
+        shadow-camera-top={30}
+        shadow-camera-bottom={-30}
+      />
+    </>
+  );
+};
+
+const CameraController: React.FC = () => {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const keysPressed = useRef<Record<string, boolean>>({});
+  const { camera } = useThree();
+  const cameraTargetResetCounter = useUIStore((s) => s.cameraTargetResetCounter);
+  const selectBuildType = useUIStore((s) => s.selectBuildType);
+  const rotateBuildPreview = useUIStore((s) => s.rotateBuildPreview);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      keysPressed.current[key] = true;
+
+      if (key === 'r') {
+        rotateBuildPreview();
+      } else if (e.key === 'Escape') {
+        selectBuildType(null);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      keysPressed.current[e.key.toLowerCase()] = false;
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [rotateBuildPreview, selectBuildType]);
+
+  useEffect(() => {
+    if (cameraTargetResetCounter > 0 && controlsRef.current) {
+      controlsRef.current.target.set(0, 0, 0);
+      camera.position.set(0, 22, 22);
+      controlsRef.current.update();
+    }
+  }, [cameraTargetResetCounter, camera]);
+
+  useFrame((_, delta) => {
+    if (!controlsRef.current) return;
+
+    const panSpeed = 18 * delta;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    forward.normalize();
+
+    const right = new THREE.Vector3();
+    right.crossVectors(forward, camera.up).normalize();
+
+    const move = new THREE.Vector3();
+    if (keysPressed.current['w'] || keysPressed.current['arrowup']) move.add(forward);
+    if (keysPressed.current['s'] || keysPressed.current['arrowdown']) move.sub(forward);
+    if (keysPressed.current['d'] || keysPressed.current['arrowright']) move.add(right);
+    if (keysPressed.current['a'] || keysPressed.current['arrowleft']) move.sub(right);
+
+    if (move.lengthSq() > 0) {
+      move.normalize().multiplyScalar(panSpeed);
+      controlsRef.current.target.add(move);
+      camera.position.add(move);
+
+      const limit = 23;
+      controlsRef.current.target.x = THREE.MathUtils.clamp(
+        controlsRef.current.target.x,
+        -limit,
+        limit
+      );
+      controlsRef.current.target.z = THREE.MathUtils.clamp(
+        controlsRef.current.target.z,
+        -limit,
+        limit
+      );
+    }
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      minDistance={8}
+      maxDistance={45}
+      minPolarAngle={Math.PI / 6}
+      maxPolarAngle={Math.PI / 2.35}
+      mouseButtons={{
+        LEFT: undefined as unknown as THREE.MOUSE,
+        MIDDLE: THREE.MOUSE.ROTATE,
+        RIGHT: THREE.MOUSE.PAN,
+      }}
+    />
+  );
+};
+
+export const GameScene: React.FC = () => {
+  return (
+    <div
+      className="w-full h-full relative"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <Canvas
+        shadows
+        camera={{ position: [0, 22, 22], fov: 45, near: 0.5, far: 200 }}
+      >
+        <color attach="background" args={['#0f172a']} />
+        <fog attach="fog" args={['#0f172a', 45, 95]} />
+
+        <Sky sunPosition={[30, 40, 20]} turbidity={0.4} rayleigh={0.5} />
+
+        <DayNightCycleController />
+        <CameraController />
+
+        {/* 3D World Layers */}
+        <Terrain />
+        <NatureLayer />
+        <BuildingLayer />
+        <UnitLayer />
+        <WeatherFX />
+      </Canvas>
+    </div>
+  );
+};

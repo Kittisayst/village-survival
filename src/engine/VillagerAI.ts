@@ -1,0 +1,740 @@
+import { BUILDINGS_CONFIG } from '../data/buildingsConfig';
+import { JOBS_CONFIG } from '../data/jobsConfig';
+import { useGameStore } from '../store/useGameStore';
+import { useUIStore } from '../store/useUIStore';
+import {
+  BuildingEntity,
+  EnemyEntity,
+  NatureNodeEntity,
+  VillagerEntity,
+} from '../types/game.types';
+import { combatSystem } from './CombatSystem';
+import { gridManager } from './GridManager';
+
+/**
+ * Finite State Machine (FSM) for Villager AI + Survival Needs + Phase 4 Combat & Rally Points:
+ * States: IDLE | MOVE_TO_TARGET | WORK | RETURN_TO_STORAGE | SEEKING_FOOD | SEEKING_WARMTH | COMBAT
+ */
+export class VillagerAIManager {
+  private syncAccumulator = 0;
+
+  public update(delta: number): void {
+    const state = useGameStore.getState();
+    if (state.gameSpeed === 0 || state.gameStatus === 'gameover') return;
+
+    const dt = Math.min(delta, 0.1) * state.gameSpeed;
+    const villagers = [...state.villagers];
+    const deadIds: string[] = [];
+
+    for (let i = 0; i < villagers.length; i++) {
+      const v = villagers[i];
+      v.attackCooldown = Math.max(0, (v.attackCooldown ?? 0) - dt);
+
+      const alive = this.updateSurvivalNeeds(v, dt, state.season);
+      if (!alive) {
+        deadIds.push(v.id);
+        useUIStore
+          .getState()
+          .showNotification(`💀 ${v.name} ໄດ້ເສຍຊີວິດຈາກຄວາມອົດຢາກ/ຄວາມໜາວ!`);
+        continue;
+      }
+      this.updateSingleVillager(v, dt, i);
+    }
+
+    if (deadIds.length > 0) {
+      for (const id of deadIds) {
+        useGameStore.getState().removeDeadVillager(id);
+      }
+    }
+
+    this.syncAccumulator += dt;
+    if (this.syncAccumulator >= 0.35) {
+      this.syncAccumulator = 0;
+      useGameStore.setState({ villagers: [...useGameStore.getState().villagers] });
+    }
+  }
+
+  private updateSurvivalNeeds(
+    v: VillagerEntity,
+    dt: number,
+    season: 'spring' | 'summer' | 'autumn' | 'winter'
+  ): boolean {
+    v.hunger = Math.max(0, v.hunger - 1.25 * dt);
+
+    if (season === 'winter') {
+      v.warmth = Math.max(0, v.warmth - 2.2 * dt);
+    } else if (season === 'autumn') {
+      v.warmth = Math.max(40, v.warmth - 0.4 * dt);
+    } else {
+      v.warmth = Math.min(100, v.warmth + 4.0 * dt);
+    }
+
+    if (v.hunger <= 0 || v.warmth <= 0) {
+      const dmgRate = (v.hunger <= 0 ? 3.5 : 0) + (v.warmth <= 0 ? 4.0 : 0);
+      v.hp = Math.max(0, v.hp - dmgRate * dt);
+    } else if (v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
+      v.hp = Math.min(v.maxHp, v.hp + 2.5 * dt);
+    }
+
+    if (v.hp <= 0) {
+      return false;
+    }
+
+    // Military units prioritize active enemies before minor hunger
+    const hasEnemies = useGameStore.getState().enemies.length > 0;
+    const isMilitary = v.job === 'soldier' || v.job === 'archer';
+    if (isMilitary && hasEnemies && v.state !== 'COMBAT') {
+      v.state = 'COMBAT';
+      v.path = [];
+      return true;
+    }
+
+    if (v.state !== 'SEEKING_FOOD' && v.state !== 'SEEKING_WARMTH' && v.state !== 'COMBAT') {
+      if (v.warmth < 28 && season === 'winter') {
+        this.sendToWarmShelter(v);
+      } else if (v.hunger < 28 && useGameStore.getState().resources.food > 0) {
+        // With an empty store, keep working so someone can still bring food in
+        this.sendToEatFood(v);
+      }
+    }
+
+    return true;
+  }
+
+  private updateSingleVillager(v: VillagerEntity, dt: number, index: number): void {
+    const state = useGameStore.getState();
+    const jobCfg = JOBS_CONFIG[v.job];
+    const winterMultiplier = state.season === 'winter' ? 0.85 : 1.0;
+    const effectiveSpeed = jobCfg.moveSpeed * winterMultiplier;
+
+    // Self-defense check for non-military villagers if an enemy gets very close (< 3.5 units)
+    if (v.state !== 'COMBAT' && state.enemies.length > 0) {
+      const nearbyEnemy = this.findNearestEnemy(v, state.enemies, 3.5);
+      if (nearbyEnemy) {
+        v.state = 'COMBAT';
+        v.targetEntityId = nearbyEnemy.id;
+        v.targetType = 'enemy';
+      }
+    }
+
+    switch (v.state) {
+      case 'COMBAT': {
+        this.handleCombatState(v, effectiveSpeed, dt);
+        break;
+      }
+
+      case 'SEEKING_FOOD': {
+        const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
+        if (arrived) {
+          v.workTimer += dt;
+          v.statusText = '🍲 ກຳລັງກິນອາຫານເພີ່ມພະລັງ...';
+          if (v.workTimer >= 1.2) {
+            const eaten = useGameStore.getState().consumeResource('food', 4);
+            if (eaten > 0) {
+              v.hunger = Math.min(100, v.hunger + eaten * 22);
+              this.resetToIdle(v, 'ກິນອາຫານອີ່ມແລ້ວ');
+            } else {
+              v.workTimer = 0;
+              this.resetToIdle(v, '⚠️ ອາຫານໃນສາງໝົດ!');
+            }
+          }
+        }
+        break;
+      }
+
+      case 'SEEKING_WARMTH': {
+        const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
+        if (arrived) {
+          v.workTimer += dt;
+          v.statusText = '🔥 ກຳລັງຜີງໄຟໃຫ້ອົບອຸ່ນ...';
+          if (v.workTimer >= 1.4) {
+            const used = useGameStore.getState().consumeResource('firewood', 2);
+            if (used > 0) {
+              v.warmth = Math.min(100, v.warmth + 75);
+              this.resetToIdle(v, 'ຮ່າງກາຍອົບອຸ່ນແລ້ວ');
+            } else {
+              v.warmth = Math.min(38, v.warmth + 15);
+              this.resetToIdle(v, '⚠️ ຟືນໃນສາງໝົດ! ໜາວຫຼາຍ!');
+            }
+          }
+        }
+        break;
+      }
+
+      case 'IDLE': {
+        v.workTimer += dt;
+        if (v.workTimer < 0.35 + (index % 4) * 0.1) return;
+        v.workTimer = 0;
+
+        if (v.carryingAmount > 0 && v.carryingResource) {
+          this.sendToTownHall(v);
+          return;
+        }
+
+        this.assignTaskForJob(v);
+        break;
+      }
+
+      case 'MOVE_TO_TARGET': {
+        const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
+        if (arrived) {
+          if (!this.isTargetStillValid(v)) {
+            this.resetToIdle(v, 'ກຳລັງຊອກຫາວຽກໃໝ່...');
+            return;
+          }
+          v.state = 'WORK';
+          v.workTimer = 0;
+          v.workDuration = jobCfg.workDuration;
+          v.statusText = this.getWorkingLabel(v);
+        }
+        break;
+      }
+
+      case 'WORK': {
+        if (!this.isTargetStillValid(v)) {
+          this.resetToIdle(v, 'ວຽກສຳເລັດແລ້ວ');
+          return;
+        }
+
+        const summerBoost =
+          state.season === 'summer' && v.job === 'farmer' ? 1.2 : 1.0;
+
+        v.workTimer += dt * summerBoost;
+        if (v.workTimer >= v.workDuration) {
+          v.workTimer = 0;
+          this.completeWorkCycle(v);
+        }
+        break;
+      }
+
+      case 'RETURN_TO_STORAGE': {
+        const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
+        if (arrived) {
+          if (v.carryingResource && v.carryingAmount > 0) {
+            useGameStore.getState().depositResource(v.carryingResource, v.carryingAmount);
+          }
+          v.carryingResource = undefined;
+          v.carryingAmount = 0;
+          this.resetToIdle(v, 'ສົ່ງຊັບພະຍາກອນເຂົ້າສາງແລ້ວ');
+        }
+        break;
+      }
+    }
+  }
+
+  /**
+   * Phase 4.1 & 4.4: Soldier / Archer / Villager Combat Behavior
+   */
+  private handleCombatState(v: VillagerEntity, speed: number, dt: number): void {
+    const state = useGameStore.getState();
+    const isMilitary = v.job === 'soldier' || v.job === 'archer';
+    const maxChaseRadius = isMilitary ? 35 : 5;
+    const enemy = this.findNearestEnemy(v, state.enemies, maxChaseRadius);
+
+    if (!enemy) {
+      this.resetToIdle(v, 'ສັດຕູຖືກຂັບໄລ່ໝົດແລ້ວ');
+      return;
+    }
+
+    const jobCfg = JOBS_CONFIG[v.job];
+    // Barracks Lv.2 grants +25% attack damage bonus to military units
+    const barracksBonus =
+      isMilitary && state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
+    const attackRange = jobCfg.attackRange ?? 1.5;
+    const attackDamage = Math.round((jobCfg.attackDamage ?? 8) * barracksBonus);
+
+    const dx = enemy.x - v.x;
+    const dz = enemy.z - v.z;
+    const dist = Math.hypot(dx, dz);
+    v.rotationY = Math.atan2(dx, dz);
+
+    if (dist <= attackRange) {
+      v.statusText = `⚔️ ກຳລັງຕໍ່ສູ້ກັບ ${enemy.nameLao}`;
+      if (v.attackCooldown <= 0) {
+        v.attackCooldown = v.job === 'archer' ? 1.15 : 1.0;
+        if (v.job === 'archer') {
+          combatSystem.spawnProjectile(
+            v.x,
+            0.6,
+            v.z,
+            enemy.x,
+            0.5,
+            enemy.z,
+            '#f472b6'
+          );
+        }
+        combatSystem.damageEnemy(enemy.id, attackDamage);
+      }
+    } else {
+      // Chase enemy directly
+      v.statusText = `🏃 ກຳລັງແລ່ນໄປສະກັດ ${enemy.nameLao}`;
+      v.x += (dx / dist) * speed * dt;
+      v.z += (dz / dist) * speed * dt;
+    }
+  }
+
+  private findNearestEnemy(
+    v: VillagerEntity,
+    enemies: EnemyEntity[],
+    maxRadius = Infinity
+  ): EnemyEntity | null {
+    let best: EnemyEntity | null = null;
+    let bestDist = maxRadius;
+
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      const d = Math.hypot(e.x - v.x, e.z - v.z);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private sendToEatFood(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const shelter =
+      this.findNearestBuilding(
+        v,
+        state.buildings.filter(
+          (b) => (b.type === 'town_hall' || b.type === 'house') && b.isConstructed
+        )
+      ) ?? state.buildings[0];
+
+    if (shelter) {
+      v.path = gridManager.findPathWorld(
+        v.x,
+        v.z,
+        shelter.gridX,
+        shelter.gridZ,
+        shelter.size[0],
+        shelter.size[1]
+      );
+      v.targetEntityId = shelter.id;
+      v.targetType = 'storage';
+    } else {
+      v.path = [];
+    }
+
+    v.state = 'SEEKING_FOOD';
+    v.workTimer = 0;
+    v.statusText = '🍲 ຫິວເຂົ້າ! ກຳລັງຍ່າງໄປກິນອາຫານ...';
+  }
+
+  private sendToWarmShelter(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const house =
+      this.findNearestBuilding(
+        v,
+        state.buildings.filter(
+          (b) => (b.type === 'house' || b.type === 'town_hall') && b.isConstructed
+        )
+      ) ?? state.buildings[0];
+
+    if (house) {
+      v.path = gridManager.findPathWorld(
+        v.x,
+        v.z,
+        house.gridX,
+        house.gridZ,
+        house.size[0],
+        house.size[1]
+      );
+      v.targetEntityId = house.id;
+      v.targetType = 'building';
+    } else {
+      v.path = [];
+    }
+
+    v.state = 'SEEKING_WARMTH';
+    v.workTimer = 0;
+    v.statusText = '❄️ ໜາວຫຼາຍ! ກຳລັງກັບເຮືອນໄປຜີງໄຟ...';
+  }
+
+  private moveAlongPath(v: VillagerEntity, speed: number, dt: number): boolean {
+    if (!v.path || v.path.length === 0) {
+      return true;
+    }
+
+    const [targetX, targetZ] = v.path[0];
+    const dx = targetX - v.x;
+    const dz = targetZ - v.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist <= speed * dt) {
+      v.x = targetX;
+      v.z = targetZ;
+      v.path.shift();
+      return v.path.length === 0;
+    } else {
+      v.x += (dx / dist) * speed * dt;
+      v.z += (dz / dist) * speed * dt;
+      v.rotationY = Math.atan2(dx, dz);
+      return false;
+    }
+  }
+
+  private assignTaskForJob(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+
+    // Military units: Attack enemies, or move to Rally Point if set, or patrol
+    if (v.job === 'soldier' || v.job === 'archer') {
+      if (state.enemies.length > 0) {
+        v.state = 'COMBAT';
+        return;
+      }
+
+      if (state.rallyPoint) {
+        const [rx, rz] = state.rallyPoint;
+        const distToRally = Math.hypot(rx - v.x, rz - v.z);
+        if (distToRally > 2.2) {
+          const [gx, gz] = gridManager.worldToGrid(rx, rz);
+          v.path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+          v.targetEntityId = 'rally';
+          v.targetType = 'storage';
+          v.state = 'MOVE_TO_TARGET';
+          v.statusText = '🚩 ກຳລັງເຄື່ອນພົນໄປຈຸດລວມພົນ (Rally Point)';
+          return;
+        } else {
+          v.statusText = '🛡️ ເຝົ້າຍາມຢູ່ຈຸດລວມພົນ (Rally Point)';
+          return;
+        }
+      }
+
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 5 + Math.random() * 5;
+      const [gx, gz] = gridManager.worldToGrid(Math.cos(angle) * dist, Math.sin(angle) * dist);
+      v.path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+      v.targetEntityId = 'patrol';
+      v.targetType = 'storage';
+      v.state = 'MOVE_TO_TARGET';
+      v.statusText = '🛡️ ກຳລັງຍ່າງລາດຕະເວນໝູ່ບ້ານ';
+      return;
+    }
+
+    // 1. Builder: Prioritize unconstructed buildings, then damaged buildings, then chop wood
+    if (v.job === 'builder') {
+      const site = this.findNearestBuilding(
+        v,
+        state.buildings.filter((b) => !b.isConstructed)
+      );
+      if (site) {
+        this.navigateToBuilding(
+          v,
+          site,
+          `ກຳລັງຍ່າງໄປກໍ່ສ້າງ ${BUILDINGS_CONFIG[site.type].nameLao}`
+        );
+        return;
+      }
+
+      const damaged = this.findNearestBuilding(
+        v,
+        state.buildings.filter((b) => b.isConstructed && b.hp < b.maxHp)
+      );
+      if (damaged) {
+        this.navigateToBuilding(
+          v,
+          damaged,
+          `🔧 ກຳລັງຍ່າງໄປສ້ອມແປງ ${BUILDINGS_CONFIG[damaged.type].nameLao}`
+        );
+        return;
+      }
+
+      const tree = this.findNearestNature(v, state.natureNodes, ['tree']);
+      if (tree) {
+        this.navigateToNature(v, tree, 'ຊ່ວຍຕັດໄມ້ (ບໍ່ມີໄຊຕ໌ກໍ່ສ້າງ)');
+        return;
+      }
+    }
+
+    // 2. Lumberjack
+    if (v.job === 'lumberjack') {
+      const woodcutter = this.findNearestBuilding(
+        v,
+        state.buildings.filter((b) => b.type === 'woodcutter' && b.isConstructed)
+      );
+      const wantFirewood =
+        state.season === 'winter' || state.season === 'autumn'
+          ? state.resources.wood >= 15 && state.resources.firewood < 250
+          : state.resources.wood >= 25 && state.resources.firewood < state.resources.wood;
+
+      if (woodcutter && wantFirewood) {
+        this.navigateToBuilding(v, woodcutter, 'ກຳລັງຍ່າງໄປຜ່າຟືນຢູ່ໂຮງຕັດຟືນ');
+        return;
+      }
+
+      const tree = this.findNearestNature(v, state.natureNodes, ['tree']);
+      if (tree) {
+        this.navigateToNature(v, tree, 'ກຳລັງຍ່າງໄປຕັດຕົ້ນໄມ້');
+        return;
+      }
+    }
+
+    // 3. Farmer
+    if (v.job === 'farmer') {
+      if (state.season === 'winter') {
+        const berryOrTree = this.findNearestNature(v, state.natureNodes, ['berry', 'tree']);
+        if (berryOrTree) {
+          this.navigateToNature(
+            v,
+            berryOrTree,
+            '❄️ ລະດູໜາວປູກພືດບໍ່ໄດ້ (ຊ່ວຍຫາຟືນ/ອາຫານປ່າ)'
+          );
+          return;
+        }
+        v.statusText = '❄️ ລະດູໜາວໄຮ່ນາຢຸດຜະລິດ';
+        return;
+      }
+
+      const farm = this.findNearestBuilding(
+        v,
+        state.buildings.filter((b) => b.type === 'farm' && b.isConstructed)
+      );
+      if (farm) {
+        this.navigateToBuilding(v, farm, 'ກຳລັງຍ່າງໄປເຮັດນາ');
+        return;
+      }
+
+      const berry = this.findNearestNature(v, state.natureNodes, ['berry']);
+      if (berry) {
+        this.navigateToNature(v, berry, 'ກຳລັງຍ່າງໄປເກັບໝາກໄມ້ປ່າ');
+        return;
+      }
+    }
+
+    // 4. Miner
+    if (v.job === 'miner') {
+      const rockOrIron = this.findNearestNature(v, state.natureNodes, ['rock', 'iron_ore']);
+      if (rockOrIron) {
+        this.navigateToNature(
+          v,
+          rockOrIron,
+          rockOrIron.type === 'iron_ore' ? 'ກຳລັງຍ່າງໄປຂຸດແຮ່ເຫຼັກ' : 'ກຳລັງຍ່າງໄປຂຸດຫີນ'
+        );
+        return;
+      }
+    }
+
+    // 5. Laborer
+    const unconstructed = this.findNearestBuilding(
+      v,
+      state.buildings.filter((b) => !b.isConstructed)
+    );
+    if (unconstructed && !state.villagers.some((other) => other.job === 'builder')) {
+      this.navigateToBuilding(v, unconstructed, 'ຊ່ວຍກໍ່ສ້າງອາຄານ');
+      return;
+    }
+
+    const node = this.findNearestNature(v, state.natureNodes, ['berry', 'tree', 'rock']);
+    if (node) {
+      this.navigateToNature(v, node, 'ກຳລັງຍ່າງໄປຫາຊັບພະຍາກອນ');
+    } else {
+      v.statusText = 'ພັກຜ່ອນຢູ່ໝູ່ບ້ານ';
+    }
+  }
+
+  private completeWorkCycle(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const jobCfg = JOBS_CONFIG[v.job];
+
+    if (v.targetType === 'building' && v.targetEntityId) {
+      const b = state.buildings.find((item) => item.id === v.targetEntityId);
+      if (!b) {
+        this.resetToIdle(v, 'ອາຄານບໍ່ມີຢູ່ແລ້ວ');
+        return;
+      }
+
+      if (!b.isConstructed) {
+        const progressGain = v.job === 'builder' ? 25 : 15;
+        const finished = state.advanceBuildingConstruction(b.id, progressGain);
+        if (finished) {
+          this.resetToIdle(v, `ສ້າງ ${BUILDINGS_CONFIG[b.type].nameLao} ສຳເລັດແລ້ວ!`);
+        } else {
+          v.statusText = `ກຳລັງກໍ່ສ້າງ (${Math.min(100, b.constructionProgress + progressGain)}%)`;
+        }
+        return;
+      }
+
+      // Repairing damaged building
+      if (v.job === 'builder' && b.hp < b.maxHp) {
+        state.repairBuilding(b.id, 40);
+        if (b.hp + 40 >= b.maxHp) {
+          this.resetToIdle(v, `ສ້ອມແປງ ${BUILDINGS_CONFIG[b.type].nameLao} ສຳເລັດ!`);
+        } else {
+          v.statusText = `🔧 ກຳລັງສ້ອມແປງ ${BUILDINGS_CONFIG[b.type].nameLao}`;
+        }
+        return;
+      }
+
+      if (b.type === 'farm') {
+        if (state.season === 'winter') {
+          this.resetToIdle(v, '❄️ ລະດູໜາວປູກພືດບໍ່ໄດ້');
+          return;
+        }
+        const lvlCfg = BUILDINGS_CONFIG.farm.levels.find((l) => l.level === b.level);
+        const bonus = lvlCfg?.productionBonus ?? 1;
+        const autumnMult = state.season === 'autumn' ? 1.2 : 1.0;
+        v.carryingResource = 'food';
+        v.carryingAmount = Math.round(jobCfg.harvestAmount * bonus * autumnMult);
+        this.sendToTownHall(v);
+        return;
+      }
+
+      if (b.type === 'woodcutter') {
+        const takenWood = state.consumeResource('wood', 5);
+        const lvlCfg = BUILDINGS_CONFIG.woodcutter.levels.find((l) => l.level === b.level);
+        const bonus = lvlCfg?.productionBonus ?? 1;
+        v.carryingResource = 'firewood';
+        v.carryingAmount = Math.round((takenWood > 0 ? 15 : 8) * bonus);
+        this.sendToTownHall(v);
+        return;
+      }
+    }
+
+    if (v.targetType === 'nature' && v.targetEntityId) {
+      const result = state.extractFromNatureNode(v.targetEntityId, jobCfg.harvestAmount || 12);
+      if (result && result.extracted > 0) {
+        v.carryingResource = result.resource;
+        v.carryingAmount = result.extracted;
+        this.sendToTownHall(v);
+        return;
+      }
+    }
+
+    this.resetToIdle(v, 'ລໍຖ້າວຽກຕໍ່ໄປ');
+  }
+
+  private sendToTownHall(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const townHall = state.buildings.find((b) => b.type === 'town_hall');
+    if (!townHall) {
+      if (v.carryingResource && v.carryingAmount > 0) {
+        state.depositResource(v.carryingResource, v.carryingAmount);
+      }
+      v.carryingAmount = 0;
+      v.carryingResource = undefined;
+      this.resetToIdle(v, 'ສົ່ງຂອງສຳເລັດ');
+      return;
+    }
+
+    v.path = gridManager.findPathWorld(
+      v.x,
+      v.z,
+      townHall.gridX,
+      townHall.gridZ,
+      townHall.size[0],
+      townHall.size[1]
+    );
+    v.targetEntityId = townHall.id;
+    v.targetType = 'storage';
+    v.state = 'RETURN_TO_STORAGE';
+    v.statusText = `ກຳລັງຂົນສົ່ງເຂົ້າສາງກາງ (+${v.carryingAmount})`;
+  }
+
+  private navigateToBuilding(v: VillagerEntity, b: BuildingEntity, label: string): void {
+    v.path = gridManager.findPathWorld(v.x, v.z, b.gridX, b.gridZ, b.size[0], b.size[1]);
+    v.targetEntityId = b.id;
+    v.targetType = 'building';
+    v.state = 'MOVE_TO_TARGET';
+    v.statusText = label;
+  }
+
+  private navigateToNature(v: VillagerEntity, node: NatureNodeEntity, label: string): void {
+    v.path = gridManager.findPathWorld(v.x, v.z, node.gridX, node.gridZ, 1, 1);
+    v.targetEntityId = node.id;
+    v.targetType = 'nature';
+    v.state = 'MOVE_TO_TARGET';
+    v.statusText = label;
+  }
+
+  private findNearestBuilding(
+    v: VillagerEntity,
+    candidates: BuildingEntity[]
+  ): BuildingEntity | null {
+    if (candidates.length === 0) return null;
+    let best: BuildingEntity | null = null;
+    let bestDist = Infinity;
+
+    for (const b of candidates) {
+      const [wx, wz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
+      const d = Math.hypot(wx - v.x, wz - v.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  private findNearestNature(
+    v: VillagerEntity,
+    nodes: NatureNodeEntity[],
+    allowedTypes: Array<NatureNodeEntity['type']>
+  ): NatureNodeEntity | null {
+    const priorityIds = useGameStore.getState().priorityNatureIds;
+    const filtered = nodes.filter((n) => allowedTypes.includes(n.type));
+    if (filtered.length === 0) return null;
+
+    const priorityCandidates = filtered.filter((n) => priorityIds.includes(n.id));
+    const pool = priorityCandidates.length > 0 ? priorityCandidates : filtered;
+
+    let best: NatureNodeEntity | null = null;
+    let bestDist = Infinity;
+    for (const n of pool) {
+      const [wx, wz] = gridManager.gridToWorldCenter(n.gridX, n.gridZ, 1, 1);
+      const d = Math.hypot(wx - v.x, wz - v.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  private isTargetStillValid(v: VillagerEntity): boolean {
+    if (v.targetEntityId === 'patrol' || v.targetEntityId === 'rally') return true;
+    const state = useGameStore.getState();
+    if (v.targetType === 'building') {
+      const b = state.buildings.find((item) => item.id === v.targetEntityId);
+      if (!b) return false;
+      if (v.job === 'builder' && b.isConstructed && b.hp >= b.maxHp) return false;
+      if (b.type === 'farm' && state.season === 'winter') return false;
+      return true;
+    }
+    if (v.targetType === 'nature') {
+      return state.natureNodes.some((n) => n.id === v.targetEntityId);
+    }
+    return true;
+  }
+
+  private getWorkingLabel(v: VillagerEntity): string {
+    if (v.targetType === 'building') {
+      const b = useGameStore.getState().buildings.find((item) => item.id === v.targetEntityId);
+      if (b && !b.isConstructed) {
+        return `ກຳລັງກໍ່ສ້າງ ${BUILDINGS_CONFIG[b.type].nameLao} (${b.constructionProgress}%)`;
+      }
+      if (b && b.hp < b.maxHp && v.job === 'builder') {
+        return `🔧 ກຳລັງສ້ອມແປງ ${BUILDINGS_CONFIG[b.type].nameLao}`;
+      }
+      if (b?.type === 'farm') return 'ກຳລັງເກັບກ່ຽວເຂົ້າໃນນາ...';
+      if (b?.type === 'woodcutter') return 'ກຳລັງຜ່າຟືນ...';
+    }
+    if (v.job === 'lumberjack') return 'ກຳລັງຕັດຕົ້ນໄມ້...';
+    if (v.job === 'miner') return 'ກຳລັງຂຸດເຈາະຫີນ/ແຮ່...';
+    if (v.job === 'farmer') return 'ກຳລັງເກັບກ່ຽວອາຫານ...';
+    if (v.job === 'soldier' || v.job === 'archer') return '🛡️ ກຳລັງເຝົ້າຍາມ...';
+    return 'ກຳລັງເຮັດວຽກ...';
+  }
+
+  private resetToIdle(v: VillagerEntity, statusText: string): void {
+    v.state = 'IDLE';
+    v.path = [];
+    v.targetEntityId = undefined;
+    v.targetType = undefined;
+    v.workTimer = 0;
+    v.statusText = statusText;
+  }
+}
+
+export const villagerAI = new VillagerAIManager();

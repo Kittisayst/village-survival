@@ -1,0 +1,160 @@
+export type ResourceType = 'wood' | 'stone' | 'food' | 'firewood' | 'iron';
+
+export type Resources = Record<ResourceType, number>;
+
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export type BuildingType =
+  | 'town_hall'
+  | 'house'
+  | 'farm'
+  | 'woodcutter'
+  | 'barracks'
+  | 'watchtower'
+  | 'wall';
+
+export type BuildingCategory = 'housing' | 'economy' | 'defense';
+
+export type JobType =
+  | 'laborer'
+  | 'builder'
+  | 'lumberjack'
+  | 'farmer'
+  | 'miner'
+  | 'soldier'
+  | 'archer';
+
+export type VillagerState =
+  | 'IDLE'
+  | 'MOVE_TO_TARGET'
+  | 'WORK'
+  | 'RETURN_TO_STORAGE'
+  | 'SEEKING_FOOD'
+  | 'SEEKING_WARMTH'
+  | 'COMBAT';
+
+export type EnemyType = 'wolf' | 'bear' | 'bandit' | 'bandit_boss';
+
+export type GameStatus = 'playing' | 'victory' | 'gameover' | 'endless';
+
+export type CellOccupantType =
+  | 'empty'
+  | 'building'
+  | 'tree'
+  | 'rock'
+  | 'iron_ore'
+  | 'berry'
+  | 'water';
+
+export interface GridCell {
+  x: number;
+  z: number;
+  occupantType: CellOccupantType;
+  occupantId?: string;
+  walkable: boolean;
+}
+
+export interface BuildingLevelConfig {
+  level: number;
+  maxHp: number;
+  cost: Partial<Resources>;
+  description: string;
+  housingCapacity?: number;
+  storageBonus?: number;
+  productionBonus?: number;
+  attackDamage?: number;
+  attackRange?: number;
+}
+
+export interface BuildingConfig {
+  type: BuildingType;
+  nameLao: string;
+  nameEn: string;
+  category: BuildingCategory;
+  size: [number, number]; // [widthX, depthZ] in grid cells
+  color: string;
+  accentColor: string;
+  height: number;
+  levels: BuildingLevelConfig[];
+}
+
+export interface BuildingEntity {
+  id: string;
+  type: BuildingType;
+  gridX: number;
+  gridZ: number;
+  size: [number, number];
+  rotation: number; // 0, 90, 180, 270
+  level: number;
+  hp: number;
+  maxHp: number;
+  isConstructed: boolean;
+  constructionProgress: number; // 0 to 100
+  attackCooldown?: number;
+}
+
+export interface NatureNodeEntity {
+  id: string;
+  type: 'tree' | 'rock' | 'iron_ore' | 'berry';
+  gridX: number;
+  gridZ: number;
+  amount: number;
+  maxAmount: number;
+  scale: number;
+  rotation: number;
+}
+
+export interface VillagerEntity {
+  id: string;
+  name: string;
+  job: JobType;
+  x: number; // World X
+  z: number; // World Z
+  rotationY: number;
+  hp: number;
+  maxHp: number;
+  hunger: number; // 0-100
+  warmth: number; // 0-100
+  state: VillagerState;
+  statusText: string;
+  path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
+  targetEntityId?: string;
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy';
+  workTimer: number;
+  workDuration: number;
+  carryingResource?: ResourceType;
+  carryingAmount: number;
+  attackCooldown: number;
+}
+
+export interface EnemyEntity {
+  id: string;
+  type: EnemyType;
+  nameLao: string;
+  x: number;
+  z: number;
+  rotationY: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  attackRange: number;
+  moveSpeed: number;
+  attackCooldown: number;
+  rewardFood?: number;
+  rewardIron?: number;
+  targetId?: string;
+  targetKind?: 'villager' | 'building';
+  isBoss?: boolean;
+}
+
+export interface ProjectileEntity {
+  id: string;
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  progress: number; // 0 to 1
+  color: string;
+}

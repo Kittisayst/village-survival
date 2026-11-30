@@ -1,0 +1,64 @@
+import { EnemyType } from '../types/game.types';
+
+export interface EnemyStatsConfig {
+  type: EnemyType;
+  nameLao: string;
+  maxHp: number;
+  damage: number;
+  attackRange: number;
+  moveSpeed: number;
+  color: string;
+  scale: number;
+  rewardFood?: number;
+  rewardIron?: number;
+  isBoss?: boolean;
+}
+
+export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
+  wolf: {
+    type: 'wolf',
+    nameLao: '🐺 ໝາປ່າຫິວໂຫຍ',
+    maxHp: 75,
+    damage: 10,
+    attackRange: 1.4,
+    moveSpeed: 3.8,
+    color: '#64748b',
+    scale: 0.9,
+    rewardFood: 20, // GDD 6.1: Wild animal drops meat (Food)
+  },
+  bear: {
+    type: 'bear',
+    nameLao: '🐻 ໝີປ່າຍັກ',
+    maxHp: 180,
+    damage: 18,
+    attackRange: 1.6,
+    moveSpeed: 2.8,
+    color: '#451a03',
+    scale: 1.25,
+    rewardFood: 45,
+  },
+  bandit: {
+    type: 'bandit',
+    nameLao: '🏴‍☠️ ໂຈນປ່າ',
+    maxHp: 120,
+    damage: 15,
+    attackRange: 1.5,
+    moveSpeed: 3.2,
+    color: '#991b1b',
+    scale: 1.0,
+    rewardIron: 8,
+  },
+  bandit_boss: {
+    type: 'bandit_boss',
+    nameLao: '👑 ຫົວໜ້າໂຈນປ່າທັງໝົດ',
+    maxHp: 550,
+    damage: 32,
+    attackRange: 1.9,
+    moveSpeed: 2.9,
+    color: '#7f1d1d',
+    scale: 1.55,
+    rewardIron: 40,
+    rewardFood: 50,
+    isBoss: true,
+  },
+};

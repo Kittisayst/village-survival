@@ -1,0 +1,117 @@
+import { useGameStore } from '../store/useGameStore';
+import { useUIStore } from '../store/useUIStore';
+import { Season } from '../types/game.types';
+import { combatSystem } from './CombatSystem';
+
+/**
+ * Phase 3.1 & 3.4:
+ * - 1 Day = 24 real seconds at 1x speed
+ * - 1 Season = 5 Days (20 Days = 1 Year)
+ * - Calculates ambient temperature by season and time of day
+ * - Handles daily population growth check when housing & food are plentiful
+ */
+export const SECONDS_PER_DAY = 24;
+export const DAYS_PER_SEASON = 5;
+export const DAYS_PER_YEAR = 20;
+
+const SEASON_BASE_TEMP: Record<Season, number> = {
+  spring: 20,
+  summer: 29,
+  autumn: 14,
+  winter: -6,
+};
+
+const SEASON_NAMES_LAO: Record<Season, string> = {
+  spring: '🌸 ລະດູໃບໄມ້ປົ່ງ (Spring)',
+  summer: '☀️ ລະດູຮ້ອນ (Summer)',
+  autumn: '🍂 ລະດູໃບໄມ້ຫຼົ່ນ (Autumn)',
+  winter: '❄️ ລະດູໜາວ (Winter) - ກຽມຟືນ ແລະ ອາຫານ!',
+};
+
+export class SeasonManager {
+  public update(delta: number): void {
+    const state = useGameStore.getState();
+    if (state.gameSpeed === 0) return;
+
+    const dt = Math.min(delta, 0.1) * state.gameSpeed;
+    let nextTime = state.timeOfDay + dt / SECONDS_PER_DAY;
+    let nextDay = state.day;
+    let nextYear = state.year;
+    let dayChanged = false;
+
+    if (nextTime >= 1.0) {
+      nextTime -= 1.0;
+      nextDay += 1;
+      dayChanged = true;
+
+      if (nextDay > DAYS_PER_YEAR) {
+        nextDay = 1;
+        nextYear += 1;
+      }
+    }
+
+    const nextSeason = this.getSeasonForDay(nextDay);
+    const seasonChanged = nextSeason !== state.season;
+
+    // Diurnal temperature swing: warmest at 14:00 (0.58), coldest at 03:00 (0.12)
+    const diurnalOffset = Math.sin((nextTime - 0.25) * Math.PI * 2) * 5;
+    const nextTemp = Math.round(SEASON_BASE_TEMP[nextSeason] + diurnalOffset);
+
+    useGameStore.setState({
+      timeOfDay: nextTime,
+      day: nextDay,
+      year: nextYear,
+      season: nextSeason,
+      temperature: nextTemp,
+    });
+
+    if (seasonChanged) {
+      useUIStore
+        .getState()
+        .showNotification(`ເຂົ້າສູ່ ${SEASON_NAMES_LAO[nextSeason]}`);
+    } else if (dayChanged && nextDay === 14) {
+      // Warn player 2 days before Winter (Day 16 is Winter)
+      useUIStore
+        .getState()
+        .showNotification('⚠️ ແຈ້ງເຕືອນ: ອີກ 2 ມື້ຈະເຂົ້າສູ່ລະດູໜາວ! ກະລຸນາສະສົມອາຫານ ແລະ ຟືນ.');
+    }
+
+    if (dayChanged) {
+      this.checkDailyPopulationGrowth();
+      combatSystem.onNewDay(nextYear, nextDay, nextSeason);
+      useGameStore.getState().checkVictoryOrDefeat();
+    }
+  }
+
+  public getSeasonForDay(day: number): Season {
+    if (day <= 5) return 'spring';
+    if (day <= 10) return 'summer';
+    if (day <= 15) return 'autumn';
+    return 'winter';
+  }
+
+  /**
+   * Phase 3.4: Automatic Population Growth
+   * At the start of a new day, if there is spare housing capacity and surplus food (>= 75),
+   * a new villager immigrates to the village automatically.
+   */
+  private checkDailyPopulationGrowth(): void {
+    const state = useGameStore.getState();
+    const maxPop = state.getMaxPopulation();
+
+    if (
+      state.villagers.length < maxPop &&
+      state.resources.food >= 75 &&
+      state.season !== 'winter'
+    ) {
+      const res = state.recruitVillager(true);
+      if (res.ok && res.name) {
+        useUIStore
+          .getState()
+          .showNotification(`🎉 ຊາວບ້ານໃໝ່ (${res.name}) ໄດ້ຍ້າຍເຂົ້າມາຢູ່ໃນໝູ່ບ້ານ!`);
+      }
+    }
+  }
+}
+
+export const seasonManager = new SeasonManager();

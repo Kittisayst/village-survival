@@ -1,0 +1,207 @@
+# ແຜນການພັດທະນາໂປຣເຈັກ (Technical & Development Plan)
+**ຊື່ໂປຣເຈັກ (Working Title):** Village Survival 3D (ເກມສ້າງເມືອງ ແລະ ເອົາຊີວິດລອດແບບ Top-Down)  
+**ປະເພດ:** 3D Top-Down City Builder / Colony Survival  
+**ແພລັດຟອມ:** Web Browser (Desktop & Laptop)
+
+---
+
+## 1. ລະບົບທີ່ຕ້ອງໃຊ້ພາຍໃນເກມ (Core Systems)
+ເພື່ອໃຫ້ເກມສາມາດຫຼິ້ນໄດ້ຄົບວົງຈອນ ຕ້ອງພັດທະນາ 9 ລະບົບຫຼັກດັ່ງນີ້:
+1. **Grid & Map System:** ລະບົບແຜນທີ່ຕາຕະລາງ 2D/3D ສຳລັບກວດສອບພື້ນທີ່ວ່າງ, ແຫຼ່ງຊັບພະຍາກອນ (ປ່າໄມ້, ຫີນ, ນ້ຳ) ແລະ ການວາງອາຄານ.
+2. **Building & Upgrade System:** ລະບົບວາງແຜນກໍ່ສ້າງ (Ghost Preview), ການກໍ່ສ້າງໂດຍຊ່າງ (Construction Progress), ແລະ ການອັບເກດອາຄານ (Lv.1 → Lv.2 → Lv.3).
+3. **Resource & Economy System:** ລະບົບຈັດການຊັບພະຍາກອນ (ໄມ້, ຫີນ, ອາຫານ, ຟືນ, ເຫຼັກ), ຄວາມຈຸສາງເກັບຂອງ, ແລະ ອັດຕາການຜະລິດ/ບໍລິໂພກ.
+4. **Villager AI & Job Assignment System:** ລະບົບກຳນົດໜ້າທີ່ໃຫ້ຊາວບ້ານ (ຕັດໄມ້, ຂຸດຫີນ, ເຮັດນາ, ຕັດຟືນ, ຊ່າງກໍ່ສ້າງ, ທະຫານ) ພ້ອມ Finite State Machine (FSM).
+5. **Pathfinding System:** ລະບົບຄຳນວນເສັ້ນທາງ (A* Algorithm) ເພື່ອໃຫ້ຊາວບ້ານ, ທະຫານ, ສັດປ່າ ແລະ ໂຈນປ່າ ຍ່າງຫຼົບສິ່ງກີດຂວາງໄດ້.
+6. **Time, Weather & Season System:** ລະບົບນັບມື້/ຄືນ, ການປ່ຽນແປງ 4 ລະດູການ (ໃບໄມ້ປົ່ງ, ຮ້ອນ, ໃບໄມ້ຫຼົ່ນ, ໜາວ), ອຸນຫະພູມ, ແສງ-ເງົາ ແລະ ເອັບເຟັກຫິມະ/ຝົນ.
+7. **Survival Needs System:** ລະບົບຄວາມຕ້ອງການຂອງຊາວບ້ານ (ຄວາມຫິວ, ຄວາມອົບອຸ່ນ, ພະລັງຊີວິດ HP).
+8. **Combat & Threat System:** ລະບົບການເກີດຂອງສັດປ່າ/ໂຈນປ່າ (Wave Spawner), ການຕໍ່ສູ້ໄລຍະໃກ້/ໄກ (ທະຫານ, ຫໍຄອຍທະນູ), ແລະ ລະບົບເລືອດຂອງອາຄານ.
+9. **Save/Load & UI System:** ລະບົບບັນທຶກເກມ (LocalStorage / JSON) ແລະ ໜ້າຈໍ HUD ຄວບຄຸມເກມ.
+
+---
+
+## 2. Tech Stack (ເຕັກໂນໂລຊີທີ່ໃຊ້)
+
+| ໝວດໝູ່ | ເຄື່ອງມື / Library | ເຫດຜົນໃນການເລືອກໃຊ້ |
+| :--- | :--- | :--- |
+| **Build Tool** | **Vite** | ລັນໄວ, Hot Module Replacement (HMR) ທັນໃຈ, ຕັ້ງຄ່າງ່າຍ. |
+| **Frontend Framework** | **React 18+ & TypeScript** | ໃຊ້ສ້າງ UI/HUD ທີ່ຊັບຊ້ອນໄດ້ງ່າຍ ແລະ TypeScript ຊ່ວຍປ້ອງກັນ Bug ໃນຂໍ້ມູນເກມ. |
+| **3D Engine** | **Three.js** + **@react-three/fiber (R3F)** | ຂຽນ Three.js ໃນຮູບແບບ React Component ໄດ້ສະດວກ (ຫຼື ໃຊ້ Vanilla Three.js ແຍກຈາກ React ກໍໄດ້ ແຕ່ R3F ຈະເຊື່ອມກັບ State ງ່າຍກວ່າ). |
+| **3D Helpers** | **@react-three/drei** | ມີຕົວຊ່ວຍສຳເລັດຮູບເຊັ່ນ `OrbitControls`, `useGLTF`, `Instances`, `Html`, `Sky`. |
+| **State Management** | **Zustand** | ເບົາ, ໄວ, ສາມາດອ່ານ-ຂຽນ State ນອກ React Component (ໃນ Game Loop 60fps) ໄດ້ໂດຍບໍ່ເຮັດໃຫ້ UI ກະຕຸກ. |
+| **Styling (UI)** | **Tailwind CSS** + **Lucide React** | ອອກແບບ HUD, ປຸ່ມກົດ, ໜ້າຕ່າງຈັດການຊາວບ້ານໄດ້ໄວ ແລະ ມີໄອຄອນສວຍງາມ. |
+| **Pathfinding** | **easystarjs** ຫຼື **pathfinding** | ຄຳນວນເສັ້ນທາງ A* ເທິງ Grid 2D ໄດ້ໄວ ແລະ ຮອງຮັບ Asynchronous. |
+| **Audio** | **Howler.js** | ຈັດການສຽງເພງພື້ນຫຼັງ (BGM), ສຽງບັນຍາກາດລະດູການ, ແລະ ສຽງ Effect (SFX). |
+| **Performance** | **InstancedMesh (Three.js)** | ໃຊ້ Render ຕົ້ນໄມ້, ກ້ອນຫີນ, ຫຼື ກຳແພງຈຳນວນຫຼາຍໃນ Draw Call ດຽວ ເພື່ອໃຫ້ເກມລື່ນ 60 FPS. |
+
+---
+
+## 3. System Architecture (ສະຖາປັດຕະຍະກຳລະບົບ)
+
+ເພື່ອບໍ່ໃຫ້ເກມກະຕຸກເມື່ອມີຊາວບ້ານ ແລະ ສັດຕູຫຼາຍສິບຄົນ ເຮົາຈະໃຊ້ຫຼັກການ **Decoupled Simulation & Rendering**:
+
+```text
++-------------------------------------------------------------------+
+|                        REACT UI LAYER (HUD)                       |
+|  [Top Bar: Resources/Season] [Bottom: Build Menu] [Job Manager]   |
++---------------------------------+---------------------------------+
+                                  | (Subscribe เฉพาะค่าที่จำเป็น)
+                                  v
++-------------------------------------------------------------------+
+|                     ZUSTAND GLOBAL STORE                          |
+|  - Resources (wood, stone, food, firewood)                        |
+|  - GameTime (day, season, speed: 0x/1x/2x)                        |
+|  - Entities Map (buildings, villagers, enemies)                   |
+|  - UI State (selectedTool, selectedEntityId)                      |
++---------------------------------+---------------------------------+
+                                  ^
+                                  | (Update ทุก Frame / Tick)
++-------------------------------------------------------------------+
+|                 GAME SIMULATION ENGINE (Pure TS)                  |
+|  - TimeManager (Day/Season transitions)                           |
+|  - GridManager (Walkable matrix & A* Pathfinding)                 |
+|  - VillagerAIManager (FSM: Idle -> Move -> Work -> Return)        |
+|  - CombatManager (Targeting, Damage, Wave Spawner)                |
++---------------------------------+---------------------------------+
+                                  | (Sync Position/Rotation/Anim)
+                                  v
++-------------------------------------------------------------------+
+|                   THREE.JS / R3F RENDER LAYER                     |
+|  - Terrain & Grid Highlight                                       |
+|  - InstancedMesh (Trees, Rocks, Snow particles)                   |
+|  - Dynamic Meshes (Buildings, Villagers, Soldiers, Enemies)       |
+|  - Lighting & Shadows (Sun/Moon DirectionalLight)                 |
++-------------------------------------------------------------------+
+```
+
+**ຫຼັກການສຳຄັນ:**
+* **ຢ່າເກັບຕຳແໜ່ງ $(x, y, z)$ ທີ່ປ່ຽນທຸກເຟຣມໄວ້ໃນ React `useState`!** ໃຫ້ອັບເດດຕຳແໜ່ງຂອງ 3D Mesh ໂດຍກົງຜ່ານ `useRef` ພາຍໃນ `useFrame` (Game Loop) ແລະ ອັບເດດ Zustand ສະເພາະເມື່ອມີການປ່ຽນແປງສຳຄັນ (ເຊັ່ນ: ຊັບພະຍາກອນເພີ່ມ, ອາຄານສ້າງສຳເລັດ, ຊາວບ້ານເສຍເລືອດ).
+
+---
+
+## 4. ໂຄງສ້າງໂປຣເຈັກ (Project Folder Structure)
+
+```text
+village-survival-3d/
+├── public/
+│   ├── models/                 # ໄຟລ໌ 3D (.glb) ແຍກຕາມໝວດໝູ່
+│   │   ├── buildings/          # house_lv1.glb, house_lv2.glb, barracks.glb, tower.glb
+│   │   ├── characters/         # villager.glb, soldier.glb, bandit.glb, wolf.glb
+│   │   └── nature/             # tree_pine.glb, rock.glb, berry_bush.glb
+│   ├── textures/               # ພື້ນຜິວ (Ground, Snow, Grass)
+│   └── audio/                  # ໄຟລ໌ສຽງ (.mp3 / .ogg)
+├── src/
+│   ├── components/
+│   │   ├── canvas/             # ອົງປະກອບ 3D ທັງໝົດ (Three.js / R3F)
+│   │   │   ├── GameScene.tsx   # Scene ຫຼັກ, Camera, Controls, Lighting
+│   │   │   ├── Terrain.tsx     # ພື້ນດິນ ແລະ ລະບົບ Grid Raycast
+│   │   │   ├── NatureLayer.tsx # ຕົ້ນໄມ້, ກ້ອນຫີນ (InstancedMesh)
+│   │   │   ├── BuildingLayer.tsx
+│   │   │   ├── UnitLayer.tsx   # ຊາວບ້ານ, ທະຫານ, ສັດຕູ
+│   │   │   └── WeatherFX.tsx   # ຫິມະ, ຝົນ
+│   │   └── ui/                 # ອົງປະກອບ UI 2D (HTML/Tailwind)
+│   │       ├── TopBar.tsx      # ສະແດງຊັບພະຍາກອນ, ລະດູການ, ຄວາມໄວເກມ
+│   │       ├── BuildMenu.tsx   # ເມນູເລືອກສ້າງອາຄານ
+│   │       ├── JobPanel.tsx    # ໜ້າຕ່າງກຳນົດອາຊີບຊາວບ້ານ
+│   │       ├── Inspector.tsx   # ຂໍ້ມູນອາຄານ/ຕົວລະຄອນເມື່ອຄລິກ (ປຸ່ມ Upgrade)
+│   │       └── GameOverModal.tsx
+│   ├── engine/                 # Logic ຂອງເກມ (Pure TypeScript ບໍ່ປົນກັບ React)
+│   │   ├── GameLoop.ts         # ຕົວຄວບຄຸມ Tick ຂອງເກມ
+│   │   ├── GridManager.ts      # ຈັດການ Grid ແລະ A* Pathfinding
+│   │   ├── VillagerAI.ts       # State Machine ຂອງຊາວບ້ານ
+│   │   ├── CombatSystem.ts     # ລະບົບຕໍ່ສູ້ ແລະ Wave ໂຈນ/ສັດປ່າ
+│   │   └── SeasonManager.ts    # ຄຳນວນລະດູການ ແລະ ອຸນຫະພູມ
+│   ├── store/
+│   │   ├── useGameStore.ts     # Zustand store ຫຼັກ
+│   │   └── useUIStore.ts       # Zustand store ສຳລັບ UI state
+│   ├── data/                   # ຂໍ້ມູນ Config ຂອງເກມ (ປັບສົມດຸນງ່າຍ)
+│   │   ├── buildingsConfig.ts  # ລາຄາ, HP, ລະດັບ Upgrade ຂອງແຕ່ລະອາຄານ
+│   │   ├── jobsConfig.ts       # ຄວາມໄວໃນການເຮັດວຽກຂອງແຕ່ລະອາຊີບ
+│   │   └── wavesConfig.ts      # ຂໍ້ມູນ Wave ຂອງສັດປ່າ ແລະ ໂຈນປ່າ
+│   ├── types/
+│   │   └── game.types.ts       # TypeScript Interfaces ທັງໝົດ
+│   ├── utils/
+│   │   └── audioManager.ts     # ຕົວຄວບຄຸມ Howler.js
+│   ├── App.tsx
+│   └── main.tsx
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
+```
+
+---
+
+## 5. ລາຍການ Assets ທັງໝົດທີ່ຕ້ອງມີ (Asset Checklist)
+*ແນະນຳໃຫ້ໃຊ້ສະໄຕລ໌ **Low-Poly** (ນາມສະກຸນ `.glb` ທີ່ບີບອັດດ້ວຍ Draco) ເພື່ອໃຫ້ໂຫຼດໄວ ແລະ ຮອງຮັບຈຳນວນຍູນິດຫຼາຍໆ ໄດ້. ແຫຼ່ງໂຫຼດຟຣີ: Kenney.nl (Fantasy Town Kit, Nature Kit), Quaternius, Poly Pizza.*
+
+### A. ໂມເດວອາຄານ (Buildings - `.glb`)
+- [ ] **Town Hall / Storage (ສາງກາງໝູ່ບ້ານ):** Lv.1, Lv.2
+- [ ] **House (ເຮືອນພັກຊາວບ້ານ):** Lv.1 (ໄມ້), Lv.2 (ຫີນ), Lv.3 (ເຮືອນໃຫຍ່)
+- [ ] **Farm / Crop Field (ໄຮ່ນາ):** ສະຖານະພືດ 3 ໄລຍະ (ຫວ່ານ, ກຳລັງໃຫຍ່, ພ້ອມເກັບກ່ຽວ)
+- [ ] **Lumberjack Hut (ກະຕູບຕັດໄມ້/ຕັດຟືນ):** Lv.1, Lv.2
+- [ ] **Barracks (ຄ້າຍຝຶກທະຫານ):** Lv.1, Lv.2
+- [ ] **Watchtower (ຫໍຄອຍຍິງທະນູ):** Lv.1, Lv.2
+- [ ] **Wooden Wall / Gate (ຮົ້ວໄມ້ & ປະຕູ):** ແບບຊື່, ແບບມຸມ, ແບບປະຕູ
+- [ ] **Construction Site (ໄຊຕ໌ກໍ່ສ້າງ):** ໂຄງໄມ້ສຳລັບສະແດງຕອນກຳລັງສ້າງ
+
+### B. ໂມເດວຕົວລະຄອນ ແລະ ສັດ (Characters & Enemies - `.glb` + Animations)
+*Animations ພື້ນຖານທີ່ຕ້ອງມີ: `Idle`, `Walk/Run`, `Work/Attack`, `Die`*
+- [ ] **Villager (ຊາວບ້ານ):** ຕົວລະຄອນພື້ນຖານ (ອາດຈະໃຊ້ສີເສື້ອ/ໝວກແຍກອາຊີບ)
+- [ ] **Soldier (ທະຫານດາບ/ໂລ່):** ໃສ່ເກາະ, ຖືດາບ
+- [ ] **Archer (ພົນທະນູ):** ຖືຄັນທະນູ
+- [ ] **Wild Animal (ສັດປ່າ):** ໝາປ່າ (Wolf), ໝີ (Bear)
+- [ ] **Bandit (ໂຈນປ່າ):** ໂຈນຖືຂວານ/ດາບ, ຫົວໜ້າໂຈນ
+
+### C. ທຳມະຊາດ ແລະ ສິ່ງແວດລ້ອມ (Environment - `.glb`)
+- [ ] ຕົ້ນໄມ້ (Pine Tree, Oak Tree) 2-3 ແບບ + ຕໍໄມ້ (Stump)
+- [ ] ກ້ອນຫີນ / ບໍ່ແຮ່ເຫຼັກ (Rock, Iron Ore) 2-3 ແບບ
+- [ ] ພຸ່ມໝາກໄມ້ປ່າ (Berry Bush) ສຳລັບເກັບອາຫານຊ່ວງຕົ້ນເກມ
+
+### D. ສຽງ (Audio - `.mp3` / `.ogg`)
+- [ ] **BGM:** ເພງບັນຍາກາດໝູ່ບ້ານ (ສະບາຍໆ), ເພງຕອນລະດູໜາວ, ເພງຕອນໂຈນບຸກ
+- [ ] **SFX ກໍ່ສ້າງ/UI:** ສຽງຄລິກປຸ່ມ, ສຽງວາງອາຄານ, ສຽງຄ້ອນຕອກຕະປູ, ສຽງ Upgrade ສຳເລັດ
+- [ ] **SFX ວຽກ:** ສຽງຕັດໄມ້, ສຽງຂຸດຫີນ
+- [ ] **SFX ຕໍ່ສູ້:** ສຽງດາບຟັນ, ສຽງຍິງທະນູ, ສຽງໝາປ່າຫອນ, ສຽງແກເຕືອນໄພ (Raid Horn)
+
+---
+
+## 6. ແຜນການພັດທະນາແຕ່ລະ Phase (Development Roadmap)
+
+### Phase 1: ພື້ນຖານໂປຣເຈັກ, ກ້ອງ ແລະ ລະບົບ Grid (Foundation)
+*ເປົ້າໝາຍ: ມີແຜນທີ່ 3D ທີ່ເລື່ອນກ້ອງໄດ້ ແລະ ສາມາດວາງອາຄານລົງຕາຕະລາງໄດ້.*
+- [x] **1.1 Setup Project:** ສ້າງໂປຣເຈັກດ້ວຍ Vite + React + TypeScript, ຕິດຕັ້ງ Three.js, R3F, Drei, Zustand, Tailwind CSS.
+- [x] **1.2 Camera & Controls:** ຕັ້ງຄ່າກ້ອງ Top-Down (Perspective 45°), ເລື່ອນກ້ອງດ້ວຍ WASD/ເມົ້າຂວາ, ຊູມເຂົ້າ-ອອກ, ຈຳກັດຂອບເຂດກ້ອງ.
+- [x] **1.3 Grid & Terrain:** ສ້າງພື້ນດິນ $50 	imes 50$, ລະບົບ `GridManager` ເກັບຂໍ້ມູນແຕ່ລະຊ່ອງ (ວ່າງ/ບໍ່ວ່າງ) ແລະ ສ້າງປ່າໄມ້/ກ້ອນຫີນແບບສຸ່ມ.
+- [x] **1.4 Building Placement:** ລະບົບ Raycast ເມົ້າ, ສະແດງ Ghost Preview (ຂຽວ/ແດງ) ແລະ ຄລິກວາງອາຄານລົງ Grid ໄດ້.
+
+### Phase 2: ລະບົບຊັບພະຍາກອນ, AI ຊາວບ້ານ ແລະ ການກຳນົດອາຊີບ (Core Economy)
+*ເປົ້າໝາຍ: ຊາວບ້ານສາມາດຍ່າງໄປເຮັດວຽກຕາມໜ້າທີ່ທີ່ຜູ້ຫຼິ້ນມອບໝາຍ ແລະ ຫາຊັບພະຍາກອນເຂົ້າເມືອງໄດ້.*
+- [x] **2.1 Pathfinding Integration:** ຕິດຕັ້ງ `easystarjs` ເຊື່ອມກັບ `GridManager` ເພື່ອໃຫ້ຍູນິດຍ່າງຫຼົບອາຄານໄດ້.
+- [x] **2.2 Villager AI (FSM):** ຂຽນ State Machine (`IDLE` → `MOVE_TO_TARGET` → `WORK` → `RETURN_TO_STORAGE`).
+- [x] **2.3 Job Assignment UI:** ສ້າງໜ້າຕ່າງ UI ໃຫ້ຜູ້ຫຼິ້ນກົດ `+` / `-` ແບ່ງຊາວບ້ານໄປເປັນ ຄົນຕັດໄມ້, ຂຸດຫີນ, ຊາວນາ, ຊ່າງກໍ່ສ້າງ.
+- [x] **2.4 Construction & Upgrade:** ປ່ຽນຈາກວາງແລ້ວສຳເລັດເລີຍ ເປັນໃຫ້ "ຊ່າງກໍ່ສ້າງ" ຍ່າງມາສ້າງຈົນຄົບ 100%, ແລະ ເພີ່ມປຸ່ມ Upgrade ອາຄານໃນໜ້າຕ່າງ Inspector.
+
+### Phase 3: ລະບົບລະດູການ ແລະ ການເອົາຊີວິດລອດ (Seasons & Survival)
+*ເປົ້າໝາຍ: ເກມມີຄວາມທ້າທາຍດ້ານເວລາ, ອາຫານ ແລະ ລະດູໜາວ.*
+- [x] **3.1 Day/Night & Season Cycle:** ສ້າງລະບົບນັບມື້ (ເຊັ່ນ: 5 ມື້ = 1 ລະດູການ), ປັບແສງຕາເວັນ ແລະ ປຸ່ມເລັ່ງຄວາມໄວເກມ (`Pause`, `1x`, `2x`).
+- [x] **3.2 Visual Season Changes:** ປ່ຽນສີພື້ນດິນ/ໃບໄມ້ຕາມລະດູການ ແລະ ເພີ່ມ Particle ຫິມະຕົກໃນລະດູໜາວ.
+- [x] **3.3 Villager Needs:** ເພີ່ມຄ່າ `Hunger` (ຄວາມຫິວ) ແລະ `Warmth` (ຄວາມອົບອຸ່ນ). ຊາວບ້ານຕ້ອງກິນອາຫານທຸກມື້ ແລະ ໃຊ້ຟືນໃນລະດູໜາວ.
+- [x] **3.4 Population Growth:** ຖ້າມີເຮືອນວ່າງ ແລະ ອາຫານພຽງພໍ ໃຫ້ມີຊາວບ້ານໃໝ່ເກີດຂຶ້ນ ຫຼື ຍ້າຍເຂົ້າມາຢູ່.
+
+### Phase 4: ລະບົບທະຫານ, ການປ້ອງກັນ ແລະ ໄພຄຸກຄາມ (Combat & Threats)
+*ເປົ້າໝາຍ: ມີສັດປ່າ ແລະ ໂຈນປ່າມາບຸກ, ຜູ້ຫຼິ້ນສາມາດສ້າງທະຫານ ແລະ ຫໍຄອຍປ້ອງກັນໝູ່ບ້ານໄດ້.*
+- [x] **4.1 Barracks & Soldiers:** ລະບົບຝຶກຊາວບ້ານໃຫ້ເປັນທະຫານ (ດາບ/ທະນູ) ທີ່ສາມາດລາດຕະເວນ ຫຼື ສັ່ງໃຫ້ຍ່າງໄປຈຸດປ້ອງກັນໄດ້.
+- [x] **4.2 Defense Structures:** ສ້າງກຳແພງໄມ້ (ກັ້ນສັດຕູ) ແລະ ຫໍຄອຍທະນູ (ຍິງສັດຕູອັດຕະໂນມັດໃນໄລຍະ).
+- [x] **4.3 Wildlife & Bandit Waves:** ລະບົບ Spawn ໝາປ່າ (ຕອນກາງຄືນ/ລະດູໜາວ) ແລະ ໂຈນປ່າ (ມາເປັນ Wave ພ້ອມແຈ້ງເຕືອນ).
+- [x] **4.4 Combat Logic:** ລະບົບ HP Bar ເທິງຫົວ, ການຄຳນວນ Damage, ການຕາຍ, ແລະ ເງື່ອນໄຂ Game Over (ເມື່ອຊາວບ້ານຕາຍໝົດ ຫຼື Town Hall ຖືກທຳລາຍ).
+
+### Phase 5: ໃສ່ໂມເດວ 3D ແທ້, ສຽງ ແລະ ປັບແຕ່ງ UI (Art, Audio & Polish)
+*ເປົ້າໝາຍ: ປ່ຽນຈາກກ່ອງ Prototype ໃຫ້ກາຍເປັນເກມທີ່ສວຍງາມໜ້າຫຼິ້ນ.*
+- [ ] **5.1 3D Asset Integration:** ນຳເຂົ້າໄຟລ໌ `.glb` ທັງໝົດ ແລະ ເຊື່ອມ Animation (`Idle`, `Walk`, `Attack`).
+- [ ] **5.2 Audio System:** ໃສ່ເພງ BGM ແລະ ສຽງ SFX ດ້ວຍ Howler.js ພ້ອມປຸ່ມປັບສຽງ.
+- [ ] **5.3 UI/UX Polish:** ເພີ່ມ Tooltip ບອກລາຄາອາຄານ, ແຈ້ງເຕືອນ (Notifications) ເຊັ່ນ "ລະດູໜາວໃກ້ເຂົ້າມາແລ້ວ!", "ໂຈນປ່າກຳລັງບຸກ!".
+- [ ] **5.4 Save/Load System:** ບັນທຶກສະຖານະເກມລົງ `localStorage` ເພື່ອກັບມາຫຼິ້ນຕໍ່ໄດ້.
+
+### Phase 6: ທົດສອບ, ປັບສົມດຸນ ແລະ ປ່ອຍໃຫ້ຫຼິ້ນ (Testing & Deployment)
+- [ ] **6.1 Performance Optimization:** ກວດສອບ FPS, ໃຊ້ InstancedMesh ໃຫ້ຄຸ້ມຄ່າ, ຫຼຸດຂະໜາດ Texture/Model.
+- [ ] **6.2 Balancing:** ປັບລາຄາອາຄານ, ຄວາມໄວໃນການຫາອາຫານ, ແລະ ຄວາມແຂງແກ່ນຂອງໂຈນປ່າໃຫ້ຫຼິ້ນມ່ວນພໍດີ.
+- [ ] **6.3 Build & Deploy:** `npm run build` ແລະ Deploy ຂຶ້ນ Vercel, Netlify, ຫຼື GitHub Pages.
