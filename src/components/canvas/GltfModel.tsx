@@ -8,7 +8,11 @@ export const modelUrl = (path: string): string => `${import.meta.env.BASE_URL}mo
 export type MaterialTints = Record<string, string>;
 
 /** A private copy of a loaded model, with shadows on and optional material tints. */
-export const useModelClone = (url: string, tints?: MaterialTints): THREE.Object3D => {
+export const useModelClone = (
+  url: string,
+  tints?: MaterialTints,
+  hidden?: string
+): THREE.Object3D => {
   const { scene } = useGLTF(url);
   const tintKey = JSON.stringify(tints ?? {});
 
@@ -22,6 +26,7 @@ export const useModelClone = (url: string, tints?: MaterialTints): THREE.Object3
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       const material = mesh.material as THREE.MeshStandardMaterial;
+      if (hidden && material.name.startsWith(hidden)) mesh.visible = false;
       const match = entries.find(([prefix]) => material.name.startsWith(prefix));
       if (!match) return;
       let copy = tinted.get(material) as THREE.MeshStandardMaterial | undefined;
@@ -33,14 +38,19 @@ export const useModelClone = (url: string, tints?: MaterialTints): THREE.Object3
       mesh.material = copy;
     });
     return { model: clone, ownMaterials: [...tinted.values()] };
-  }, [scene, tintKey]);
+  }, [scene, tintKey, hidden]);
 
   useEffect(() => () => ownMaterials.forEach((m) => m.dispose()), [ownMaterials]);
 
   return model;
 };
 
-export const GltfModel: React.FC<{ url: string; tints?: MaterialTints }> = ({ url, tints }) => {
-  const model = useModelClone(url, tints);
+export const GltfModel: React.FC<{
+  url: string;
+  tints?: MaterialTints;
+  /** Meshes whose material name starts with this are not drawn. */
+  hidden?: string;
+}> = ({ url, tints, hidden }) => {
+  const model = useModelClone(url, tints, hidden);
   return <primitive object={model} />;
 };

@@ -171,3 +171,114 @@ def export_glb(asset, relative_path, keep_separate=("Flame_",)):
         bpy.data.meshes.remove(m)
     root.location = home
     return os.path.getsize(path)
+
+
+# ---------- building kit ----------
+
+def gable_roof(a, name, w, d, z, rise, material, over=0.14, thick=0.07, at=(0, 0), rows=4):
+    """Two roof slabs with shingle rows; the ridge runs along X."""
+    ax, ay = at
+    hw, hd = w / 2 + over, d / 2 + over
+    drop = rise * over / (d / 2)
+    for side, s in (("F", -1), ("B", 1)):
+        pts = [(-hw, s * hd, z - drop), (hw, s * hd, z - drop), (hw, 0, z + rise), (-hw, 0, z + rise)]
+        pts += [(x, y, zz + thick) for x, y, zz in pts]
+        solid(a, f"{name}{side}", pts, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5),
+                                        (2, 3, 7, 6), (3, 0, 4, 7)], material, (ax, ay, 0))
+        for k in range(1, rows):
+            t = k / rows
+            box(a, f"{name}Row{side}{k}", (2 * hw + 0.02, 0.05, 0.035),
+                (ax, ay + s * hd * (1 - t), (z - drop) + (rise + drop) * t + thick), material)
+    cylinder(a, name + "Ridge", (ax - hw - 0.02, ay, z + rise + thick),
+             (ax + hw + 0.02, ay, z + rise + thick), 0.055, mat("Timber", "timber"), 6)
+
+
+def gable_ends(a, w, d, z, rise, material, at=(0, 0)):
+    ax, ay = at
+    for i, x in enumerate((-w / 2, w / 2)):
+        t = 0.04 if x < 0 else -0.04
+        pts = [(x, -d / 2, z), (x, d / 2, z), (x, 0, z + rise),
+               (x + t, -d / 2, z), (x + t, d / 2, z), (x + t, 0, z + rise)]
+        solid(a, f"Gable{i}", pts, [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)],
+              material, (ax, ay, 0))
+
+
+def hip_roof(a, name, w, d, z, rise, material, at=(0, 0)):
+    """Four-sided pointed roof."""
+    ax, ay = at
+    pts = [(-w / 2, -d / 2, z), (w / 2, -d / 2, z), (w / 2, d / 2, z), (-w / 2, d / 2, z), (0, 0, z + rise)]
+    solid(a, name, pts, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (0, 3, 2, 1)], material, (ax, ay, 0))
+
+
+def door(a, x, y, h=0.62, w=0.36, z=0.1):
+    """Door on a front wall located at `y`."""
+    box(a, "DoorFrame", (w + 0.1, 0.06, h + 0.05), (x, y - 0.01, (h + 0.05) / 2 + z), mat("Timber", "timber"))
+    box(a, "Door", (w, 0.05, h), (x, y - 0.035, h / 2 + z), mat("Wood", "wood"))
+    box(a, "Handle", (0.04, 0.03, 0.04), (x + w * 0.3, y - 0.07, h * 0.5 + z), mat("Dark", "dark"))
+    box(a, "Step", (w + 0.16, 0.18, 0.07), (x, y - 0.1, 0.035), mat("StoneDark", "stone_dark"))
+
+
+def window(a, name, loc, axis="y", sign=-1, s=0.26):
+    x, y, z = loc
+
+    def put(n, sx, sz, depth, material, dz=0.0):
+        if axis == "y":
+            box(a, name + n, (sx, depth, sz), (x, y + sign * depth / 2, z + dz), material)
+        else:
+            box(a, name + n, (depth, sx, sz), (x + sign * depth / 2, y, z + dz), material)
+
+    put("Frame", s + 0.08, s + 0.08, 0.035, mat("Timber", "timber"))
+    put("Glass", s, s, 0.05, mat("Glass", "glass", 0.4))
+    put("BarV", 0.025, s, 0.062, mat("Timber", "timber"))
+    put("BarH", s, 0.025, 0.062, mat("Timber", "timber"))
+
+
+def chimney(a, x, y, z0, z1):
+    box(a, "Chimney", (0.22, 0.22, z1 - z0), (x, y, (z0 + z1) / 2), mat("Stone", "stone"))
+    box(a, "ChimneyCap", (0.28, 0.28, 0.06), (x, y, z1), mat("StoneDark", "stone_dark"))
+
+
+def slab(a, w, d, h=0.1):
+    box(a, "Floor", (w, d, h), (0, 0, h / 2), mat("StoneDark", "stone_dark"))
+
+
+def posts(a, w, d, z0, z1, r=0.06, at=(0, 0)):
+    for i, x in enumerate((-w / 2, w / 2)):
+        for j, y in enumerate((-d / 2, d / 2)):
+            box(a, f"Post{i}{j}", (r * 2, r * 2, z1 - z0), (at[0] + x, at[1] + y, (z0 + z1) / 2),
+                mat("Timber", "timber"))
+
+
+def log_stack(a, x, y, z=0.1, length=0.5, r=0.065, rows=3, along="x"):
+    """A small pyramid of logs."""
+    for row in range(rows):
+        count = rows - row
+        for i in range(count):
+            off = (i - (count - 1) / 2) * r * 2.05
+            h = z + r + row * r * 1.75
+            if along == "x":
+                p0, p1 = (x - length / 2, y + off, h), (x + length / 2, y + off, h)
+            else:
+                p0, p1 = (x + off, y - length / 2, h), (x + off, y + length / 2, h)
+            cylinder(a, "StackLog", p0, p1, r, mat("Bark", "bark"), 6)
+
+
+def flag(a, x, y, z0, z1, color="b3262e"):
+    cylinder(a, "Pole", (x, y, z0), (x, y, z1), 0.028, mat("Timber", "timber"), 5)
+    solid(a, "Flag", [(0, 0, 0), (0.42, 0, -0.11), (0, 0, -0.24), (0, 0.015, 0), (0.42, 0.015, -0.11),
+                      (0, 0.015, -0.24)], [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)],
+          mat("Flag_" + color, color), (x + 0.02, y, z1))
+
+
+def finish(name, assets):
+    """Save the .blend, export every (asset, relative_path), and report triangle counts."""
+    sun = bpy.data.lights.new("Sun", "SUN")
+    sun.energy = 3
+    so = bpy.data.objects.new("Sun", sun)
+    bpy.context.scene.collection.objects.link(so)
+    so.rotation_euler = (0.7, 0.4, 0.3)
+    bpy.context.view_layer.update()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "art", "blender", name + ".blend"))
+    for a, path in assets:
+        print("DONE", path, "tris", triangle_count(a), "bytes", export_glb(a, path))
+    bpy.ops.wm.save_mainfile()
