@@ -204,7 +204,8 @@ export const BuildMenu: React.FC = () => {
           {rallyPoint ? 'ຍົກເລີກຈຸດລວມພົນ' : 'ຈຸດລວມພົນ (Rally)'}
         </button>
 
-        {/* Manual Test Wave Button */}
+        {/* Manual Test Wave Button (development builds only) */}
+        {import.meta.env.DEV && (
         <button
           onClick={() => {
             const dir = spawnBanditWave(3, false);
@@ -216,6 +217,7 @@ export const BuildMenu: React.FC = () => {
           <Swords className="w-3.5 h-3.5" />
           ເອີ້ນໂຈນບຸກ
         </button>
+        )}
       </div>
     </div>
   );

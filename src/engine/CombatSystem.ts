@@ -184,20 +184,30 @@ export class CombatSystem {
         }
       }
 
-      // A wall between the enemy and its target must be broken first
-      const wall = this.findBlockingWall(enemy, targetX, targetZ, buildings);
-      if (wall) {
-        [targetX, targetZ] = gridManager.gridToWorldCenter(wall.gridX, wall.gridZ);
-        targetDist = Math.hypot(targetX - enemy.x, targetZ - enemy.z);
-        targetVillager = null;
-        targetBuilding = wall;
+      // A wall in the way: walk around through an opening, or break it if that is shorter
+      let detouring = false;
+      if (
+        (targetVillager || targetBuilding) &&
+        gridManager.findWallOnLine(enemy.x, enemy.z, targetX, targetZ)
+      ) {
+        const step = gridManager.findStepWorld(enemy.x, enemy.z, targetX, targetZ, 'enemy');
+        if (step) {
+          const [gx, gz] = gridManager.worldToGrid(step[0], step[1]);
+          const id = gridManager.getCell(gx, gz)?.occupantId;
+          const wall = buildings.find((b) => b.id === id && b.type === 'wall' && b.hp > 0);
+          [targetX, targetZ] = step;
+          targetDist = Math.hypot(targetX - enemy.x, targetZ - enemy.z);
+          targetVillager = null;
+          targetBuilding = wall ?? null;
+          detouring = !wall;
+        }
       }
 
       const effectiveRange = targetBuilding
         ? enemy.attackRange + Math.max(targetBuilding.size[0], targetBuilding.size[1]) * 0.55
         : enemy.attackRange;
 
-      if (targetDist <= effectiveRange) {
+      if (!detouring && targetDist <= effectiveRange) {
         // Attack target
         if (enemy.attackCooldown <= 0) {
           enemy.attackCooldown = 1.3;
@@ -269,48 +279,6 @@ export class CombatSystem {
         gridVersion: s.gridVersion + 1,
       }));
     }
-  }
-
-  /**
-   * First standing wall on the straight line to the target, within the enemy's reach.
-   * Diagonal cell changes also check both side cells so enemies cannot slip between corners.
-   */
-  private findBlockingWall(
-    enemy: EnemyEntity,
-    targetX: number,
-    targetZ: number,
-    buildings: BuildingEntity[]
-  ): BuildingEntity | null {
-    const dx = targetX - enemy.x;
-    const dz = targetZ - enemy.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist === 0) return null;
-
-    const reach = Math.min(dist, enemy.attackRange);
-    let [prevX, prevZ] = gridManager.worldToGrid(enemy.x, enemy.z);
-
-    for (let travelled = 0.1; travelled <= reach; travelled += 0.1) {
-      const [gx, gz] = gridManager.worldToGrid(
-        enemy.x + (dx / dist) * travelled,
-        enemy.z + (dz / dist) * travelled
-      );
-      if (gx === prevX && gz === prevZ) continue;
-
-      const crossed: Array<[number, number]> =
-        gx !== prevX && gz !== prevZ
-          ? [[gx, prevZ], [prevX, gz], [gx, gz]]
-          : [[gx, gz]];
-
-      for (const [cx, cz] of crossed) {
-        const id = gridManager.getCell(cx, cz)?.occupantId;
-        const wall = buildings.find((b) => b.id === id && b.type === 'wall' && b.hp > 0);
-        if (wall) return wall;
-      }
-
-      prevX = gx;
-      prevZ = gz;
-    }
-    return null;
   }
 
   public damageEnemy(enemyId: string, damage: number): void {

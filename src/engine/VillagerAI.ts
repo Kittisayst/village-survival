@@ -17,6 +17,8 @@ import { gridManager } from './GridManager';
  */
 export class VillagerAIManager {
   private syncAccumulator = 0;
+  // Fractions of firewood owed, so savings work while stocks stay whole numbers
+  private firewoodDebt = 0;
 
   public update(delta: number): void {
     const state = useGameStore.getState();
@@ -109,7 +111,7 @@ export class VillagerAIManager {
 
     // Self-defense check for non-military villagers if an enemy gets very close (< 3.5 units)
     if (v.state !== 'COMBAT' && state.enemies.length > 0) {
-      const nearbyEnemy = this.findNearestEnemy(v, state.enemies, 3.5);
+      const nearbyEnemy = this.findNearestEnemy(v, this.visibleEnemies(v, state.enemies), 3.5);
       if (nearbyEnemy) {
         v.state = 'COMBAT';
         v.targetEntityId = nearbyEnemy.id;
@@ -148,8 +150,7 @@ export class VillagerAIManager {
           v.workTimer += dt;
           v.statusText = '🔥 ກຳລັງຜີງໄຟໃຫ້ອົບອຸ່ນ...';
           if (v.workTimer >= 1.4) {
-            const used = useGameStore.getState().consumeResource('firewood', 2);
-            if (used > 0) {
+            if (this.burnFirewood(v)) {
               v.warmth = Math.min(100, v.warmth + 75);
               this.resetToIdle(v, 'ຮ່າງກາຍອົບອຸ່ນແລ້ວ');
             } else {
@@ -229,7 +230,8 @@ export class VillagerAIManager {
     const state = useGameStore.getState();
     const isMilitary = v.job === 'soldier' || v.job === 'archer';
     const maxChaseRadius = isMilitary ? 35 : 5;
-    const enemy = this.findNearestEnemy(v, state.enemies, maxChaseRadius);
+    const candidates = isMilitary ? state.enemies : this.visibleEnemies(v, state.enemies);
+    const enemy = this.findNearestEnemy(v, candidates, maxChaseRadius);
 
     if (!enemy) {
       this.resetToIdle(v, 'ສັດຕູຖືກຂັບໄລ່ໝົດແລ້ວ');
@@ -248,7 +250,9 @@ export class VillagerAIManager {
     const dist = Math.hypot(dx, dz);
     v.rotationY = Math.atan2(dx, dz);
 
-    if (dist <= attackRange) {
+    const wallBetween = gridManager.findWallOnLine(v.x, v.z, enemy.x, enemy.z) !== null;
+    // Arrows fly over walls; melee fighters have to get around them
+    if (dist <= attackRange && (v.job === 'archer' || !wallBetween)) {
       v.statusText = `⚔️ ກຳລັງຕໍ່ສູ້ກັບ ${enemy.nameLao}`;
       if (v.attackCooldown <= 0) {
         v.attackCooldown = v.job === 'archer' ? 1.15 : 1.0;
@@ -268,9 +272,45 @@ export class VillagerAIManager {
     } else {
       // Chase enemy directly
       v.statusText = `🏃 ກຳລັງແລ່ນໄປສະກັດ ${enemy.nameLao}`;
-      v.x += (dx / dist) * speed * dt;
-      v.z += (dz / dist) * speed * dt;
+      const goal: [number, number] | null = wallBetween
+        ? gridManager.findStepWorld(v.x, v.z, enemy.x, enemy.z, 'villager')
+        : [enemy.x, enemy.z];
+      if (!goal) {
+        v.statusText = `🧱 ກຳແພງກັ້ນທາງໄປຫາ ${enemy.nameLao}`;
+        return;
+      }
+
+      const gx = goal[0] - v.x;
+      const gz = goal[1] - v.z;
+      const goalDist = Math.hypot(gx, gz);
+      if (goalDist === 0) return;
+      const move = Math.min(speed * dt, goalDist);
+      v.x += (gx / goalDist) * move;
+      v.z += (gz / goalDist) * move;
+      v.rotationY = Math.atan2(gx, gz);
     }
+  }
+
+  private visibleEnemies(v: VillagerEntity, enemies: EnemyEntity[]): EnemyEntity[] {
+    return enemies.filter((e) => gridManager.findWallOnLine(v.x, v.z, e.x, e.z) === null);
+  }
+
+  /** Burns firewood for one warm-up; upgraded houses need less. False if the store is empty. */
+  private burnFirewood(v: VillagerEntity): boolean {
+    const { buildings, resources, consumeResource } = useGameStore.getState();
+    if (resources.firewood <= 0) return false;
+
+    const shelter = buildings.find((b) => b.id === v.targetEntityId);
+    const saving =
+      shelter?.type === 'house'
+        ? BUILDINGS_CONFIG.house.levels.find((l) => l.level === shelter.level)?.firewoodSaving ?? 0
+        : 0;
+
+    this.firewoodDebt += 2 * (1 - saving);
+    const whole = Math.floor(this.firewoodDebt + 1e-9);
+    this.firewoodDebt -= whole;
+    consumeResource('firewood', whole);
+    return true;
   }
 
   private findNearestEnemy(
@@ -303,14 +343,15 @@ export class VillagerAIManager {
       ) ?? state.buildings[0];
 
     if (shelter) {
-      v.path = gridManager.findPathWorld(
-        v.x,
-        v.z,
-        shelter.gridX,
-        shelter.gridZ,
-        shelter.size[0],
-        shelter.size[1]
-      );
+      v.path =
+        gridManager.findPathWorld(
+          v.x,
+          v.z,
+          shelter.gridX,
+          shelter.gridZ,
+          shelter.size[0],
+          shelter.size[1]
+        ) ?? [];
       v.targetEntityId = shelter.id;
       v.targetType = 'storage';
     } else {
@@ -333,7 +374,7 @@ export class VillagerAIManager {
       ) ?? state.buildings[0];
 
     if (house) {
-      v.path = gridManager.findPathWorld(
+      const path = gridManager.findPathWorld(
         v.x,
         v.z,
         house.gridX,
@@ -341,7 +382,9 @@ export class VillagerAIManager {
         house.size[0],
         house.size[1]
       );
-      v.targetEntityId = house.id;
+      v.path = path ?? [];
+      // No way to the house means no house bonus
+      v.targetEntityId = path ? house.id : undefined;
       v.targetType = 'building';
     } else {
       v.path = [];
@@ -358,6 +401,10 @@ export class VillagerAIManager {
     }
 
     const [targetX, targetZ] = v.path[0];
+    if (!gridManager.isWalkableWorld(targetX, targetZ)) {
+      this.resetToIdle(v, 'ທາງຖືກກັ້ນ, ກຳລັງຊອກທາງໃໝ່...');
+      return false;
+    }
     const dx = targetX - v.x;
     const dz = targetZ - v.z;
     const dist = Math.hypot(dx, dz);
@@ -390,7 +437,12 @@ export class VillagerAIManager {
         const distToRally = Math.hypot(rx - v.x, rz - v.z);
         if (distToRally > 2.2) {
           const [gx, gz] = gridManager.worldToGrid(rx, rz);
-          v.path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+          const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+          if (!path) {
+            v.statusText = '🧱 ໄປຈຸດລວມພົນບໍ່ໄດ້ (ທາງຖືກກັ້ນ)';
+            return;
+          }
+          v.path = path;
           v.targetEntityId = 'rally';
           v.targetType = 'storage';
           v.state = 'MOVE_TO_TARGET';
@@ -405,7 +457,9 @@ export class VillagerAIManager {
       const angle = Math.random() * Math.PI * 2;
       const dist = 5 + Math.random() * 5;
       const [gx, gz] = gridManager.worldToGrid(Math.cos(angle) * dist, Math.sin(angle) * dist);
-      v.path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+      const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+      if (!path) return;
+      v.path = path;
       v.targetEntityId = 'patrol';
       v.targetType = 'storage';
       v.state = 'MOVE_TO_TARGET';
@@ -618,7 +672,7 @@ export class VillagerAIManager {
       return;
     }
 
-    v.path = gridManager.findPathWorld(
+    const path = gridManager.findPathWorld(
       v.x,
       v.z,
       townHall.gridX,
@@ -626,6 +680,11 @@ export class VillagerAIManager {
       townHall.size[0],
       townHall.size[1]
     );
+    if (!path) {
+      this.resetToIdle(v, '🧱 ໄປສາງກາງບໍ່ໄດ້ (ທາງຖືກກັ້ນ)');
+      return;
+    }
+    v.path = path;
     v.targetEntityId = townHall.id;
     v.targetType = 'storage';
     v.state = 'RETURN_TO_STORAGE';
@@ -633,7 +692,9 @@ export class VillagerAIManager {
   }
 
   private navigateToBuilding(v: VillagerEntity, b: BuildingEntity, label: string): void {
-    v.path = gridManager.findPathWorld(v.x, v.z, b.gridX, b.gridZ, b.size[0], b.size[1]);
+    const path = gridManager.findPathWorld(v.x, v.z, b.gridX, b.gridZ, b.size[0], b.size[1]);
+    if (!path) return;
+    v.path = path;
     v.targetEntityId = b.id;
     v.targetType = 'building';
     v.state = 'MOVE_TO_TARGET';
@@ -641,7 +702,9 @@ export class VillagerAIManager {
   }
 
   private navigateToNature(v: VillagerEntity, node: NatureNodeEntity, label: string): void {
-    v.path = gridManager.findPathWorld(v.x, v.z, node.gridX, node.gridZ, 1, 1);
+    const path = gridManager.findPathWorld(v.x, v.z, node.gridX, node.gridZ, 1, 1);
+    if (!path) return;
+    v.path = path;
     v.targetEntityId = node.id;
     v.targetType = 'nature';
     v.state = 'MOVE_TO_TARGET';
@@ -656,7 +719,9 @@ export class VillagerAIManager {
     let best: BuildingEntity | null = null;
     let bestDist = Infinity;
 
+    const reach = gridManager.getReachable(v.x, v.z);
     for (const b of candidates) {
+      if (!gridManager.canReach(reach, b.gridX, b.gridZ, b.size[0], b.size[1])) continue;
       const [wx, wz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
       const d = Math.hypot(wx - v.x, wz - v.z);
       if (d < bestDist) {
@@ -673,7 +738,10 @@ export class VillagerAIManager {
     allowedTypes: Array<NatureNodeEntity['type']>
   ): NatureNodeEntity | null {
     const priorityIds = useGameStore.getState().priorityNatureIds;
-    const filtered = nodes.filter((n) => allowedTypes.includes(n.type));
+    const reach = gridManager.getReachable(v.x, v.z);
+    const filtered = nodes.filter(
+      (n) => allowedTypes.includes(n.type) && gridManager.canReach(reach, n.gridX, n.gridZ)
+    );
     if (filtered.length === 0) return null;
 
     const priorityCandidates = filtered.filter((n) => priorityIds.includes(n.id));

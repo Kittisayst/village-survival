@@ -2,13 +2,27 @@ import EasyStar from 'easystarjs';
 import { CellOccupantType, GridCell, NatureNodeEntity } from '../types/game.types';
 
 export const GRID_SIZE = 50; // 50x50 cells (from 0 to 49)
+// An enemy walks up to this many extra cells to an opening before breaking a wall instead
+const ENEMY_WALL_COST = 30;
+type StepMode = 'enemy' | 'villager';
 
 export class GridManager {
   public readonly size: number = GRID_SIZE;
   private cells: GridCell[][] = [];
   private easystar: EasyStar.js;
+  private stepFinders: Record<StepMode, EasyStar.js> = {
+    enemy: new EasyStar.js(),
+    villager: new EasyStar.js(),
+  };
+  private stepCache = new Map<string, [number, number] | null>();
 
   constructor() {
+    // 4-directional on purpose: moving between side-by-side cells can never slip past a corner
+    this.stepFinders.enemy.setAcceptableTiles([0, 1]);
+    this.stepFinders.enemy.setTileCost(1, ENEMY_WALL_COST);
+    this.stepFinders.enemy.enableSync();
+    this.stepFinders.villager.setAcceptableTiles([0]);
+    this.stepFinders.villager.enableSync();
     this.easystar = new EasyStar.js();
     this.easystar.setAcceptableTiles([0]);
     this.easystar.enableDiagonals();
@@ -36,6 +50,143 @@ export class GridManager {
 
   private syncPathfinderGrid(): void {
     this.easystar.setGrid(this.getWalkableMatrix());
+    this.stepCache.clear();
+  }
+
+  private isWallCell(x: number, z: number): boolean {
+    return this.getCell(x, z)?.occupantId?.startsWith('building_wall_') ?? false;
+  }
+
+  public isWalkableWorld(worldX: number, worldZ: number): boolean {
+    const [gx, gz] = this.worldToGrid(worldX, worldZ);
+    return this.cells[gz][gx].walkable;
+  }
+
+  /**
+   * Id of the first wall crossed by the straight line between two world points.
+   * Diagonal cell changes also check both side cells so nothing slips between corners.
+   */
+  public findWallOnLine(x0: number, z0: number, x1: number, z1: number): string | null {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    if (dist === 0) return null;
+
+    let [prevX, prevZ] = this.worldToGrid(x0, z0);
+
+    for (let travelled = 0.1; travelled <= dist; travelled += 0.1) {
+      const [gx, gz] = this.worldToGrid(
+        x0 + (dx / dist) * travelled,
+        z0 + (dz / dist) * travelled
+      );
+      if (gx === prevX && gz === prevZ) continue;
+
+      const crossed: Array<[number, number]> =
+        gx !== prevX && gz !== prevZ
+          ? [[gx, prevZ], [prevX, gz], [gx, gz]]
+          : [[gx, gz]];
+
+      for (const [cx, cz] of crossed) {
+        if (this.isWallCell(cx, cz)) return this.cells[cz][cx].occupantId!;
+      }
+
+      prevX = gx;
+      prevZ = gz;
+    }
+    return null;
+  }
+
+  /**
+   * World centre of the next cell on the way to a target, for chasing around walls.
+   * Enemies only care about walls and may choose to go through one (high cost);
+   * villagers can never enter an unwalkable cell. Returns null if there is no way.
+   */
+  public findStepWorld(
+    fromX: number,
+    fromZ: number,
+    toX: number,
+    toZ: number,
+    mode: StepMode
+  ): [number, number] | null {
+    const [sx, sz] = this.worldToGrid(fromX, fromZ);
+    const [tx, tz] = this.worldToGrid(toX, toZ);
+    const key = `${mode}:${sx},${sz}>${tx},${tz}`;
+    const cached = this.stepCache.get(key);
+    if (cached !== undefined) return cached;
+
+    const matrix = this.cells.map((row, z) =>
+      row.map((cell, x) => {
+        if (mode === 'enemy') return this.isWallCell(x, z) ? 1 : 0;
+        return cell.walkable ? 0 : 1;
+      })
+    );
+    if (mode === 'villager') {
+      // Both ends may be inside a footprint, but a wall is never a destination
+      matrix[sz][sx] = 0;
+      matrix[tz][tx] = this.isWallCell(tx, tz) ? 1 : 0;
+    }
+
+    let step: [number, number] | null = null;
+    const finder = this.stepFinders[mode];
+    finder.setGrid(matrix);
+    finder.findPath(sx, sz, tx, tz, (path) => {
+      if (path && path.length > 1) step = this.gridToWorldCenter(path[1].x, path[1].y);
+    });
+    finder.calculate();
+
+    this.stepCache.set(key, step);
+    return step;
+  }
+
+  /** The cell itself if walkable, otherwise a close walkable one (unit was built over). */
+  private nearestWalkableCell(gx: number, gz: number): [number, number] {
+    for (let r = 0; r <= 4; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (this.getCell(gx + dx, gz + dz)?.walkable) return [gx + dx, gz + dz];
+        }
+      }
+    }
+    return [gx, gz];
+  }
+
+  /**
+   * Flood fill of the cells a villager can walk to from a world position.
+   * 4-connected is enough: diagonal moves require both side cells to be walkable.
+   */
+  public getReachable(worldX: number, worldZ: number): Uint8Array {
+    const reach = new Uint8Array(this.size * this.size);
+    const [sx, sz] = this.nearestWalkableCell(...this.worldToGrid(worldX, worldZ));
+    const stack: Array<[number, number]> = [[sx, sz]];
+    reach[sz * this.size + sx] = 1;
+
+    while (stack.length > 0) {
+      const [x, z] = stack.pop()!;
+      const neighbours: Array<[number, number]> = [
+        [x + 1, z],
+        [x - 1, z],
+        [x, z + 1],
+        [x, z - 1],
+      ];
+      for (const [nx, nz] of neighbours) {
+        if (!this.getCell(nx, nz)?.walkable || reach[nz * this.size + nx]) continue;
+        reach[nz * this.size + nx] = 1;
+        stack.push([nx, nz]);
+      }
+    }
+    return reach;
+  }
+
+  public canReach(
+    reach: Uint8Array,
+    targetGridX: number,
+    targetGridZ: number,
+    width = 1,
+    depth = 1
+  ): boolean {
+    return this.getApproachCells(targetGridX, targetGridZ, width, depth).some(
+      ([x, z]) => reach[z * this.size + x] === 1
+    );
   }
 
   public isInBounds(x: number, z: number): boolean {
@@ -107,17 +258,13 @@ export class GridManager {
     return [wx, wz];
   }
 
-  /**
-   * Find closest walkable tile adjacent to a rectangular footprint (building or resource node)
-   */
-  public findAdjacentWalkableCell(
-    startGridX: number,
-    startGridZ: number,
+  /** Walkable tiles from which a rectangular footprint (building or resource) can be used. */
+  private getApproachCells(
     targetGridX: number,
     targetGridZ: number,
-    width = 1,
-    depth = 1
-  ): [number, number] | null {
+    width: number,
+    depth: number
+  ): Array<[number, number]> {
     const candidates: Array<[number, number]> = [];
 
     for (let dx = -1; dx <= width; dx++) {
@@ -126,32 +273,21 @@ export class GridManager {
         if (isInside) continue;
         const cx = targetGridX + dx;
         const cz = targetGridZ + dz;
-        const cell = this.getCell(cx, cz);
-        if (cell && cell.walkable) {
-          candidates.push([cx, cz]);
-        }
+        if (this.getCell(cx, cz)?.walkable) candidates.push([cx, cz]);
       }
     }
 
     // Also allow the target tile itself if it is walkable (e.g., berry bush or farm)
-    const centerCell = this.getCell(targetGridX, targetGridZ);
-    if (centerCell && centerCell.walkable) {
+    if (this.getCell(targetGridX, targetGridZ)?.walkable) {
       candidates.push([targetGridX, targetGridZ]);
     }
 
-    if (candidates.length === 0) return null;
-
-    candidates.sort(
-      (a, b) =>
-        Math.hypot(a[0] - startGridX, a[1] - startGridZ) -
-        Math.hypot(b[0] - startGridX, b[1] - startGridZ)
-    );
-
-    return candidates[0];
+    return candidates;
   }
 
   /**
-   * Compute A* path between world positions and return world coordinate waypoints
+   * Compute A* path between world positions and return world coordinate waypoints.
+   * Returns null when the target cannot be reached.
    */
   public findPathWorld(
     startWorldX: number,
@@ -160,50 +296,36 @@ export class GridManager {
     targetGridZ: number,
     targetWidth = 1,
     targetDepth = 1
-  ): Array<[number, number]> {
-    const [startGX, startGZ] = this.worldToGrid(startWorldX, startWorldZ);
-    const destCell = this.findAdjacentWalkableCell(
-      startGX,
-      startGZ,
-      targetGridX,
-      targetGridZ,
-      targetWidth,
-      targetDepth
-    );
+  ): Array<[number, number]> | null {
+    const [rawX, rawZ] = this.worldToGrid(startWorldX, startWorldZ);
+    const [startGX, startGZ] = this.nearestWalkableCell(rawX, rawZ);
+    const reach = this.getReachable(startWorldX, startWorldZ);
 
-    if (!destCell) {
-      const [fallbackWX, fallbackWZ] = this.gridToWorldCenter(
-        targetGridX,
-        targetGridZ,
-        targetWidth,
-        targetDepth
+    const candidates = this.getApproachCells(targetGridX, targetGridZ, targetWidth, targetDepth)
+      .filter(([x, z]) => reach[z * this.size + x] === 1)
+      .sort(
+        (a, b) =>
+          Math.hypot(a[0] - startGX, a[1] - startGZ) -
+          Math.hypot(b[0] - startGX, b[1] - startGZ)
       );
-      return [[fallbackWX, fallbackWZ]];
-    }
+    if (candidates.length === 0) return null;
 
-    const [destGX, destGZ] = destCell;
+    const [destGX, destGZ] = candidates[0];
     if (startGX === destGX && startGZ === destGZ) {
-      return [this.gridToWorldCenter(destGX, destGZ, 1, 1)];
+      return [this.gridToWorldCenter(destGX, destGZ)];
     }
 
-    let computedPath: Array<[number, number]> = [];
+    // A unit that was built over first steps out to the walkable cell
+    const exit: Array<[number, number]> =
+      startGX === rawX && startGZ === rawZ ? [] : [this.gridToWorldCenter(startGX, startGZ)];
 
-    // Temporarily ensure start tile is walkable in matrix if villager stood on a newly placed footprint
-    const matrix = this.getWalkableMatrix();
-    matrix[startGZ][startGX] = 0;
-    matrix[destGZ][destGX] = 0;
-    this.easystar.setGrid(matrix);
-
+    let computedPath: Array<[number, number]> | null = null;
     this.easystar.findPath(startGX, startGZ, destGX, destGZ, (path) => {
-      if (path && path.length > 0) {
+      if (path && path.length > 1) {
         // Skip first node (current cell)
-        const nodes = path.length > 1 ? path.slice(1) : path;
-        computedPath = nodes.map((p) => this.gridToWorldCenter(p.x, p.y, 1, 1));
-      } else {
-        computedPath = [this.gridToWorldCenter(destGX, destGZ, 1, 1)];
+        computedPath = [...exit, ...path.slice(1).map((p) => this.gridToWorldCenter(p.x, p.y))];
       }
     });
-
     this.easystar.calculate();
     return computedPath;
   }

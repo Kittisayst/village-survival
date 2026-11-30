@@ -120,6 +120,7 @@ export const Inspector: React.FC = () => {
             <p className="text-[11px] text-slate-300 mb-2">
               ຊ່າງກໍ່ສ້າງ (Builder) ກຳລັງຍ່າງມາສ້າງອາຄານນີ້...
             </p>
+            {import.meta.env.DEV && (
             <button
               onClick={() => {
                 const done = advanceBuildingConstruction(building.id, 35);
@@ -132,6 +133,7 @@ export const Inspector: React.FC = () => {
               <Hammer className="w-3.5 h-3.5" />
               ຊ່ວຍເລັ່ງກໍ່ສ້າງ (+35%)
             </button>
+            )}
           </div>
         )}
 
@@ -486,6 +488,7 @@ export const Inspector: React.FC = () => {
             {isPriority ? 'ກຳນົດເປັນເປົ້າໝາຍບູລິມະສິດແລ້ວ' : 'ສັ່ງຊາວບ້ານມາເກັບກ່ຽວກ່ອນ'}
           </button>
 
+          {import.meta.env.DEV && (
           <button
             onClick={() => {
               harvestNatureNode(natureNode.id);
@@ -497,6 +500,7 @@ export const Inspector: React.FC = () => {
             <Hammer className="w-4 h-4" />
             ເກັບກ່ຽວທັນທີ (ບຸກເບີກພື້ນທີ່)
           </button>
+          )}
         </div>
       </aside>
     );

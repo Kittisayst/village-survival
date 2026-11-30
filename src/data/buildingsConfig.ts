@@ -60,6 +60,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         cost: { wood: 45, stone: 25 },
         description: 'ຮອງຮັບຊາວບ້ານ 5 ຄົນ, ປະຢັດຟືນ 20%',
         housingCapacity: 5,
+        firewoodSaving: 0.2,
       },
       {
         level: 3,
@@ -67,6 +68,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         cost: { wood: 70, stone: 60 },
         description: 'ຮອງຮັບຊາວບ້ານ 8 ຄົນ, ປະຢັດຟືນ 40%',
         housingCapacity: 8,
+        firewoodSaving: 0.4,
       },
     ],
   },

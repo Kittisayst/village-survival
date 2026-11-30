@@ -60,6 +60,7 @@ export interface BuildingLevelConfig {
   cost: Partial<Resources>;
   description: string;
   housingCapacity?: number;
+  firewoodSaving?: number; // 0.2 = burns 20% less
   storageBonus?: number;
   productionBonus?: number;
   attackDamage?: number;
