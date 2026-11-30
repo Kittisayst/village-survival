@@ -1,13 +1,15 @@
-import React, { useRef } from 'react';
+import React, { Suspense, useRef } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { JOBS_CONFIG } from '../../data/jobsConfig';
+import { CharacterKind, CharacterModel, Pose } from './CharacterModel';
 import { ENEMY_CONFIG } from '../../data/wavesConfig';
 import {
   EnemyEntity,
+  JobType,
   ProjectileEntity,
   ResourceType,
   VillagerEntity,
@@ -24,6 +26,13 @@ const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   iron: '#38bdf8',
 };
 
+const JOB_TOOLS: Partial<Record<JobType, string>> = {
+  builder: 'hammer',
+  lumberjack: 'axe',
+  farmer: 'hoe',
+  miner: 'pickaxe',
+};
+
 const VillagerMesh: React.FC<{
   villager: VillagerEntity;
   index: number;
@@ -31,12 +40,12 @@ const VillagerMesh: React.FC<{
   onSelect: (e: ThreeEvent<MouseEvent>) => void;
 }> = ({ villager, index, isSelected, onSelect }) => {
   const groupRef = useRef<THREE.Group>(null);
-  const toolArmRef = useRef<THREE.Mesh>(null);
+  const poseRef = useRef<Pose>('idle');
   const carryBundleRef = useRef<THREE.Mesh>(null);
 
   const jobCfg = JOBS_CONFIG[villager.job];
-  const isSoldier = villager.job === 'soldier';
-  const isArcher = villager.job === 'archer';
+  const kind: CharacterKind =
+    villager.job === 'soldier' || villager.job === 'archer' ? villager.job : 'villager';
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -60,13 +69,16 @@ const VillagerMesh: React.FC<{
       groupRef.current.position.y = 0;
     }
 
-    if (toolArmRef.current) {
-      if ((villager.state === 'WORK' || villager.state === 'COMBAT') && gameSpeed > 0) {
-        toolArmRef.current.rotation.x = Math.sin(t * 14) * 0.85;
-      } else {
-        toolArmRef.current.rotation.x = 0.2;
-      }
-    }
+    poseRef.current =
+      villager.state === 'COMBAT'
+        ? 'attack'
+        : villager.state === 'WORK'
+        ? 'work'
+        : villager.carryingAmount > 0
+        ? 'carry'
+        : isMoving
+        ? 'walk'
+        : 'idle';
 
     if (carryBundleRef.current) {
       carryBundleRef.current.visible = villager.carryingAmount > 0;
@@ -93,58 +105,19 @@ const VillagerMesh: React.FC<{
         </mesh>
       )}
 
-      {/* Body Capsule */}
-      <mesh position={[0, 0.32, 0]} castShadow>
-        <capsuleGeometry args={[0.14, 0.26, 4, 8]} />
-        <meshStandardMaterial color={jobCfg.color} roughness={0.6} />
-      </mesh>
-
-      {/* Head */}
-      <mesh position={[0, 0.65, 0]} castShadow>
-        <sphereGeometry args={[0.13, 12, 12]} />
-        <meshStandardMaterial color="#fde68a" roughness={0.5} />
-      </mesh>
-
-      {/* Military Helmet / Hood */}
-      {(isSoldier || isArcher) && (
-        <mesh position={[0, 0.74, 0]} castShadow>
-          <coneGeometry args={[0.16, 0.18, 6]} />
-          <meshStandardMaterial
-            color={isSoldier ? '#94a3b8' : '#be185d'}
-            metalness={isSoldier ? 0.7 : 0.2}
-            roughness={0.4}
-          />
-        </mesh>
-      )}
-
-      {/* Soldier Shield on Left Arm */}
-      {isSoldier && (
-        <mesh position={[-0.2, 0.38, 0.08]} rotation={[0, 0.3, 0]} castShadow>
-          <boxGeometry args={[0.05, 0.28, 0.22]} />
-          <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.4} />
-        </mesh>
-      )}
-
-      {/* Swinging Tool / Sword / Bow */}
-      <mesh ref={toolArmRef} position={[0.18, 0.38, 0.14]} castShadow>
-        <boxGeometry
-          args={
-            isSoldier
-              ? [0.05, 0.05, 0.45]
-              : isArcher
-              ? [0.05, 0.32, 0.08]
-              : [0.06, 0.06, 0.28]
-          }
+      <Suspense fallback={null}>
+        <CharacterModel
+          kind={kind}
+          // Soldiers and archers keep their own colours
+          tints={kind === 'villager' ? { Tunic: jobCfg.color } : undefined}
+          tool={JOB_TOOLS[villager.job]}
+          getPose={() => poseRef.current}
+          phase={index * 1.3}
         />
-        <meshStandardMaterial
-          color={isArcher ? '#78350f' : '#e2e8f0'}
-          metalness={isArcher ? 0.1 : 0.7}
-          roughness={0.35}
-        />
-      </mesh>
+      </Suspense>
 
       {/* Carried Resource Bundle */}
-      <mesh ref={carryBundleRef} position={[0, 0.42, 0.2]} visible={false} castShadow>
+      <mesh ref={carryBundleRef} position={[0, 0.38, 0.26]} visible={false} castShadow>
         <boxGeometry args={[0.2, 0.18, 0.2]} />
         <meshStandardMaterial color={bundleColor} roughness={0.8} />
       </mesh>
@@ -181,6 +154,8 @@ const EnemyMesh: React.FC<{
   const groupRef = useRef<THREE.Group>(null);
   const cfg = ENEMY_CONFIG[enemy.type];
   const isAnimal = enemy.type === 'wolf' || enemy.type === 'bear';
+  const poseRef = useRef<Pose>('idle');
+  const last = useRef({ x: enemy.x, z: enemy.z });
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -190,6 +165,11 @@ const EnemyMesh: React.FC<{
     groupRef.current.position.x = enemy.x;
     groupRef.current.position.z = enemy.z;
     groupRef.current.rotation.y = enemy.rotationY;
+
+    // Enemies have no state field: standing still next to a target means fighting
+    const moved = Math.hypot(enemy.x - last.current.x, enemy.z - last.current.z) > 0.001;
+    last.current = { x: enemy.x, z: enemy.z };
+    poseRef.current = moved ? 'walk' : enemy.targetId ? 'attack' : 'idle';
 
     if (gameSpeed > 0) {
       groupRef.current.position.y = Math.abs(Math.sin(t * 11)) * 0.08;
@@ -225,28 +205,12 @@ const EnemyMesh: React.FC<{
           </mesh>
         </group>
       ) : (
-        /* Bandit / Bandit Boss silhouette */
-        <group>
-          <mesh position={[0, 0.34, 0]} castShadow>
-            <capsuleGeometry args={[0.16, 0.28, 4, 8]} />
-            <meshStandardMaterial color={cfg.color} roughness={0.7} />
-          </mesh>
-          <mesh position={[0, 0.68, 0]} castShadow>
-            <sphereGeometry args={[0.14, 12, 12]} />
-            <meshStandardMaterial color="#fca5a5" roughness={0.6} />
-          </mesh>
-          {/* Bandit Weapon */}
-          <mesh position={[0.22, 0.42, 0.18]} castShadow>
-            <boxGeometry args={[0.07, 0.07, 0.48]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
-          </mesh>
-          {enemy.isBoss && (
-            <mesh position={[0, 0.85, 0]} castShadow>
-              <coneGeometry args={[0.16, 0.2, 5]} />
-              <meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.2} />
-            </mesh>
-          )}
-        </group>
+        <Suspense fallback={null}>
+          <CharacterModel
+            kind={enemy.type as CharacterKind}
+            getPose={() => poseRef.current}
+          />
+        </Suspense>
       )}
 
       {/* Overhead Enemy HP Bar */}

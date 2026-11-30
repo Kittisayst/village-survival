@@ -1,0 +1,201 @@
+"""Builds the five human characters.
+
+Each character is a few rigid parts with the origin at the joint:
+Body, ArmL, ArmR, LegL, LegR (and Tool_* under ArmR). The game rotates them,
+so there is no armature. Facing -Y, so the character's right hand is at -X.
+
+Run inside Blender:  exec(open(r".../art/blender/characters.py", encoding="utf-8").read())
+"""
+exec(open(r"D:\developer\game\village-survival\art\blender\common.py", encoding="utf-8").read())
+from mathutils import Matrix
+
+HIP, SHOULDER, ARM_X, HAND_Z = 0.27, 0.53, 0.175, 0.29
+
+
+def part(asset, name, pivot, parent, build):
+    """Join everything `build` creates into one object whose origin is `pivot`."""
+    col, root = asset
+    before = set(col.objects)
+    build()
+    bpy.context.view_layer.update()
+    pieces = [o for o in col.objects if o not in before]
+    pivot = Vector(pivot)
+    bm, materials = bmesh.new(), []
+    for o in pieces:
+        me = o.data.copy()
+        me.transform(Matrix.Translation(-pivot) @ o.matrix_basis)
+        index = []
+        for m in me.materials:
+            if m not in materials:
+                materials.append(m)
+            index.append(materials.index(m))
+        for p in me.polygons:
+            p.material_index = index[p.material_index]
+        bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+    for o in pieces:
+        mesh = o.data
+        bpy.data.objects.remove(o)
+        bpy.data.meshes.remove(mesh)
+    out = bpy.data.meshes.new(name)
+    bm.to_mesh(out)
+    bm.free()
+    for m in materials:
+        out.materials.append(m)
+    joined = bpy.data.objects.new(name, out)
+    col.objects.link(joined)
+    joined.parent = parent
+    parent_pivot = Vector(parent.get("pivot", (0, 0, 0)))
+    joined.location = pivot - parent_pivot
+    joined["pivot"] = list(pivot)
+    return joined
+
+
+def character(name, kind):
+    clear_scene()
+    random.seed(len(name))
+    a = new_asset(name)
+    root = a[1]
+    bandit = kind in ("bandit", "bandit_boss")
+    skin = mat("Skin", "e8b98a")
+    tunic = mat("Tunic", {"bandit": "8f2323", "bandit_boss": "5e1414"}.get(kind, "c9c2b0"))
+    pants = mat("Pants", "3b3128" if bandit else "5a4634")
+    leather = mat("Leather", "4a2f1a")
+    metal = mat("Metal", "c3ccd6", 0.35)
+    wood = mat("Timber", "timber")
+    dark = mat("Dark", "dark")
+    gold = mat("Gold", "e0b21f", 0.3)
+    hair = mat("Hair", "3a2415")
+
+    for side, x in (("L", 0.075), ("R", -0.075)):
+        def leg(x=x):
+            box(a, "thigh", (0.1, 0.11, 0.22), (x, 0, 0.16), pants)
+            box(a, "boot", (0.115, 0.155, 0.085), (x, -0.02, 0.043), leather)
+        part(a, "Leg" + side, (x, 0, HIP), root, leg)
+
+    def body():
+        cylinder(a, "torso", (0, 0, 0.24), (0, 0, 0.56), 0.15, tunic, 8, 0.125)
+        cylinder(a, "belt", (0, 0, 0.31), (0, 0, 0.35), 0.153, leather, 8)
+        cylinder(a, "neck", (0, 0, 0.55), (0, 0, 0.6), 0.05, skin, 6)
+        rock(a, "head", (0, 0, 0.7), (0.125, 0.12, 0.125), skin)
+        for ex in (-0.045, 0.045):
+            box(a, "eye", (0.028, 0.02, 0.03), (ex, -0.116, 0.71), dark)
+        if kind in ("villager",):
+            cylinder(a, "brim", (0, 0, 0.775), (0, 0, 0.795), 0.185, mat("Straw", "d9b24c"), 9)
+            cylinder(a, "crown", (0, 0, 0.79), (0, 0, 0.875), 0.115, mat("Straw", "d9b24c"), 9, 0.07)
+        if kind == "soldier":
+            cylinder(a, "helmet", (0, 0, 0.745), (0, 0, 0.86), 0.145, metal, 8, 0.08)
+            cylinder(a, "spike", (0, 0, 0.86), (0, 0, 0.94), 0.03, metal, 6, 0.0)
+            box(a, "nose", (0.025, 0.025, 0.09), (0, -0.128, 0.72), metal)
+            box(a, "plate", (0.2, 0.05, 0.17), (0, -0.125, 0.45), metal)
+            for sx in (-0.15, 0.15):
+                rock(a, "pauldron", (sx, 0, 0.55), (0.075, 0.08, 0.055), metal)
+        if kind == "archer":
+            cylinder(a, "hood", (0, 0.02, 0.74), (0, 0.06, 0.9), 0.15, mat("Hood", "2f5d33"), 7, 0.0)
+            cylinder(a, "quiver", (0.07, 0.16, 0.3), (-0.07, 0.16, 0.6), 0.055, leather, 7)
+            for dx in (-0.03, 0.0, 0.03):
+                cylinder(a, "shaft", (-0.07 + dx, 0.16, 0.58), (-0.12 + dx, 0.16, 0.7), 0.01, wood, 4)
+                box(a, "fletch", (0.03, 0.012, 0.045), (-0.12 + dx, 0.16, 0.7), mat("Flag_b3262e", "b3262e"))
+        if bandit:
+            box(a, "mask", (0.2, 0.04, 0.07), (0, -0.105, 0.655), mat("Cloth", "26201c"))
+            cylinder(a, "bandana", (0, 0, 0.74), (0, 0, 0.8), 0.135, mat("Cloth", "26201c"), 8, 0.09)
+            box(a, "strap", (0.05, 0.31, 0.05), (0, 0, 0.44), leather, (0, 0.7, 0))
+        if kind == "bandit_boss":
+            cylinder(a, "crownBand", (0, 0, 0.79), (0, 0, 0.84), 0.105, gold, 8)
+            for i in range(5):
+                ang = i / 5 * math.tau
+                p = (math.cos(ang) * 0.09, math.sin(ang) * 0.09, 0.84)
+                cylinder(a, "crownTip", p, (p[0], p[1], 0.92), 0.028, gold, 4, 0.0)
+            box(a, "cape", (0.3, 0.04, 0.42), (0, 0.16, 0.36), mat("Cape", "241c2e"), (0.12, 0, 0))
+            for sx in (-0.16, 0.16):
+                rock(a, "pauldron", (sx, 0, 0.55), (0.085, 0.09, 0.065), dark)
+        if kind == "villager":
+            rock(a, "hair", (0, 0.045, 0.72), (0.12, 0.1, 0.11), hair)
+
+    body_obj = part(a, "Body", (0, 0, HIP), root, body)
+
+    arms = {}
+    for side, x in (("L", ARM_X), ("R", -ARM_X)):
+        def arm(x=x):
+            cylinder(a, "sleeve", (x, 0, SHOULDER + 0.01), (x, 0, 0.34), 0.055, tunic, 6, 0.045)
+            rock(a, "hand", (x, 0, HAND_Z + 0.015), (0.048, 0.048, 0.05), skin)
+            if kind == "soldier" and x > 0:
+                cylinder(a, "shield", (x + 0.04, -0.01, 0.36), (x + 0.085, -0.01, 0.36), 0.16, mat("Flag_b3262e", "b3262e"), 8)
+                cylinder(a, "boss", (x + 0.085, -0.01, 0.36), (x + 0.11, -0.01, 0.36), 0.055, metal, 8)
+            if kind == "archer" and x > 0:
+                pts = [(0.15, HAND_Z + 0.27), (-0.005, HAND_Z + 0.17), (-0.05, HAND_Z), (-0.005, HAND_Z - 0.17), (0.15, HAND_Z - 0.25)]
+                for (y0, z0), (y1, z1) in zip(pts, pts[1:]):
+                    cylinder(a, "bow", (x, y0 - 0.02, z0), (x, y1 - 0.02, z1), 0.018, wood, 5)
+                cylinder(a, "string", (x, 0.13, HAND_Z + 0.27), (x, 0.13, HAND_Z - 0.25), 0.004, dark, 3)
+        arms[side] = part(a, "Arm" + side, (x, 0, SHOULDER), root, arm)
+
+    hx, hz = -ARM_X, HAND_Z + 0.015
+
+    def handle(length=0.3):
+        cylinder(a, "handle", (hx, 0.05, hz), (hx, -length, hz), 0.018, wood, 5)
+
+    def tool(tool_name, build):
+        part(a, "Tool_" + tool_name, (hx, 0, hz), arms["R"], build)
+
+    if kind == "villager":
+        def axe():
+            handle()
+            box(a, "head", (0.03, 0.08, 0.13), (hx, -0.27, hz + 0.045), metal)
+
+        def hammer():
+            handle(0.24)
+            box(a, "head", (0.07, 0.075, 0.15), (hx, -0.23, hz), mat("StoneDark", "stone_dark"))
+
+        def pickaxe():
+            handle()
+            cylinder(a, "pickUp", (hx, -0.27, hz), (hx, -0.2, hz + 0.15), 0.028, metal, 4, 0.0)
+            cylinder(a, "pickDown", (hx, -0.27, hz), (hx, -0.2, hz - 0.15), 0.028, metal, 4, 0.0)
+
+        def hoe():
+            handle(0.36)
+            box(a, "blade", (0.11, 0.025, 0.1), (hx, -0.36, hz - 0.045), metal)
+
+        for tool_name, build in (("axe", axe), ("hammer", hammer), ("pickaxe", pickaxe), ("hoe", hoe)):
+            tool(tool_name, build)
+    elif kind == "soldier":
+        def sword():
+            handle(0.07)
+            box(a, "guard", (0.11, 0.025, 0.035), (hx, -0.08, hz), gold)
+            box(a, "blade", (0.022, 0.32, 0.055), (hx, -0.25, hz), metal)
+            cylinder(a, "tip", (hx, -0.41, hz), (hx, -0.47, hz), 0.03, metal, 4, 0.0)
+
+        tool("sword", sword)
+    elif bandit:
+        def weapon():
+            big = 1.25 if kind == "bandit_boss" else 1.0
+            handle(0.28 * big)
+            box(a, "axeHead", (0.03, 0.09, 0.17 * big), (hx, -0.26 * big, hz + 0.04), metal)
+            if kind == "bandit_boss":
+                box(a, "axeBack", (0.03, 0.09, 0.15), (hx, -0.26 * big, hz - 0.07), metal)
+
+        tool("weapon", weapon)
+
+    sun = bpy.data.lights.new("Sun", "SUN")
+    sun.energy = 3
+    so = bpy.data.objects.new("Sun", sun)
+    bpy.context.scene.collection.objects.link(so)
+    so.rotation_euler = (0.7, 0.4, 0.3)
+    return a
+
+
+def export_character(a, filename):
+    """Keep the part hierarchy: no joining."""
+    col, _ = a
+    path = os.path.join(ROOT, "public", "models", "characters", filename + ".glb")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    bpy.context.view_layer.update()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "art", "blender", filename + ".blend"))
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in col.objects:
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
+                              export_yup=True, export_animations=False)
+    print("DONE", filename, "tris", triangle_count(a), "bytes", os.path.getsize(path))
+
+
+KINDS = ("villager", "soldier", "archer", "bandit", "bandit_boss")
