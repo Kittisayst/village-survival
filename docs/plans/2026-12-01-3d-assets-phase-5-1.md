@@ -1,7 +1,7 @@
 # ສ້າງ assets 3D ທັງໝົດ (Phase 5.1)
 
 - **Date:** 2026-12-01
-- **Status:** planned
+- **Status:** done
 - **Project:** village-survival
 
 ## ເປົ້າໝາຍ (Goal)

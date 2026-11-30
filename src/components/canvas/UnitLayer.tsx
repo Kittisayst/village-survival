@@ -123,14 +123,14 @@ const VillagerMesh: React.FC<{
       </Suspense>
 
       {/* Carried Resource Bundle */}
-      <mesh ref={carryBundleRef} position={[0, 0.38, 0.26]} visible={false} castShadow>
+      <mesh ref={carryBundleRef} position={[0, 0.5, 0.34]} visible={false} castShadow>
         <boxGeometry args={[0.2, 0.18, 0.2]} />
         <meshStandardMaterial color={bundleColor} roughness={0.8} />
       </mesh>
 
       {/* Floating HP Bar & Info Tag */}
       {showHpBar && (
-        <Html position={[0, 1.08, 0]} center distanceFactor={22}>
+        <Html position={[0, 1.4, 0]} center distanceFactor={22}>
           <div className="flex flex-col items-center gap-0.5 pointer-events-none">
             {isSelected && (
               <div className="px-2 py-0.5 rounded-full bg-slate-900/95 border border-amber-400/70 text-amber-200 text-[10px] font-semibold whitespace-nowrap shadow-md">
@@ -213,7 +213,7 @@ const EnemyMesh: React.FC<{
       )}
 
       {/* Overhead Enemy HP Bar */}
-      <Html position={[0, 1.1, 0]} center distanceFactor={24}>
+      <Html position={[0, 1.4, 0]} center distanceFactor={24}>
         <div className="flex flex-col items-center gap-0.5 pointer-events-none">
           <span className="text-[10px] font-bold text-rose-300 bg-slate-950/85 px-1.5 py-0.2 rounded">
             {enemy.nameLao}

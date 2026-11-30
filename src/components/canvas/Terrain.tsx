@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo } from 'react';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GRID_SIZE, gridManager } from '../../engine/GridManager';
@@ -6,12 +6,36 @@ import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
 import { Season } from '../../types/game.types';
+import { buildingUrl, useModelClone } from './GltfModel';
 
 const SEASON_GROUND_COLORS: Record<Season, string> = {
   spring: '#3f6212',
   summer: '#4d7c0f',
   autumn: '#854d0e',
   winter: '#e2e8f0',
+};
+
+/** The building about to be placed, drawn see-through in green or red. */
+const GhostModel: React.FC<{ url: string; color: string }> = ({ url, color }) => {
+  const model = useModelClone(url);
+  const material = useMemo(
+    () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }),
+    []
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  material.color.set(color);
+
+  useMemo(() => {
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = material;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+    });
+  }, [model, material]);
+
+  return <primitive object={model} />;
 };
 
 export const Terrain: React.FC = () => {
@@ -98,7 +122,6 @@ export const Terrain: React.FC = () => {
       wz,
       w,
       d,
-      height: config.height,
       isValid,
       config,
     };
@@ -185,16 +208,14 @@ export const Terrain: React.FC = () => {
             />
           </mesh>
 
-          <mesh position={[0, ghostData.height / 2 + 0.05, 0]}>
-            <boxGeometry args={[ghostData.w * 0.85, ghostData.height, ghostData.d * 0.85]} />
-            <meshStandardMaterial
-              color={ghostData.isValid ? '#4ade80' : '#f87171'}
-              emissive={ghostData.isValid ? '#16a34a' : '#dc2626'}
-              emissiveIntensity={0.35}
-              transparent
-              opacity={0.55}
-            />
-          </mesh>
+          <group rotation={[0, -THREE.MathUtils.degToRad(buildRotation), 0]}>
+            <Suspense fallback={null}>
+              <GhostModel
+                url={buildingUrl(ghostData.config.type, 1)}
+                color={ghostData.isValid ? '#4ade80' : '#f87171'}
+              />
+            </Suspense>
+          </group>
         </group>
       )}
     </group>

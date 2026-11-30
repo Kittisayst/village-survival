@@ -14,6 +14,9 @@ const characterUrl = (kind: string) => modelUrl(`characters/${kind}.glb`);
   useGLTF.preload(characterUrl(kind))
 );
 
+/** Models are life-size to the grid; the camera is far, so units are drawn larger. */
+const UNIT_SCALE = 1.35;
+
 type Angles = { armL: number; armR: number; legL: number; legR: number };
 
 /** Joint angles around X; a negative arm angle swings the hand forward. */
@@ -77,7 +80,7 @@ export const CharacterModel: React.FC<{
     joints.legR.rotation.x = angles.legR;
   });
 
-  return <primitive object={model} />;
+  return <primitive object={model} scale={UNIT_SCALE} />;
 };
 
 // Built by art/blender/animals.py
@@ -116,5 +119,5 @@ export const AnimalModel: React.FC<{ kind: AnimalKind; getPose: () => Pose }> = 
     tail.rotation.y = Math.sin(t * (pose === 'idle' ? 3 : 7)) * 0.3;
   });
 
-  return <primitive object={model} />;
+  return <primitive object={model} scale={UNIT_SCALE} />;
 };

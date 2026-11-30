@@ -6,9 +6,9 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
 import { gridManager } from '../../engine/GridManager';
-import { BuildingEntity, BuildingType, Season } from '../../types/game.types';
+import { BuildingEntity, Season } from '../../types/game.types';
 import { CampfireModel } from './CampfireModel';
-import { GltfModel, MaterialTints, modelUrl } from './GltfModel';
+import { buildingUrl, GltfModel, MaterialTints, modelUrl } from './GltfModel';
 
 const SCAFFOLD_URL = modelUrl('buildings/construction.glb');
 
@@ -52,10 +52,6 @@ const CampfireMesh: React.FC = () => (
     <pointLight position={[0, 1, 0]} color="#fb923c" intensity={6} distance={9} />
   </group>
 );
-
-// Each file is built in art/blender/<type>.blend
-const buildingUrl = (type: BuildingType, level: number) =>
-  modelUrl(`buildings/${type}_lv${level}.glb`);
 
 BUILDING_LIST.filter((config) => config.type !== 'campfire').forEach((config) =>
   config.levels.forEach(({ level }) => useGLTF.preload(buildingUrl(config.type, level)))

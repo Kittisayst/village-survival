@@ -4,6 +4,10 @@ import * as THREE from 'three';
 
 export const modelUrl = (path: string): string => `${import.meta.env.BASE_URL}models/${path}`;
 
+/** Each file is built in art/blender/<type>.blend; the campfire has no levels. */
+export const buildingUrl = (type: string, level: number): string =>
+  modelUrl(type === 'campfire' ? 'buildings/campfire.glb' : `buildings/${type}_lv${level}.glb`);
+
 /** Recolours every material whose name starts with the key, e.g. { Roof: '#f1f5f9' }. */
 export type MaterialTints = Record<string, string>;
 

@@ -196,10 +196,10 @@ village-survival-3d/
 
 ### Phase 5: ໃສ່ໂມເດວ 3D ແທ້, ສຽງ ແລະ ປັບແຕ່ງ UI (Art, Audio & Polish)
 *ເປົ້າໝາຍ: ປ່ຽນຈາກກ່ອງ Prototype ໃຫ້ກາຍເປັນເກມທີ່ສວຍງາມໜ້າຫຼິ້ນ.*
-- [ ] **5.1 3D Asset Integration:** ນຳເຂົ້າໄຟລ໌ `.glb` ທັງໝົດ ແລະ ເຊື່ອມ Animation (`Idle`, `Walk`, `Attack`).
+- [x] **5.1 3D Asset Integration:** ນຳເຂົ້າໄຟລ໌ `.glb` ທັງໝົດ ແລະ ເຊື່ອມ Animation (`Idle`, `Walk`, `Attack`).
 - [ ] **5.2 Audio System:** ໃສ່ເພງ BGM ແລະ ສຽງ SFX ດ້ວຍ Howler.js ພ້ອມປຸ່ມປັບສຽງ.
 - [ ] **5.3 UI/UX Polish:** ເພີ່ມ Tooltip ບອກລາຄາອາຄານ, ແຈ້ງເຕືອນ (Notifications) ເຊັ່ນ "ລະດູໜາວໃກ້ເຂົ້າມາແລ້ວ!", "ໂຈນປ່າກຳລັງບຸກ!".
-- [ ] **5.4 Save/Load System:** ບັນທຶກສະຖານະເກມລົງ `localStorage` ເພື່ອກັບມາຫຼິ້ນຕໍ່ໄດ້.
+- [x] **5.4 Save/Load System:** ບັນທຶກສະຖານະເກມລົງ `localStorage` ເພື່ອກັບມາຫຼິ້ນຕໍ່ໄດ້.
 
 ### Phase 6: ທົດສອບ, ປັບສົມດຸນ ແລະ ປ່ອຍໃຫ້ຫຼິ້ນ (Testing & Deployment)
 - [ ] **6.1 Performance Optimization:** ກວດສອບ FPS, ໃຊ້ InstancedMesh ໃຫ້ຄຸ້ມຄ່າ, ຫຼຸດຂະໜາດ Texture/Model.

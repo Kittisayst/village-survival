@@ -30,7 +30,8 @@ const DayNightCycleController: React.FC = () => {
       dirLightRef.current.position.set(sunHorizontal * 35, Math.max(6, sunHeight * 38), 18);
       // Daylight vs Night moonlight intensity
       const dayFactor = THREE.MathUtils.clamp((sunHeight + 0.2) / 1.2, 0.25, 1.35);
-      dirLightRef.current.intensity = season === 'winter' ? dayFactor * 0.9 : dayFactor;
+      // Snow already bounces plenty of light
+      dirLightRef.current.intensity = dayFactor * (season === 'winter' ? 1.3 : 2.2);
 
       if (sunHeight < 0) {
         dirLightRef.current.color.set('#93c5fd'); // Cool moonlight
@@ -42,8 +43,9 @@ const DayNightCycleController: React.FC = () => {
     }
 
     if (ambientLightRef.current) {
-      const amb = THREE.MathUtils.clamp((sunHeight + 0.4) * 0.55, 0.25, 0.7);
-      ambientLightRef.current.intensity = amb;
+      // The floor keeps units and buildings readable at night
+      const amb = THREE.MathUtils.clamp((sunHeight + 0.4) * 1.1, 0.75, 1.5);
+      ambientLightRef.current.intensity = season === 'winter' ? amb * 0.7 : amb;
     }
   });
 
