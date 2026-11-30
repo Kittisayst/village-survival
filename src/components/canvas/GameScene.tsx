@@ -11,13 +11,14 @@ import { WeatherFX } from './WeatherFX';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { seasonManager } from '../../engine/SeasonManager';
+import { debugClock } from '../../engine/debugClock';
 
 const DayNightCycleController: React.FC = () => {
   const dirLightRef = useRef<THREE.DirectionalLight>(null);
   const ambientLightRef = useRef<THREE.AmbientLight>(null);
 
   useFrame((_, delta) => {
-    seasonManager.update(delta);
+    for (let i = 0; i < debugClock.steps; i++) seasonManager.update(delta);
 
     const { timeOfDay, season } = useGameStore.getState();
     // Sun arc angle: rises at 0.2, peaks at 0.5, sets at 0.8

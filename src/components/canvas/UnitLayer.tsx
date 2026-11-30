@@ -14,6 +14,7 @@ import {
 } from '../../types/game.types';
 import { villagerAI } from '../../engine/VillagerAI';
 import { combatSystem } from '../../engine/CombatSystem';
+import { debugClock } from '../../engine/debugClock';
 
 const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   wood: '#92400e',
@@ -304,8 +305,10 @@ export const UnitLayer: React.FC = () => {
 
   // Run both VillagerAI and CombatSystem in the 60fps loop
   useFrame((_, delta) => {
-    villagerAI.update(delta);
-    combatSystem.update(delta);
+    for (let i = 0; i < debugClock.steps; i++) {
+      villagerAI.update(delta);
+      combatSystem.update(delta);
+    }
   });
 
   return (

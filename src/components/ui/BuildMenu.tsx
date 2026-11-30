@@ -7,7 +7,6 @@ import {
   X,
   Users,
   Flag,
-  Swords,
 } from 'lucide-react';
 import {
   BUILDING_LIST,
@@ -43,7 +42,6 @@ export const BuildMenu: React.FC = () => {
   const villagers = useGameStore((s) => s.villagers);
   const rallyPoint = useGameStore((s) => s.rallyPoint);
   const setRallyPoint = useGameStore((s) => s.setRallyPoint);
-  const spawnBanditWave = useGameStore((s) => s.spawnBanditWave);
 
   const founded = buildings.some(isVillageCenter);
   // Before the village is founded the campfire is the only thing that can be built
@@ -218,21 +216,6 @@ export const BuildMenu: React.FC = () => {
           <Flag className="w-3.5 h-3.5 text-rose-400" />
           {rallyPoint ? 'ຍົກເລີກຈຸດລວມພົນ' : 'ຈຸດລວມພົນ (Rally)'}
         </button>
-
-        {/* Manual Test Wave Button (development builds only) */}
-        {import.meta.env.DEV && (
-        <button
-          onClick={() => {
-            const dir = spawnBanditWave(3, false);
-            showNotification(`🏴‍☠️ ເອີ້ນກຸ່ມໂຈນປ່າບຸກທົດສອບຈາກ ${dir}!`);
-          }}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-rose-200 transition cursor-pointer"
-          title="ທົດສອບເອີ້ນ Wave ໂຈນປ່າບຸກໝູ່ບ້ານທັນທີ"
-        >
-          <Swords className="w-3.5 h-3.5" />
-          ເອີ້ນໂຈນບຸກ
-        </button>
-        )}
       </div>
       )}
     </div>

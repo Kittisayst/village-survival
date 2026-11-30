@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { GameScene } from './components/canvas/GameScene';
 import { TopBar } from './components/ui/TopBar';
 import { BuildMenu } from './components/ui/BuildMenu';
@@ -9,6 +9,11 @@ import { StartMenu } from './components/ui/StartMenu';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
 import { useUIStore } from './store/useUIStore';
+
+// Left out of production builds entirely
+const DebugPanel = import.meta.env.DEV
+  ? lazy(() => import('./components/debug/DebugPanel'))
+  : null;
 
 export const App: React.FC = () => {
   const initNewGame = useGameStore((s) => s.initNewGame);
@@ -64,6 +69,12 @@ export const App: React.FC = () => {
 
       {/* Continue or start over, when a save exists */}
       <StartMenu />
+
+      {DebugPanel && (
+        <Suspense fallback={null}>
+          <DebugPanel />
+        </Suspense>
+      )}
 
       {/* 3D WebGL Viewport */}
       <GameScene />

@@ -40,8 +40,6 @@ export const Inspector: React.FC = () => {
   const priorityNatureIds = useGameStore((s) => s.priorityNatureIds);
   const upgradeBuilding = useGameStore((s) => s.upgradeBuilding);
   const demolishBuilding = useGameStore((s) => s.demolishBuilding);
-  const advanceBuildingConstruction = useGameStore((s) => s.advanceBuildingConstruction);
-  const harvestNatureNode = useGameStore((s) => s.harvestNatureNode);
   const markNaturePriority = useGameStore((s) => s.markNaturePriority);
   const setVillagerJob = useGameStore((s) => s.setVillagerJob);
   const changeJobCount = useGameStore((s) => s.changeJobCount);
@@ -124,20 +122,6 @@ export const Inspector: React.FC = () => {
             <p className="text-[11px] text-slate-300 mb-2">
               ຊ່າງກໍ່ສ້າງ (Builder) ກຳລັງຍ່າງມາສ້າງອາຄານນີ້...
             </p>
-            {import.meta.env.DEV && (
-            <button
-              onClick={() => {
-                const done = advanceBuildingConstruction(building.id, 35);
-                if (done) {
-                  showNotification(`ກໍ່ສ້າງ ${config.nameLao} ສຳເລັດແລ້ວ!`);
-                }
-              }}
-              className="w-full py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              <Hammer className="w-3.5 h-3.5" />
-              ຊ່ວຍເລັ່ງກໍ່ສ້າງ (+35%)
-            </button>
-            )}
           </div>
         )}
 
@@ -238,14 +222,6 @@ export const Inspector: React.FC = () => {
                 <div className="text-xs text-amber-200 mb-2">
                   ກຳລັງສ້າງສາງກາງ: <strong>{building.hallProgress}%</strong>
                 </div>
-                {import.meta.env.DEV && (
-                  <button
-                    onClick={() => advanceBuildingConstruction(building.id, 35)}
-                    className="w-full py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs cursor-pointer"
-                  >
-                    ຊ່ວຍເລັ່ງກໍ່ສ້າງ (+35%)
-                  </button>
-                )}
               </>
             )}
           </div>
@@ -535,19 +511,6 @@ export const Inspector: React.FC = () => {
             {isPriority ? 'ກຳນົດເປັນເປົ້າໝາຍບູລິມະສິດແລ້ວ' : 'ສັ່ງຊາວບ້ານມາເກັບກ່ຽວກ່ອນ'}
           </button>
 
-          {import.meta.env.DEV && (
-          <button
-            onClick={() => {
-              harvestNatureNode(natureNode.id);
-              selectNature(null);
-              showNotification(`ເກັບກ່ຽວທັນທີສຳເລັດ: ${labels.yieldText}`);
-            }}
-            className="w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 bg-amber-600/80 hover:bg-amber-500 text-white transition cursor-pointer"
-          >
-            <Hammer className="w-4 h-4" />
-            ເກັບກ່ຽວທັນທີ (ບຸກເບີກພື້ນທີ່)
-          </button>
-          )}
         </div>
       </aside>
     );
