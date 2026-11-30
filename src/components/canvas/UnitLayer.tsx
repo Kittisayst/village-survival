@@ -5,7 +5,13 @@ import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { JOBS_CONFIG } from '../../data/jobsConfig';
-import { CharacterKind, CharacterModel, Pose } from './CharacterModel';
+import {
+  AnimalKind,
+  AnimalModel,
+  CharacterKind,
+  CharacterModel,
+  Pose,
+} from './CharacterModel';
 import { ENEMY_CONFIG } from '../../data/wavesConfig';
 import {
   EnemyEntity,
@@ -166,10 +172,11 @@ const EnemyMesh: React.FC<{
     groupRef.current.position.z = enemy.z;
     groupRef.current.rotation.y = enemy.rotationY;
 
-    // Enemies have no state field: standing still next to a target means fighting
+    // Enemies have no state field. The cooldown is only running after a strike,
+    // so standing still while it runs means fighting.
     const moved = Math.hypot(enemy.x - last.current.x, enemy.z - last.current.z) > 0.001;
     last.current = { x: enemy.x, z: enemy.z };
-    poseRef.current = moved ? 'walk' : enemy.targetId ? 'attack' : 'idle';
+    poseRef.current = moved ? 'walk' : enemy.attackCooldown > 0 ? 'attack' : 'idle';
 
     if (gameSpeed > 0) {
       groupRef.current.position.y = Math.abs(Math.sin(t * 11)) * 0.08;
@@ -193,17 +200,9 @@ const EnemyMesh: React.FC<{
       )}
 
       {isAnimal ? (
-        /* Four-legged Wolf / Bear silhouette */
-        <group>
-          <mesh position={[0, 0.25, 0]} castShadow>
-            <boxGeometry args={[0.32, 0.26, 0.58]} />
-            <meshStandardMaterial color={cfg.color} roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 0.36, 0.32]} castShadow>
-            <boxGeometry args={[0.24, 0.22, 0.26]} />
-            <meshStandardMaterial color={cfg.color} roughness={0.8} />
-          </mesh>
-        </group>
+        <Suspense fallback={null}>
+          <AnimalModel kind={enemy.type as AnimalKind} getPose={() => poseRef.current} />
+        </Suspense>
       ) : (
         <Suspense fallback={null}>
           <CharacterModel

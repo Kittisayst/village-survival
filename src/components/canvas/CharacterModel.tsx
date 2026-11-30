@@ -9,7 +9,7 @@ import { MaterialTints, modelUrl, useModelClone } from './GltfModel';
 export type CharacterKind = 'villager' | 'soldier' | 'archer' | 'bandit' | 'bandit_boss';
 export type Pose = 'idle' | 'walk' | 'work' | 'attack' | 'carry';
 
-const characterUrl = (kind: CharacterKind) => modelUrl(`characters/${kind}.glb`);
+const characterUrl = (kind: string) => modelUrl(`characters/${kind}.glb`);
 (['villager', 'soldier', 'archer', 'bandit', 'bandit_boss'] as CharacterKind[]).forEach((kind) =>
   useGLTF.preload(characterUrl(kind))
 );
@@ -75,6 +75,45 @@ export const CharacterModel: React.FC<{
     joints.armR.rotation.x = angles.armR;
     joints.legL.rotation.x = angles.legL;
     joints.legR.rotation.x = angles.legR;
+  });
+
+  return <primitive object={model} />;
+};
+
+// Built by art/blender/animals.py
+export type AnimalKind = 'wolf' | 'bear';
+(['wolf', 'bear'] as AnimalKind[]).forEach((kind) => useGLTF.preload(characterUrl(kind)));
+
+const ANIMAL_JOINTS = ['LegFL', 'LegFR', 'LegBL', 'LegBR', 'Head', 'Tail'] as const;
+
+export const AnimalModel: React.FC<{ kind: AnimalKind; getPose: () => Pose }> = ({
+  kind,
+  getPose,
+}) => {
+  const model = useModelClone(characterUrl(kind));
+  const time = useRef(0);
+
+  const joints = useMemo(
+    () => ANIMAL_JOINTS.map((name) => model.getObjectByName(name) ?? new THREE.Object3D()),
+    [model]
+  );
+
+  useFrame((_, delta) => {
+    const speed = useGameStore.getState().gameSpeed;
+    if (speed === 0) return; // freeze while paused
+    time.current += delta * speed;
+    const t = time.current;
+    const pose = getPose();
+    const [frontL, frontR, backL, backR, head, tail] = joints;
+    // Diagonal pairs move together when running
+    const stride = pose === 'walk' ? Math.sin(t * (kind === 'bear' ? 8 : 12)) * 0.6 : 0;
+    const bite = pose === 'attack' ? Math.max(0, Math.sin(t * 9)) : 0;
+    frontL.rotation.x = stride - bite * 0.7;
+    backR.rotation.x = stride;
+    frontR.rotation.x = -stride;
+    backL.rotation.x = -stride;
+    head.rotation.x = pose === 'attack' ? bite * 0.5 - 0.15 : Math.sin(t * 2) * 0.07;
+    tail.rotation.y = Math.sin(t * (pose === 'idle' ? 3 : 7)) * 0.3;
   });
 
   return <primitive object={model} />;
