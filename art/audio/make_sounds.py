@@ -7,7 +7,9 @@ one of the same name and the game will use it.
 """
 import math
 import random
+import shutil
 import struct
+import subprocess
 import wave
 from pathlib import Path
 
@@ -215,8 +217,22 @@ def music_raid():
     save("music_raid", s, 0.6)
 
 
+def compress_music():
+    """Long loops go to Ogg Vorbis (gapless, unlike MP3); short effects stay WAV."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise SystemExit("ffmpeg not found: install it to compress the music")
+    for wav in OUT.glob("music_*.wav"):
+        ogg = wav.with_suffix(".ogg")
+        subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav),
+                        "-c:a", "libvorbis", "-q:a", "3", str(ogg)], check=True)
+        wav.unlink()
+        print(f"{ogg.name:18s} {ogg.stat().st_size / 1024:7.0f} KB")
+
+
 if __name__ == "__main__":
     effects()
     music_village()
     music_winter()
     music_raid()
+    compress_music()

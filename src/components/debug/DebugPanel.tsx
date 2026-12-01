@@ -4,7 +4,13 @@ import { debugClock } from '../../engine/debugClock';
 import { seasonManager } from '../../engine/SeasonManager';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { EnemyType, Resources, Season, VillagerEntity } from '../../types/game.types';
+import {
+  BuildingType,
+  EnemyType,
+  Resources,
+  Season,
+  VillagerEntity,
+} from '../../types/game.types';
 
 /** Development-only tools. App.tsx does not load this file in production builds. */
 
@@ -62,7 +68,7 @@ function spawnAtEdge(type: EnemyType) {
 
 /** Adds a villager even when there is no housing or food for one. */
 function addVillager() {
-  const id = `debug_${Date.now()}`;
+  const id = `debug_${Date.now()}_${Math.random()}`;
   const villager: VillagerEntity = {
     id,
     name: `ທົດສອບ ${game().villagers.length + 1}`,
@@ -95,6 +101,39 @@ function refillNeeds() {
   useGameStore.setState((s) => ({ villagers: [...s.villagers] }));
 }
 
+/** A worst-case village for measuring performance: 40 villagers, 15 enemies, 30 buildings. */
+function heavyScene() {
+  setResources(() => 99999);
+  const want: BuildingType[] = ['house', 'house', 'wall', 'wall', 'wall', 'farm', 'watchtower'];
+  let placed = game().buildings.length;
+  for (let z = 14; z < 38 && placed < 30; z += 1) {
+    for (let x = 12; x < 38 && placed < 30; x += 3) {
+      if (game().placeBuilding(want[placed % want.length], x, z).ok) placed += 1;
+    }
+  }
+  finishBuildings();
+  while (game().villagers.length < 40) {
+    addVillager();
+  }
+  const enemies: EnemyType[] = ['wolf', 'bear', 'bandit'];
+  for (let i = game().enemies.length; i < 15; i++) spawnAtEdge(enemies[i % 3]);
+}
+
+/** Counts WebGL draw calls per frame while the panel is open. */
+function countDrawCalls() {
+  const proto = WebGL2RenderingContext.prototype as unknown as Record<string, Function>;
+  const names = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'];
+  const originals = names.map((name) => proto[name]);
+  const counter = { calls: 0 };
+  names.forEach((name, i) => {
+    proto[name] = function (this: unknown, ...args: unknown[]) {
+      counter.calls += 1;
+      return originals[i].apply(this, args);
+    };
+  });
+  return { counter, restore: () => names.forEach((name, i) => (proto[name] = originals[i])) };
+}
+
 const Button: React.FC<{ onClick: () => void; active?: boolean; children: React.ReactNode }> = ({
   onClick,
   active,
@@ -121,6 +160,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 
 const Stats: React.FC = () => {
   const [fps, setFps] = useState(0);
+  const [draws, setDraws] = useState(0);
   const villagers = useGameStore((s) => s.villagers.length);
   const enemies = useGameStore((s) => s.enemies.length);
   const buildings = useGameStore((s) => s.buildings.length);
@@ -129,23 +169,29 @@ const Stats: React.FC = () => {
   const timeOfDay = useGameStore((s) => s.timeOfDay);
 
   useEffect(() => {
+    const { counter, restore } = countDrawCalls();
     let frames = 0;
     let since = performance.now();
     let handle = requestAnimationFrame(function tick(now) {
       frames += 1;
       if (now - since >= 500) {
         setFps(Math.round((frames * 1000) / (now - since)));
+        setDraws(Math.round(counter.calls / frames));
+        counter.calls = 0;
         frames = 0;
         since = now;
       }
       handle = requestAnimationFrame(tick);
     });
-    return () => cancelAnimationFrame(handle);
+    return () => {
+      cancelAnimationFrame(handle);
+      restore();
+    };
   }, []);
 
   return (
     <div className="font-mono text-[11px] text-slate-300 bg-slate-950/70 rounded-md px-2 py-1">
-      FPS {fps} • ມື້ {day}/20 {Math.floor(timeOfDay * 24)}:00
+      FPS {fps} • draw {draws} • ມື້ {day}/20 {Math.floor(timeOfDay * 24)}:00
       <br />
       ຄົນ {villagers} • ສັດຕູ {enemies} • ອາຄານ {buildings} • ທຳມະຊາດ {nodes}
     </div>
@@ -207,6 +253,10 @@ export default function DebugPanel() {
         <p className="text-[11px] text-amber-200">ວາງກອງໄຟກ່ອນ ຈຶ່ງໃຊ້ເຄື່ອງມືໄດ້.</p>
       ) : (
         <>
+          <Section title="ທົດສອບປະສິດທິພາບ">
+            <Button onClick={heavyScene}>ສ້າງສາກໜັກ</Button>
+          </Section>
+
           <Section title="ຊັບພະຍາກອນ">
             <Button onClick={() => setResources((v, cap) => Math.min(cap, v + 100))}>+100</Button>
             <Button onClick={() => setResources((_, cap) => cap)}>ເຕີມເຕັມສາງ</Button>

@@ -57,7 +57,10 @@ export const CharacterModel: React.FC<{
 
   const joints = useMemo(() => {
     const find = (name: string) => model.getObjectByName(name) ?? new THREE.Object3D();
-    return { armL: find('ArmL'), armR: find('ArmR'), legL: find('LegL'), legR: find('LegR') };
+    const parts = { armL: find('ArmL'), armR: find('ArmR'), legL: find('LegL'), legR: find('LegR') };
+    // Arms and tools are too thin to be worth their own shadow pass
+    [parts.armL, parts.armR].forEach((arm) => arm.traverse((o) => (o.castShadow = false)));
+    return parts;
   }, [model]);
 
   useMemo(() => {

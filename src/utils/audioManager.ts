@@ -66,7 +66,9 @@ export const useAudioSettings = create<
   },
 }));
 
-const url = (name: string) => `${import.meta.env.BASE_URL}audio/${name}.wav`;
+// Music is compressed to Ogg; short effects stay as WAV
+const url = (name: string) =>
+  `${import.meta.env.BASE_URL}audio/${name}.${name.startsWith('music_') ? 'ogg' : 'wav'}`;
 
 const effects = new Map<Sfx, Howl>();
 const tracks = new Map<Track, Howl>();
