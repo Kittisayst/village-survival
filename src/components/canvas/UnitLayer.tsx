@@ -23,6 +23,7 @@ import {
 } from '../../types/game.types';
 import { villagerAI } from '../../engine/VillagerAI';
 import { combatSystem } from '../../engine/CombatSystem';
+import { GatherPopup } from './GatherPopup';
 import { updateDeer } from '../../engine/Wildlife';
 import { debugClock } from '../../engine/debugClock';
 
@@ -123,6 +124,8 @@ const VillagerMesh: React.FC<{
           phase={index * 1.3}
         />
       </Suspense>
+
+      <GatherPopup villager={villager} />
 
       {/* Carried Resource Bundle */}
       <mesh ref={carryBundleRef} position={[0, 0.5, 0.34]} visible={false} castShadow>

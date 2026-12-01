@@ -47,7 +47,9 @@ const Progress: React.FC<{ quest: Quest }> = ({ quest }) => {
 const QuestTracker: React.FC = () => {
   const done = useGameStore((s) => s.questsDone);
   const toggleQuests = useUIStore((s) => s.toggleQuests);
-  const hidden = useUIStore((s) => s.isJobPanelOpen || s.isQuestOpen);
+  const hidden = useUIStore(
+    (s) => s.isJobPanelOpen || s.isQuestOpen || s.selectedBuildType !== null
+  );
   const quest = currentQuest(done);
   if (!quest || hidden) return null;
 

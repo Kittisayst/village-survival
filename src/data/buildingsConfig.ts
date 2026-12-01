@@ -13,6 +13,10 @@ export const isVillageCenter = (b: BuildingEntity): boolean =>
 export const isFounded = (buildings: BuildingEntity[]): boolean =>
   buildings.some((b) => isVillageCenter(b) && b.isConstructed);
 
+/** A site villagers should work on now, i.e. not paused by the player. */
+export const isActiveSite = (b: BuildingEntity): boolean =>
+  isBuildSite(b) && !b.constructionPaused;
+
 /** Something builders still have to work on. */
 export const isBuildSite = (b: BuildingEntity): boolean =>
   !b.isConstructed || b.hallProgress !== undefined;

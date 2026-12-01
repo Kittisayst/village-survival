@@ -23,7 +23,10 @@ interface UIState {
 
   setActiveBuildCategory: (cat: BuildingCategory | null) => void;
   selectBuildType: (type: BuildingType | null) => void;
-  rotateBuildPreview: () => void;
+  /** Turns the building being placed; defaults to a quarter turn clockwise. */
+  rotateBuildPreview: (degrees?: number) => void;
+  /** Where the building will go once confirmed. */
+  pinnedCell: [number, number] | null;
   setHoveredGridCell: (cell: [number, number] | null) => void;
   selectBuilding: (id: string | null) => void;
   selectNature: (id: string | null) => void;
@@ -90,6 +93,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       isQuestOpen: false,
       isJobPanelOpen: false,
       selectedBuildType: null,
+      pinnedCell: null,
       selectedBuildingId: null,
       selectedNatureId: null,
       selectedVillagerId: null,
@@ -108,6 +112,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectBuildType: (type) =>
     set({
       selectedBuildType: type,
+      pinnedCell: null,
       isSettingRallyPoint: false,
       selectedBuildingId: null,
       selectedNatureId: null,
@@ -115,9 +120,11 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
     }),
 
-  rotateBuildPreview: () =>
+  pinnedCell: null,
+
+  rotateBuildPreview: (degrees = 90) =>
     set((state) => ({
-      buildRotation: state.buildRotation === 0 ? 90 : 0,
+      buildRotation: (state.buildRotation + degrees + 360) % 360,
     })),
 
   setHoveredGridCell: (cell) => set({ hoveredGridCell: cell }),

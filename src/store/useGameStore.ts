@@ -70,6 +70,7 @@ export interface GameState {
   ) => { ok: boolean; reason?: string; buildingId?: string };
   advanceBuildingConstruction: (buildingId: string, progressAmount: number) => boolean;
   repairBuilding: (buildingId: string, amount: number) => void;
+  toggleConstruction: (buildingId: string) => void;
   upgradeBuilding: (buildingId: string) => { ok: boolean; reason?: string };
   demolishBuilding: (buildingId: string) => { ok: boolean; reason?: string };
   harvestNatureNode: (nodeId: string) => void;
@@ -326,6 +327,13 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     return { ok: true, buildingId: id };
   },
+
+  toggleConstruction: (buildingId) =>
+    set((s) => ({
+      buildings: s.buildings.map((b) =>
+        b.id === buildingId ? { ...b, constructionPaused: !b.constructionPaused } : b
+      ),
+    })),
 
   advanceBuildingConstruction: (buildingId, progressAmount) => {
     const state = get();

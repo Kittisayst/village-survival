@@ -95,6 +95,7 @@ export interface BuildingEntity {
   maxHp: number;
   isConstructed: boolean;
   constructionProgress: number; // 0 to 100
+  constructionPaused?: boolean; // The player told builders to leave it
   attackCooldown?: number;
   hallProgress?: number; // Campfire only: set while it is being built into the Town Hall
 }

@@ -7,6 +7,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
 import { Season } from '../../types/game.types';
 import { buildingUrl, useModelClone } from './GltfModel';
+import { confirmPlacement } from '../ui/confirmPlacement';
 
 const SEASON_GROUND_COLORS: Record<Season, string> = {
   spring: '#3f6212',
@@ -44,10 +45,10 @@ export const Terrain: React.FC = () => {
   const setSettingRallyPoint = useUIStore((s) => s.setSettingRallyPoint);
   const buildRotation = useUIStore((s) => s.buildRotation);
   const hoveredGridCell = useUIStore((s) => s.hoveredGridCell);
+  const pinnedCell = useUIStore((s) => s.pinnedCell);
   const showGridLines = useUIStore((s) => s.showGridLines);
   const setHoveredGridCell = useUIStore((s) => s.setHoveredGridCell);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
-  const selectBuildType = useUIStore((s) => s.selectBuildType);
   const selectNature = useUIStore((s) => s.selectNature);
   const selectVillager = useUIStore((s) => s.selectVillager);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
@@ -58,7 +59,6 @@ export const Terrain: React.FC = () => {
   const canPlaceBuilding = useGameStore((s) => s.canPlaceBuilding);
   const canAfford = useGameStore((s) => s.canAfford);
   const getEffectiveSize = useGameStore((s) => s.getEffectiveSize);
-  const placeBuilding = useGameStore((s) => s.placeBuilding);
   const gridVersion = useGameStore((s) => s.gridVersion);
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
@@ -93,12 +93,9 @@ export const Terrain: React.FC = () => {
     }
 
     if (selectedBuildType) {
-      const result = placeBuilding(selectedBuildType, gx, gz, buildRotation);
-      if (!result.ok && result.reason) {
-        showNotification(result.reason);
-      } else if (selectedBuildType === 'campfire') {
-        selectBuildType(null);
-      }
+      // First click chooses the spot; clicking it again confirms
+      if (pinnedCell && pinnedCell[0] === gx && pinnedCell[1] === gz) confirmPlacement();
+      else useUIStore.setState({ pinnedCell: [gx, gz] });
     } else {
       selectBuilding(null);
       selectNature(null);
@@ -108,8 +105,9 @@ export const Terrain: React.FC = () => {
   };
 
   const ghostData = useMemo(() => {
-    if (!selectedBuildType || !hoveredGridCell) return null;
-    const [gx, gz] = hoveredGridCell;
+    const cell = pinnedCell ?? hoveredGridCell;
+    if (!selectedBuildType || !cell) return null;
+    const [gx, gz] = cell;
     const config = BUILDINGS_CONFIG[selectedBuildType];
     const [w, d] = getEffectiveSize(selectedBuildType, buildRotation);
     const [wx, wz] = gridManager.gridToWorldCenter(gx, gz, w, d);
@@ -128,6 +126,7 @@ export const Terrain: React.FC = () => {
   }, [
     selectedBuildType,
     hoveredGridCell,
+    pinnedCell,
     buildRotation,
     getEffectiveSize,
     canPlaceBuilding,

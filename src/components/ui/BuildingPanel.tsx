@@ -12,6 +12,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity, JobType, VillagerEntity } from '../../types/game.types';
 import { formatCost } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
+import { ConstructionPanel } from './ConstructionPanel';
 
 type Tab = 'workers' | 'resources' | 'more';
 
@@ -330,8 +331,16 @@ const More: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   );
 };
 
+/** A site shows what it needs; a finished building shows what it does. */
+export const BuildingPanel: React.FC<{ building: BuildingEntity }> = ({ building }) =>
+  building.isConstructed ? (
+    <FinishedPanel building={building} />
+  ) : (
+    <ConstructionPanel building={building} />
+  );
+
 /** Details of the selected building: its workers, output and upgrades. */
-export const BuildingPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const [tab, setTab] = useState<Tab>('workers');
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const villagers = useGameStore((s) => s.villagers);

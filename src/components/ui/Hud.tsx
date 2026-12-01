@@ -239,15 +239,22 @@ const DayClock: React.FC = () => {
   );
 };
 
-export const Hud: React.FC = () => (
+export const Hud: React.FC = () => {
+  // The placement controls take the centre of the bar
+  const placing = useUIStore((s) => s.selectedBuildType !== null);
+
+  return (
   <>
     <ResourceColumn />
     <footer className="fixed inset-x-0 bottom-0 z-30 px-4 pb-2 pt-8 flex items-end justify-between gap-2 pointer-events-none bg-gradient-to-t from-slate-950/60 to-transparent">
       <SystemControls />
-      <div className="absolute left-1/2 -translate-x-1/2 bottom-2">
-        <Actions />
-      </div>
+      {!placing && (
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-2">
+          <Actions />
+        </div>
+      )}
       <DayClock />
     </footer>
   </>
-);
+  );
+};

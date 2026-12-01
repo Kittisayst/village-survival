@@ -1,6 +1,7 @@
 import {
   BUILDINGS_CONFIG,
   CAMPFIRE_BUILD_WOOD,
+  isActiveSite,
   isBuildSite,
   isFounded,
   isVillageCenter,
@@ -572,7 +573,7 @@ export class VillagerAIManager {
     if (v.job === 'builder') {
       const site = this.findNearestBuilding(
         v,
-        state.buildings.filter(isBuildSite)
+        state.buildings.filter(isActiveSite)
       );
       if (site) {
         this.navigateToBuilding(
@@ -700,7 +701,7 @@ export class VillagerAIManager {
     }
 
     // 6. Laborer
-    const unconstructed = this.findNearestBuilding(v, state.buildings.filter(isBuildSite));
+    const unconstructed = this.findNearestBuilding(v, state.buildings.filter(isActiveSite));
     if (unconstructed && !state.villagers.some((other) => other.job === 'builder')) {
       this.navigateToBuilding(v, unconstructed, 'ຊ່ວຍກໍ່ສ້າງອາຄານ');
       return;
@@ -970,6 +971,7 @@ export class VillagerAIManager {
     if (v.targetType === 'building') {
       const b = state.buildings.find((item) => item.id === v.targetEntityId);
       if (!b) return false;
+      if (isBuildSite(b) && b.constructionPaused) return false;
       if (v.job === 'builder' && !isBuildSite(b) && b.hp >= b.maxHp) return false;
       if (b.type === 'farm' && state.season === 'winter') return false;
       return true;

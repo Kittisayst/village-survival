@@ -27,7 +27,8 @@ export const BuildPanel: React.FC = () => {
   // While the first fire is being built there is nothing to choose
   if (!unplaced && (!founded || !isBuildOpen)) return null;
   // The campfire card shows by itself, so it makes way for the quest list
-  if (isQuestOpen) return null;
+  // Out of the way while the player chooses a spot
+  if (isQuestOpen || selectedBuildType) return null;
 
   const options = BUILDING_LIST.filter((b) =>
     founded ? b.type !== 'town_hall' && b.type !== 'campfire' : b.type === 'campfire'
