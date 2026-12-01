@@ -15,6 +15,7 @@ import {
   VillagerEntity,
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
+import { PACE, WORK_PACE } from '../data/pace';
 import { MEAT_PER_DEER } from './Wildlife';
 import { gridManager } from './GridManager';
 
@@ -71,21 +72,21 @@ export class VillagerAIManager {
     dt: number,
     season: 'spring' | 'summer' | 'autumn' | 'winter'
   ): boolean {
-    v.hunger = Math.max(0, v.hunger - 2.4 * dt);
+    v.hunger = Math.max(0, v.hunger - (2.4 / PACE) * dt);
 
     if (season === 'winter') {
-      v.warmth = Math.max(0, v.warmth - 2.2 * dt);
+      v.warmth = Math.max(0, v.warmth - (2.2 / PACE) * dt);
     } else if (season === 'autumn') {
-      v.warmth = Math.max(40, v.warmth - 0.4 * dt);
+      v.warmth = Math.max(40, v.warmth - (0.4 / PACE) * dt);
     } else {
-      v.warmth = Math.min(100, v.warmth + 4.0 * dt);
+      v.warmth = Math.min(100, v.warmth + (4.0 / PACE) * dt);
     }
 
     if (v.hunger <= 0 || v.warmth <= 0) {
       const dmgRate = (v.hunger <= 0 ? 3.5 : 0) + (v.warmth <= 0 ? 4.0 : 0);
-      v.hp = Math.max(0, v.hp - dmgRate * dt);
+      v.hp = Math.max(0, v.hp - (dmgRate / PACE) * dt);
     } else if (v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
-      v.hp = Math.min(v.maxHp, v.hp + 2.5 * dt);
+      v.hp = Math.min(v.maxHp, v.hp + (2.5 / PACE) * dt);
     }
 
     if (v.hp <= 0) {
@@ -216,7 +217,9 @@ export class VillagerAIManager {
           }
           v.state = 'WORK';
           v.workTimer = 0;
-          v.workDuration = jobCfg.workDuration;
+          // Aiming at a deer stays quick; deer supply already limits hunting
+          const paced = v.targetType === 'building' || v.targetType === 'nature';
+          v.workDuration = jobCfg.workDuration * (paced ? WORK_PACE : 1);
           v.statusText = this.getWorkingLabel(v);
         }
         break;

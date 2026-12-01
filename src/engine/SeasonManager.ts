@@ -3,16 +3,16 @@ import { useUIStore } from '../store/useUIStore';
 import { Season } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { saveGame } from './SaveSystem';
+import { SECONDS_PER_DAY } from '../data/pace';
 import { replenishDeer } from './Wildlife';
 
 /**
  * Phase 3.1 & 3.4:
- * - 1 Day = 24 real seconds at 1x speed
+ * - Day length is set in data/pace.ts
  * - 1 Season = 5 Days (20 Days = 1 Year)
  * - Calculates ambient temperature by season and time of day
  * - Handles daily population growth check when housing & food are plentiful
  */
-export const SECONDS_PER_DAY = 24;
 export const DAYS_PER_SEASON = 5;
 export const DAYS_PER_YEAR = 20;
 
