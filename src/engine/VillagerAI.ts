@@ -61,7 +61,7 @@ export class VillagerAIManager {
     dt: number,
     season: 'spring' | 'summer' | 'autumn' | 'winter'
   ): boolean {
-    v.hunger = Math.max(0, v.hunger - 1.25 * dt);
+    v.hunger = Math.max(0, v.hunger - 2.4 * dt);
 
     if (season === 'winter') {
       v.warmth = Math.max(0, v.warmth - 2.2 * dt);
@@ -150,9 +150,9 @@ export class VillagerAIManager {
           v.workTimer += dt;
           v.statusText = '🍲 ກຳລັງກິນອາຫານເພີ່ມພະລັງ...';
           if (v.workTimer >= 1.2) {
-            const eaten = useGameStore.getState().consumeResource('food', 4);
+            const eaten = useGameStore.getState().consumeResource('food', 6);
             if (eaten > 0) {
-              v.hunger = Math.min(100, v.hunger + eaten * 22);
+              v.hunger = Math.min(100, v.hunger + eaten * 14);
               this.resetToIdle(v, 'ກິນອາຫານອີ່ມແລ້ວ');
             } else {
               v.workTimer = 0;
@@ -384,7 +384,7 @@ export class VillagerAIManager {
         ? BUILDINGS_CONFIG.house.levels.find((l) => l.level === shelter.level)?.firewoodSaving ?? 0
         : 0;
 
-    this.firewoodDebt += 2 * (1 - saving);
+    this.firewoodDebt += 6 * (1 - saving);
     const whole = Math.floor(this.firewoodDebt + 1e-9);
     this.firewoodDebt -= whole;
     consumeResource('firewood', whole);
@@ -724,7 +724,7 @@ export class VillagerAIManager {
         const lvlCfg = BUILDINGS_CONFIG.woodcutter.levels.find((l) => l.level === b.level);
         const bonus = lvlCfg?.productionBonus ?? 1;
         v.carryingResource = 'firewood';
-        v.carryingAmount = Math.round((takenWood > 0 ? 15 : 8) * bonus);
+        v.carryingAmount = Math.round((takenWood > 0 ? 10 : 4) * bonus);
         this.sendToTownHall(v);
         return;
       }

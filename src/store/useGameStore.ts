@@ -747,7 +747,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       { dirName: 'ທິດຕາເວັນຕົກ (West)', x: -22, z: 0 },
     ];
     const side = sides[Math.floor(Math.random() * sides.length)];
-    const count = customCount ?? 2 + state.year + Math.floor(state.wavesCleared * 0.7);
+    const count = customCount ?? 2 + state.wavesCleared;
 
     for (let i = 0; i < count; i++) {
       const offsetX = (Math.random() - 0.5) * 6;

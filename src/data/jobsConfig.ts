@@ -62,7 +62,7 @@ export const JOBS_CONFIG: Record<JobType, JobConfig> = {
     description: 'ປູກຝັງ ແລະ ເກັບກ່ຽວອາຫານຈາກໄຮ່ນາ (ຫຼື ເກັບໝາກໄມ້ປ່າ)',
     moveSpeed: 3.1,
     workDuration: 2.5,
-    harvestAmount: 16,
+    harvestAmount: 11,
     primaryResource: 'food',
     attackDamage: 5,
     attackRange: 1.2,

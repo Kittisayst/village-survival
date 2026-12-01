@@ -44,7 +44,7 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     type: 'bandit',
     nameLao: '🏴‍☠️ ໂຈນປ່າ',
     maxHp: 120,
-    damage: 15,
+    damage: 12,
     attackRange: 1.5,
     moveSpeed: 3.2,
     color: '#991b1b',

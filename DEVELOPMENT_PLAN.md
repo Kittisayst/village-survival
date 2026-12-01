@@ -202,6 +202,6 @@ village-survival-3d/
 - [x] **5.4 Save/Load System:** ບັນທຶກສະຖານະເກມລົງ `localStorage` ເພື່ອກັບມາຫຼິ້ນຕໍ່ໄດ້.
 
 ### Phase 6: ທົດສອບ, ປັບສົມດຸນ ແລະ ປ່ອຍໃຫ້ຫຼິ້ນ (Testing & Deployment)
-- [ ] **6.1 Performance Optimization:** ກວດສອບ FPS, ໃຊ້ InstancedMesh ໃຫ້ຄຸ້ມຄ່າ, ຫຼຸດຂະໜາດ Texture/Model.
+- [x] **6.1 Performance Optimization:** ກວດສອບ FPS, ໃຊ້ InstancedMesh ໃຫ້ຄຸ້ມຄ່າ, ຫຼຸດຂະໜາດ Texture/Model.
 - [ ] **6.2 Balancing:** ປັບລາຄາອາຄານ, ຄວາມໄວໃນການຫາອາຫານ, ແລະ ຄວາມແຂງແກ່ນຂອງໂຈນປ່າໃຫ້ຫຼິ້ນມ່ວນພໍດີ.
 - [ ] **6.3 Build & Deploy:** `npm run build` ແລະ Deploy ຂຶ້ນ Vercel, Netlify, ຫຼື GitHub Pages.
