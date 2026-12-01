@@ -17,16 +17,11 @@ export const PlacementBar: React.FC = () => {
   const rotate = useUIStore((s) => s.rotateBuildPreview);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const canPlace = useGameStore((s) => s.canPlaceBuilding);
-  const canAfford = useGameStore((s) => s.canAfford);
-  useGameStore((s) => s.resources); // re-check as stock changes
   useGameStore((s) => s.gridVersion);
 
   if (!type) return null;
   const config = BUILDINGS_CONFIG[type];
-  const valid =
-    !!pinned &&
-    canPlace(type, pinned[0], pinned[1], rotation) &&
-    canAfford(config.levels[0].cost);
+  const valid = !!pinned && canPlace(type, pinned[0], pinned[1], rotation);
 
   return (
     <>
@@ -50,7 +45,7 @@ export const PlacementBar: React.FC = () => {
             ? 'ກົດເທິງແຜນທີ່ເພື່ອເລືອກບ່ອນ'
             : valid
             ? 'ກົດ "ວາງອາຄານ" ຫຼື ກົດບ່ອນເດີມອີກເທື່ອ'
-            : 'ວາງບ່ອນນີ້ບໍ່ໄດ້ (ບໍ່ວ່າງ ຫຼື ຊັບພະຍາກອນບໍ່ພໍ)'}
+            : 'ວາງບ່ອນນີ້ບໍ່ໄດ້ (ບໍ່ວ່າງ)'}
         </p>
       </div>
 

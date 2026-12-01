@@ -7,19 +7,47 @@ import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
 import { gridManager } from '../../engine/GridManager';
 import { BuildingEntity, Season } from '../../types/game.types';
+import { deliveryPercent, materialsComplete } from '../../data/construction';
 import { CampfireModel } from './CampfireModel';
 import { buildingUrl, GltfModel, MaterialTints, modelUrl } from './GltfModel';
 
 const SCAFFOLD_URL = modelUrl('buildings/construction.glb');
+
+/** Floating bar over a site: materials first, then the building work. */
+const SiteBar: React.FC<{ building: BuildingEntity; name: string; y: number }> = ({
+  building,
+  name,
+  y,
+}) => {
+  const hauling = !materialsComplete(building);
+  const percent = hauling ? deliveryPercent(building) : building.constructionProgress;
+
+  return (
+    <Html position={[0, y, 0]} center distanceFactor={24} zIndexRange={[5, 0]}>
+      <div className="px-2 py-1 rounded-lg bg-slate-900/95 border border-white/30 text-white text-[10px] font-semibold whitespace-nowrap shadow-md pointer-events-none flex flex-col items-center gap-0.5">
+        <span>
+          {hauling ? '📦' : '🔨'} {name} {hauling ? 'ວັດສະດຸ' : 'ກໍ່ສ້າງ'} {percent}%
+        </span>
+        <div className="w-24 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+          <div
+            className={`h-full transition-all duration-300 ${
+              hauling ? 'bg-sky-400' : 'bg-amber-400'
+            }`}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      </div>
+    </Html>
+  );
+};
 
 const ConstructionScaffolding: React.FC<{
   w: number;
   d: number;
   h: number;
   progress: number;
-  nameLao: string;
   children: React.ReactNode;
-}> = ({ w, d, h, progress, nameLao, children }) => (
+}> = ({ w, d, h, progress, children }) => (
   <group>
     {/* The finished building rises inside the scaffold */}
     <group scale={[1, Math.max(0.12, progress / 100), 1]}>{children}</group>
@@ -29,18 +57,6 @@ const ConstructionScaffolding: React.FC<{
       </Suspense>
     </group>
 
-    {/* Floating Construction Progress Bar */}
-    <Html position={[0, h + 0.8, 0]} center distanceFactor={24}>
-      <div className="px-2 py-1 rounded-lg bg-slate-900/95 border border-amber-500/70 text-amber-200 text-[10px] font-semibold whitespace-nowrap shadow-md pointer-events-none flex flex-col items-center gap-0.5">
-        <span>🔨 {nameLao} ({progress}%)</span>
-        <div className="w-20 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-amber-400 transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </div>
-    </Html>
   </group>
 );
 
@@ -107,11 +123,7 @@ const BuildingMesh: React.FC<{
         <group>
           <CampfireMesh lit={building.isConstructed} />
           {!building.isConstructed && (
-            <Html position={[0, 2, 0]} center distanceFactor={24}>
-              <div className="px-2 py-1 rounded-lg bg-slate-900/95 border border-amber-500/70 text-amber-200 text-[10px] font-semibold whitespace-nowrap pointer-events-none">
-                🔨 {config.nameLao} ({building.constructionProgress}%)
-              </div>
-            </Html>
+            <SiteBar building={building} name={config.nameLao} y={2} />
           )}
           {building.hallProgress !== undefined && (
             <Html position={[0, 2, 0]} center distanceFactor={24}>
@@ -127,12 +139,15 @@ const BuildingMesh: React.FC<{
           d={d}
           h={h}
           progress={building.constructionProgress}
-          nameLao={config.nameLao}
         >
           {model}
         </ConstructionScaffolding>
       ) : (
         model
+      )}
+
+      {!building.isConstructed && building.type !== 'campfire' && (
+        <SiteBar building={building} name={config.nameLao} y={h + 0.8} />
       )}
 
       {/* Floating Badge when selected */}

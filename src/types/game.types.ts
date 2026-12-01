@@ -96,6 +96,7 @@ export interface BuildingEntity {
   isConstructed: boolean;
   constructionProgress: number; // 0 to 100
   constructionPaused?: boolean; // The player told builders to leave it
+  delivered?: Partial<Resources>; // Materials that have reached the site
   attackCooldown?: number;
   hallProgress?: number; // Campfire only: set while it is being built into the Town Hall
 }
@@ -127,7 +128,11 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver';
+  // Set while fetching or carrying materials for a building site
+  haulSiteId?: string;
+  haulResource?: ResourceType;
+  haulAmount?: number;
   workTimer: number;
   workDuration: number;
   carryingResource?: ResourceType;

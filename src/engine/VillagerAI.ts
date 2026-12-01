@@ -1,6 +1,5 @@
 import {
   BUILDINGS_CONFIG,
-  CAMPFIRE_BUILD_WOOD,
   isActiveSite,
   isBuildSite,
   isFounded,
@@ -13,11 +12,13 @@ import {
   BuildingEntity,
   EnemyEntity,
   NatureNodeEntity,
+  ResourceType,
   VillagerEntity,
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { PACE, WORK_PACE } from '../data/pace';
 import { MEAT_PER_DEER } from './Wildlife';
+import { HAUL_LOAD, materialLines, materialsComplete } from '../data/construction';
 import { gridManager } from './GridManager';
 
 /** Below this, laborers look for food before anything else. */
@@ -199,7 +200,8 @@ export class VillagerAIManager {
         v.workTimer = 0;
 
         if (v.carryingAmount > 0 && v.carryingResource) {
-          this.sendToTownHall(v);
+          if (v.haulSiteId) this.carryToSite(v);
+          else this.sendToTownHall(v);
           return;
         }
 
@@ -246,6 +248,10 @@ export class VillagerAIManager {
       case 'RETURN_TO_STORAGE': {
         const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
         if (arrived) {
+          if (v.targetType === 'deliver') {
+            this.deliver(v);
+            break;
+          }
           if (v.carryingResource && v.carryingAmount > 0) {
             useGameStore.getState().depositResource(v.carryingResource, v.carryingAmount);
           }
@@ -297,6 +303,7 @@ export class VillagerAIManager {
     if (!path) return false;
 
     v.path = gridManager.isWalkableWorld(x, z) ? [...path, [x, z]] : path;
+    if (v.carryingAmount === 0) this.dropHaul(v);
     v.state = 'GATHERING';
     v.targetEntityId = center.id;
     v.targetType = 'building';
@@ -571,18 +578,7 @@ export class VillagerAIManager {
 
     // 1. Builder: Prioritize unconstructed buildings, then damaged buildings, then chop wood
     if (v.job === 'builder') {
-      const site = this.findNearestBuilding(
-        v,
-        state.buildings.filter(isActiveSite)
-      );
-      if (site) {
-        this.navigateToBuilding(
-          v,
-          site,
-          `ກຳລັງຍ່າງໄປກໍ່ສ້າງ ${BUILDINGS_CONFIG[site.type].nameLao}`
-        );
-        return;
-      }
+      if (this.workOnSites(v)) return;
 
       const damaged = this.findNearestBuilding(
         v,
@@ -701,11 +697,9 @@ export class VillagerAIManager {
     }
 
     // 6. Laborer
-    const unconstructed = this.findNearestBuilding(v, state.buildings.filter(isActiveSite));
-    if (unconstructed && !state.villagers.some((other) => other.job === 'builder')) {
-      this.navigateToBuilding(v, unconstructed, 'ຊ່ວຍກໍ່ສ້າງອາຄານ');
-      return;
-    }
+    const hungry =
+      state.resources.food < LOW_FOOD && state.natureNodes.some((n) => n.type === 'berry');
+    if (!hungry && this.workOnSites(v)) return;
 
     // Food first when the store is low, or the village starves while cutting wood
     const node =
@@ -769,16 +763,136 @@ export class VillagerAIManager {
     this.sendToTownHall(v);
   }
 
-  /** Fetch wood until there is enough, then build. */
+  /** Carry wood to the first fire, then build it. */
   private workOnCampfire(v: VillagerEntity, campfire: BuildingEntity): void {
+    if (materialsComplete(campfire)) {
+      this.navigateToBuilding(v, campfire, 'ກຳລັງໄປສ້າງກອງໄຟ');
+    } else if (!this.startHaul(v, [campfire])) {
+      v.statusText = 'ລໍຖ້າໄມ້ມາຄົບ';
+    }
+  }
+
+  /** Build the nearest ready site, or carry materials to one. False if there is neither. */
+  private workOnSites(v: VillagerEntity): boolean {
+    const sites = useGameStore.getState().buildings.filter(isActiveSite);
+    const ready = this.findNearestBuilding(
+      v,
+      sites.filter((b) => b.hallProgress !== undefined || materialsComplete(b))
+    );
+    if (ready) {
+      this.navigateToBuilding(
+        v,
+        ready,
+        `ກຳລັງຍ່າງໄປກໍ່ສ້າງ ${BUILDINGS_CONFIG[ready.type].nameLao}`
+      );
+      return true;
+    }
+    return this.startHaul(
+      v,
+      sites.filter((b) => b.hallProgress === undefined && !materialsComplete(b))
+    );
+  }
+
+  /** What a site still needs, minus what others are already bringing. */
+  private unclaimed(site: BuildingEntity, resource: ResourceType, v: VillagerEntity): number {
+    const line = materialLines(site).find((l) => l.type === resource);
+    if (!line) return 0;
+    const coming = useGameStore
+      .getState()
+      .villagers.filter(
+        (o) => o.id !== v.id && o.haulSiteId === site.id && o.haulResource === resource
+      )
+      .reduce((total, o) => total + (o.haulAmount ?? 0), 0);
+    return line.required - line.delivered - coming;
+  }
+
+  /** Take one load towards the nearest site: from the store if it has some, else from the land. */
+  private startHaul(v: VillagerEntity, sites: BuildingEntity[]): boolean {
     const state = useGameStore.getState();
-    const started = campfire.constructionProgress > 0;
-    if (!started && state.resources.wood < CAMPFIRE_BUILD_WOOD) {
-      const tree = this.findNearestNature(v, state.natureNodes, ['tree'], campfire);
-      if (tree) this.navigateToNature(v, tree, 'ກຳລັງໄປຕັດໄມ້ມາສ້າງກອງໄຟ');
+    const open = sites.filter((s) =>
+      materialLines(s).some((l) => this.unclaimed(s, l.type, v) > 0)
+    );
+    const site = this.findNearestBuilding(v, open);
+    if (!site) return false;
+
+    for (const { type } of materialLines(site)) {
+      const amount = Math.min(HAUL_LOAD, this.unclaimed(site, type, v));
+      if (amount <= 0) continue;
+      v.haulSiteId = site.id;
+      v.haulResource = type;
+      v.haulAmount = amount;
+
+      const store = state.buildings.find((b) => isVillageCenter(b) && b.isConstructed);
+      if (store && state.resources[type] > 0) {
+        this.navigateToBuilding(v, store, 'ໄປເບີກວັດສະດຸຈາກສາງ');
+        if (v.state === 'MOVE_TO_TARGET') {
+          v.targetType = 'withdraw';
+          return true;
+        }
+      }
+
+      const nodeType = type === 'wood' ? 'tree' : type === 'stone' ? 'rock' : 'iron_ore';
+      const node = this.findNearestNature(v, state.natureNodes, [nodeType], site);
+      if (node) {
+        this.navigateToNature(v, node, 'ກຳລັງໄປຫາວັດສະດຸ');
+        if (v.state === 'MOVE_TO_TARGET') return true;
+      }
+    }
+    this.dropHaul(v);
+    return false;
+  }
+
+  private dropHaul(v: VillagerEntity): void {
+    v.haulSiteId = undefined;
+    v.haulResource = undefined;
+    v.haulAmount = undefined;
+  }
+
+  /** Walk the load to its site. If the site is gone or paused, it goes to the store instead. */
+  private carryToSite(v: VillagerEntity): void {
+    const site = useGameStore.getState().buildings.find((b) => b.id === v.haulSiteId);
+    const wanted = site && !site.isConstructed && !site.constructionPaused;
+    const path = wanted
+      ? gridManager.findPathWorld(v.x, v.z, site.gridX, site.gridZ, site.size[0], site.size[1])
+      : null;
+    if (!site || !path) {
+      this.dropHaul(v);
+      this.sendToTownHall(v);
       return;
     }
-    this.navigateToBuilding(v, campfire, 'ກຳລັງໄປສ້າງກອງໄຟ');
+    v.path = path;
+    v.targetEntityId = site.id;
+    v.targetType = 'deliver';
+    v.state = 'RETURN_TO_STORAGE';
+    v.statusText = `ກຳລັງຂົນວັດສະດຸໄປໄຊຕ໌ (${v.carryingAmount})`;
+  }
+
+  /** Put the load down on the site; anything it no longer needs stays in the store. */
+  private deliver(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const site = state.buildings.find((b) => b.id === v.targetEntityId);
+    const resource = v.carryingResource;
+    if (resource && v.carryingAmount > 0) {
+      const line = site && materialLines(site).find((l) => l.type === resource);
+      const used =
+        line && !site.isConstructed
+          ? Math.min(v.carryingAmount, line.required - line.delivered)
+          : 0;
+      if (used > 0 && site) {
+        useGameStore.setState((s) => ({
+          buildings: s.buildings.map((b) =>
+            b.id === site.id
+              ? { ...b, delivered: { ...b.delivered, [resource]: line!.delivered + used } }
+              : b
+          ),
+        }));
+      }
+      if (v.carryingAmount > used) state.depositResource(resource, v.carryingAmount - used);
+    }
+    v.carryingResource = undefined;
+    v.carryingAmount = 0;
+    this.dropHaul(v);
+    this.resetToIdle(v, 'ວາງວັດສະດຸແລ້ວ');
   }
 
   private completeWorkCycle(v: VillagerEntity): void {
@@ -787,6 +901,28 @@ export class VillagerAIManager {
 
     if (v.targetType === 'deer') {
       this.shootDeer(v);
+      return;
+    }
+
+    if (v.haulSiteId && v.haulResource) {
+      const resource = v.haulResource;
+      const wanted = v.haulAmount ?? HAUL_LOAD;
+      let got = 0;
+      if (v.targetType === 'withdraw') {
+        got = state.consumeResource(resource, wanted);
+      } else if (v.targetType === 'nature' && v.targetEntityId) {
+        const result = state.extractFromNatureNode(v.targetEntityId, wanted);
+        got = result?.resource === resource ? result.extracted : 0;
+      }
+      if (got <= 0) {
+        this.dropHaul(v);
+        this.resetToIdle(v, 'ຫາວັດສະດຸບໍ່ໄດ້');
+        return;
+      }
+      v.carryingResource = resource;
+      v.carryingAmount = got;
+      v.haulAmount = got;
+      this.carryToSite(v);
       return;
     }
 
@@ -968,10 +1104,14 @@ export class VillagerAIManager {
   private isTargetStillValid(v: VillagerEntity): boolean {
     if (v.targetEntityId === 'patrol' || v.targetEntityId === 'rally') return true;
     const state = useGameStore.getState();
+    if (v.targetType === 'withdraw') {
+      return state.buildings.some((b) => b.id === v.haulSiteId && isActiveSite(b));
+    }
     if (v.targetType === 'building') {
       const b = state.buildings.find((item) => item.id === v.targetEntityId);
       if (!b) return false;
       if (isBuildSite(b) && b.constructionPaused) return false;
+      if (v.targetType === 'building' && !b.isConstructed && !materialsComplete(b)) return false;
       if (v.job === 'builder' && !isBuildSite(b) && b.hp >= b.maxHp) return false;
       if (b.type === 'farm' && state.season === 'winter') return false;
       return true;
@@ -1008,6 +1148,8 @@ export class VillagerAIManager {
   }
 
   private resetToIdle(v: VillagerEntity, statusText: string): void {
+    // Nothing in hand yet, so free the load for someone else
+    if (v.carryingAmount === 0) this.dropHaul(v);
     v.state = 'IDLE';
     v.path = [];
     v.targetEntityId = undefined;

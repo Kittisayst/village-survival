@@ -57,7 +57,6 @@ export const Terrain: React.FC = () => {
   const season = useGameStore((s) => s.season);
   const setRallyPoint = useGameStore((s) => s.setRallyPoint);
   const canPlaceBuilding = useGameStore((s) => s.canPlaceBuilding);
-  const canAfford = useGameStore((s) => s.canAfford);
   const getEffectiveSize = useGameStore((s) => s.getEffectiveSize);
   const gridVersion = useGameStore((s) => s.gridVersion);
 
@@ -111,9 +110,7 @@ export const Terrain: React.FC = () => {
     const config = BUILDINGS_CONFIG[selectedBuildType];
     const [w, d] = getEffectiveSize(selectedBuildType, buildRotation);
     const [wx, wz] = gridManager.gridToWorldCenter(gx, gz, w, d);
-    const spaceFree = canPlaceBuilding(selectedBuildType, gx, gz, buildRotation);
-    const affordable = canAfford(config.levels[0].cost);
-    const isValid = spaceFree && affordable;
+    const isValid = canPlaceBuilding(selectedBuildType, gx, gz, buildRotation);
 
     return {
       wx,
@@ -130,7 +127,6 @@ export const Terrain: React.FC = () => {
     buildRotation,
     getEffectiveSize,
     canPlaceBuilding,
-    canAfford,
     gridVersion,
   ]);
 

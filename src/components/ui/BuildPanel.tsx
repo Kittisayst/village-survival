@@ -2,13 +2,13 @@ import React from 'react';
 import { X } from 'lucide-react';
 import {
   BUILDING_LIST,
-  CAMPFIRE_BUILD_WOOD,
   isFounded,
   isVillageCenter,
 } from '../../data/buildingsConfig';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { costEntries } from '../../utils/cost';
+import { materialsFor } from '../../data/construction';
 import { BuildingThumb } from './BuildingThumb';
 
 /** Right-hand list of everything that can be built right now. */
@@ -19,7 +19,6 @@ export const BuildPanel: React.FC = () => {
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const buildings = useGameStore((s) => s.buildings);
-  const resources = useGameStore((s) => s.resources);
 
   // Before the village is founded the campfire is the only thing that can be built
   const founded = isFounded(buildings);
@@ -58,12 +57,7 @@ export const BuildPanel: React.FC = () => {
       <ul className="overflow-y-auto p-2 space-y-2">
         {options.map((b) => {
           const level = b.levels[0];
-          // The campfire's wood is brought by the villagers after placing it
-          const cost = costEntries(
-            b.type === 'campfire' ? { wood: CAMPFIRE_BUILD_WOOD } : level.cost
-          );
-          const affordable =
-            b.type === 'campfire' || cost.every((c) => resources[c.type] >= c.amount);
+          const cost = costEntries(materialsFor(b.type));
           const owned = buildings.filter((x) => x.type === b.type).length;
           const selected = selectedBuildType === b.type;
 
@@ -78,7 +72,7 @@ export const BuildPanel: React.FC = () => {
                     : 'bg-white/10 border-transparent hover:bg-white/20'
                 }`}
               >
-                <span className={`relative ${affordable ? '' : 'opacity-50'}`}>
+                <span className="relative">
                   <BuildingThumb type={b.type} />
                   {owned > 0 && (
                     <span
@@ -93,25 +87,13 @@ export const BuildPanel: React.FC = () => {
                 <span className="flex-1 min-w-0">
                   <span className="block text-base font-light">{b.nameLao}</span>
                   <span className="block text-xs">
-                    {cost.length === 0 && <span className="text-emerald-300">ຟຣີ</span>}
-                    {cost.map((c) => {
-                      const missing = b.type === 'campfire' ? 0 : c.amount - resources[c.type];
-                      return (
-                        <span
-                          key={c.type}
-                          className={`mr-2 whitespace-nowrap ${
-                            missing > 0 ? 'text-rose-300' : 'text-slate-200'
-                          }`}
-                        >
-                          {c.name} {c.amount}
-                          {missing > 0 && ` (ຂາດ ${Math.ceil(missing)})`}
-                        </span>
-                      );
-                    })}
+                    {cost.map((c) => (
+                      <span key={c.type} className="mr-2 whitespace-nowrap text-slate-200">
+                        {c.name} {c.amount}
+                      </span>
+                    ))}
                   </span>
-                  {b.type === 'campfire' && (
-                    <span className="block text-xs text-amber-200">ຊາວບ້ານຈະໄປເກັບມາເອງ</span>
-                  )}
+                  <span className="block text-xs text-amber-200">ຊາວບ້ານຈະຂົນມາສ້າງ</span>
                   <span className="block mt-1 text-xs text-slate-300 leading-relaxed">
                     {level.description}
                   </span>

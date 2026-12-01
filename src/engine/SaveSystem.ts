@@ -2,6 +2,7 @@ import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { GameState, useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { gridManager } from './GridManager';
+import { materialsFor } from '../data/construction';
 
 export const SAVE_KEY = 'village-survival:save';
 export const SLOT_COUNT = 5;
@@ -55,6 +56,12 @@ function parse(raw: string | null): SaveFile | null {
     // Saves from before deer existed: more wander in each morning
     s.deer ??= [];
     s.questsDone ??= [];
+    // Sites saved before hauling existed had already paid for their materials
+    for (const b of s.buildings) {
+      if (b.isConstructed || b.delivered) continue;
+      const paid = b.type !== 'campfire' || b.constructionProgress > 0;
+      b.delivered = paid ? { ...materialsFor(b.type) } : {};
+    }
     const valid =
       SAVED_FIELDS.every((key) => s[key] !== undefined) &&
       [s.buildings, s.natureNodes, s.villagers, s.enemies].every(Array.isArray) &&

@@ -19,7 +19,9 @@ export const BuildMenu: React.FC = () => {
   const lighting = useGameStore(
     (s) => s.buildings.some(isVillageCenter) && !isFounded(s.buildings)
   );
-  const wood = useGameStore((s) => s.resources.wood);
+  const wood = useGameStore(
+    (s) => s.buildings.find((b) => b.type === 'campfire')?.delivered?.wood ?? 0
+  );
 
   return (
     <>

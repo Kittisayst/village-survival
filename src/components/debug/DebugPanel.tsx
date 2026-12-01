@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { isBuildSite, isVillageCenter } from '../../data/buildingsConfig';
 import { debugClock } from '../../engine/debugClock';
+import { materialsFor } from '../../data/construction';
 import { seasonManager } from '../../engine/SeasonManager';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -41,6 +42,11 @@ function setResources(change: (value: number, capacity: number) => number, keys?
 }
 
 function finishBuildings() {
+  useGameStore.setState((s) => ({
+    buildings: s.buildings.map((b) =>
+      b.isConstructed ? b : { ...b, delivered: { ...materialsFor(b.type) } }
+    ),
+  }));
   for (const b of game().buildings.filter(isBuildSite)) {
     game().advanceBuildingConstruction(b.id, 100);
   }

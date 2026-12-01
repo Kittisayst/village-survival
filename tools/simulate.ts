@@ -6,7 +6,7 @@
  * A simple bot follows a build order, hires idle villagers and lets 40 days pass.
  * It measures survival and stock levels, not whether the game is fun.
  */
-import { BUILDINGS_CONFIG, isVillageCenter } from '../src/data/buildingsConfig';
+import { isVillageCenter } from '../src/data/buildingsConfig';
 import { combatSystem } from '../src/engine/CombatSystem';
 import { seasonManager } from '../src/engine/SeasonManager';
 import { villagerAI } from '../src/engine/VillagerAI';
@@ -71,7 +71,7 @@ function placeNearCentre(type: BuildingType): boolean {
 function act(strategy: Strategy, queue: BuildingType[]) {
   const unfinished = game().buildings.filter((b) => !b.isConstructed).length;
   const next = queue[0];
-  if (next && unfinished < 2 && game().canAfford(BUILDINGS_CONFIG[next].levels[0].cost)) {
+  if (next && unfinished < 2) {
     if (placeNearCentre(next)) queue.shift();
   }
 

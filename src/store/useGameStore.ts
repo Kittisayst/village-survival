@@ -16,7 +16,6 @@ import {
 } from '../types/game.types';
 import {
   BUILDINGS_CONFIG,
-  CAMPFIRE_BUILD_WOOD,
   CAMPFIRE_UPGRADE_COST,
   isFounded,
   isBuildSite,
@@ -24,6 +23,7 @@ import {
 } from '../data/buildingsConfig';
 import { availableFor, workersAt, workplaceSlots } from '../data/workplaces';
 import { makeDeer, MAX_DEER } from '../engine/Wildlife';
+import { materialsComplete } from '../data/construction';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
@@ -285,20 +285,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       return { ok: false, reason: 'ກອງໄຟ/ສາງກາງ ມີໄດ້ພຽງ 1 ບ່ອນເທົ່ານັ້ນ!' };
     }
 
-    if (!state.canAfford(level1.cost)) {
-      return { ok: false, reason: 'ຊັບພະຍາກອນບໍ່ພຽງພໍສຳລັບການກໍ່ສ້າງ!' };
-    }
-
     const [w, d] = state.getEffectiveSize(type, rotation);
     if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) {
       return { ok: false, reason: 'ພື້ນທີ່ນີ້ບໍ່ວ່າງ ຫຼື ຕິດສິ່ງກີດຂວາງ!' };
     }
 
-    const newResources = { ...state.resources };
-    for (const [key, val] of Object.entries(level1.cost)) {
-      newResources[key as keyof Resources] -= val ?? 0;
-    }
-
+    // Nothing is paid now: villagers carry the materials to the site
     const id = `building_${type}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const isCampfire = type === 'campfire';
     const newBuilding: BuildingEntity = {
@@ -314,12 +306,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       isConstructed: false,
       constructionProgress: 0,
       attackCooldown: 0,
+      delivered: {},
     };
 
     gridManager.occupyBuilding(newBuilding);
 
     set({
-      resources: newResources,
       buildings: [...state.buildings, newBuilding],
       gridVersion: state.gridVersion + 1,
       ...(isCampfire ? { gameSpeed: 1 as const } : {}),
@@ -345,13 +337,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     const next = Math.min(100, current + progressAmount);
     const done = next >= 100;
 
-    // The first campfire uses up its wood when building begins
-    if (target.type === 'campfire' && !isHallUpgrade && current === 0) {
-      if (state.resources.wood < CAMPFIRE_BUILD_WOOD) return false;
-      set((s) => ({
-        resources: { ...s.resources, wood: s.resources.wood - CAMPFIRE_BUILD_WOOD },
-      }));
-    }
+    // Building cannot start until every material is on site
+    if (!isHallUpgrade && !materialsComplete(target)) return false;
 
     let updated: BuildingEntity;
     if (!isHallUpgrade) {
@@ -471,11 +458,13 @@ export const useGameStore = create<GameState>((set, get) => ({
       return { ok: false, reason: 'ບໍ່ສາມາດທຸບໃຈກາງໝູ່ບ້ານໄດ້!' };
     }
 
-    const config = BUILDINGS_CONFIG[building.type];
-    const baseCost = config.levels[0].cost;
-    const refundRatio = building.isConstructed ? 0.5 : 0.8;
+    // A site gives back everything delivered; a finished building half its cost
+    const refund = building.isConstructed
+      ? BUILDINGS_CONFIG[building.type].levels[0].cost
+      : building.delivered ?? {};
+    const refundRatio = building.isConstructed ? 0.5 : 1;
     const newResources = { ...state.resources };
-    for (const [key, val] of Object.entries(baseCost)) {
+    for (const [key, val] of Object.entries(refund)) {
       newResources[key as keyof Resources] = Math.min(
         state.storageCapacity,
         newResources[key as keyof Resources] + Math.floor((val ?? 0) * refundRatio)
@@ -632,6 +621,9 @@ export const useGameStore = create<GameState>((set, get) => ({
               ...v,
               job,
               workplaceId: undefined,
+              haulSiteId: undefined,
+              haulResource: undefined,
+              haulAmount: undefined,
               maxHp: isMilitary ? 140 : 100,
               hp: isMilitary ? Math.max(v.hp, 125) : Math.min(v.hp, 100),
               state: 'IDLE',

@@ -1,28 +1,49 @@
 import React, { useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { BUILDINGS_CONFIG, CAMPFIRE_BUILD_WOOD } from '../../data/buildingsConfig';
+import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import { deliveryPercent, materialLines, materialsComplete } from '../../data/construction';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity } from '../../types/game.types';
-import { costEntries } from '../../utils/cost';
+import { RESOURCE_LABELS } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
 import { MenuButton } from './menu/MenuButton';
 
 /** What a building site needs, how far along it is, and how to stop it. */
+const Bar: React.FC<{ value: number; colour: string; label: string }> = ({
+  value,
+  colour,
+  label,
+}) => (
+  <div
+    role="progressbar"
+    aria-label={label}
+    aria-valuenow={value}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    className="h-3 border-2 border-white/80 bg-slate-900 p-0.5"
+  >
+    <div className={`h-full ${colour}`} style={{ width: `${value}%` }} />
+  </div>
+);
+
 export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const showNotification = useUIStore((s) => s.showNotification);
   const togglePause = useGameStore((s) => s.toggleConstruction);
   const demolishBuilding = useGameStore((s) => s.demolishBuilding);
-  const wood = useGameStore((s) => s.resources.wood);
   const [confirming, setConfirming] = useState(false);
 
   const config = BUILDINGS_CONFIG[building.type];
   const campfire = building.type === 'campfire';
   const progress = building.constructionProgress;
   const paused = building.constructionPaused;
-  // The first fire takes its wood when building starts
-  const gathered = progress > 0 ? CAMPFIRE_BUILD_WOOD : Math.min(wood, CAMPFIRE_BUILD_WOOD);
+  // Only builders and laborers haul and build; without them nothing happens
+  const hands = useGameStore(
+    (s) => s.villagers.filter((v) => v.job === 'builder' || v.job === 'laborer').length
+  );
+  const lines = materialLines(building);
+  const hauling = !materialsComplete(building);
 
   const destroy = () => {
     if (!confirming) {
@@ -32,7 +53,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
     const res = demolishBuilding(building.id);
     if (res.ok) {
       selectBuilding(null);
-      showNotification(`ຍົກເລີກການສ້າງ ${config.nameLao} ແລ້ວ`);
+      showNotification(`ຍົກເລີກການສ້າງ ${config.nameLao} ແລ້ວ (ໄດ້ວັດສະດຸຄືນ)`);
     } else if (res.reason) {
       showNotification(res.reason);
     }
@@ -60,40 +81,37 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
 
       <div className="px-4 pb-4 flex flex-col gap-4 text-center">
         <h4 className="text-base font-light tracking-widest border-b-2 border-white/70 pb-2">
-          {paused ? 'ຢຸດການກໍ່ສ້າງຊົ່ວຄາວ' : 'ກຳລັງກໍ່ສ້າງ'}
+          {paused ? 'ຢຸດການກໍ່ສ້າງຊົ່ວຄາວ' : hauling ? 'ກຳລັງຂົນວັດສະດຸ' : 'ກຳລັງກໍ່ສ້າງ'}
         </h4>
 
-        <section className="space-y-1">
-          <h5 className="text-sm">ວັດສະດຸທີ່ຕ້ອງໃຊ້</h5>
-          {campfire ? (
-            <p className="text-sm tabular-nums text-slate-200">
-              ໄມ້ : {gathered} / {CAMPFIRE_BUILD_WOOD}
-            </p>
-          ) : (
-            costEntries(config.levels[0].cost).map((c) => (
-              <p
-                key={c.type}
-                className="flex items-center justify-center gap-1 text-sm tabular-nums text-slate-200"
-              >
-                {c.name} : {c.amount} / {c.amount}
+        {!campfire && hands === 0 && (
+          <p role="alert" className="text-sm text-rose-300">
+            ບໍ່ມີຊ່າງ ຫຼື ແຮງງານວ່າງ. ຖອນຄົນຈາກວຽກອື່ນ ຈຶ່ງຈະມີຄົນມາສ້າງ.
+          </p>
+        )}
+
+        <section className="space-y-1.5">
+          <h5 className="text-sm">ວັດສະດຸ {deliveryPercent(building)}%</h5>
+          <Bar value={deliveryPercent(building)} colour="bg-sky-400" label="ວັດສະດຸ" />
+          {lines.map((l) => (
+            <p
+              key={l.type}
+              className="flex items-center justify-center gap-1 text-sm tabular-nums text-slate-200"
+            >
+              {RESOURCE_LABELS[l.type].name} : {l.delivered} / {l.required}
+              {l.delivered >= l.required && (
                 <Check className="w-4 h-4 text-emerald-400" aria-label="ຄົບແລ້ວ" />
-              </p>
-            ))
-          )}
+              )}
+            </p>
+          ))}
         </section>
 
         <section className="space-y-1.5">
           <h5 className="text-sm">ການກໍ່ສ້າງ {progress}%</h5>
-          <div
-            role="progressbar"
-            aria-valuenow={progress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-3 border-2 border-white/80 bg-slate-900 p-0.5"
-          >
-            <div className="h-full bg-amber-400" style={{ width: `${progress}%` }} />
-          </div>
-          <p className="text-xs text-slate-400">ຊ່າງກໍ່ສ້າງ ແລະ ແຮງງານວ່າງ ຈະມາສ້າງ</p>
+          <Bar value={progress} colour="bg-amber-400" label="ການກໍ່ສ້າງ" />
+          <p className="text-xs text-slate-400">
+            {hauling ? 'ເລີ່ມສ້າງເມື່ອວັດສະດຸຄົບ' : 'ຊ່າງກໍ່ສ້າງ ແລະ ແຮງງານວ່າງ ຈະມາສ້າງ'}
+          </p>
         </section>
 
         {/* The first campfire is the village itself, so it cannot be stopped or removed */}
@@ -103,7 +121,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
               {paused ? 'ສ້າງຕໍ່' : 'ຢຸດຊົ່ວຄາວ'}
             </MenuButton>
             <MenuButton onClick={destroy} className="!bg-rose-800 hover:!bg-rose-700">
-              {confirming ? 'ກົດອີກເທື່ອເພື່ອຢືນຢັນ (ຄືນ 80%)' : 'ທຸບຖິ້ມ'}
+              {confirming ? 'ກົດອີກເທື່ອເພື່ອຢືນຢັນ' : 'ທຸບຖິ້ມ'}
             </MenuButton>
           </>
         )}
