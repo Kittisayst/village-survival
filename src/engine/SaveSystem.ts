@@ -36,6 +36,7 @@ const SAVED_FIELDS = [
   'natureNodes',
   'villagers',
   'enemies',
+  'deer',
   'priorityNatureIds',
 ] as const;
 
@@ -50,6 +51,8 @@ function parse(raw: string | null): SaveFile | null {
     if (data.version !== SAVE_VERSION) return null;
 
     const s = data.state;
+    // Saves from before deer existed: more wander in each morning
+    s.deer ??= [];
     const valid =
       SAVED_FIELDS.every((key) => s[key] !== undefined) &&
       [s.buildings, s.natureNodes, s.villagers, s.enemies].every(Array.isArray) &&

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { BUILDINGS_CONFIG, isVillageCenter } from '../../data/buildingsConfig';
+import { BUILDINGS_CONFIG, isFounded } from '../../data/buildingsConfig';
 import { ResourceType, Season } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import { Countdowns } from './Countdowns';
@@ -148,7 +148,7 @@ const Actions: React.FC = () => {
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
   const showNotification = useUIStore((s) => s.showNotification);
 
-  const founded = buildings.some(isVillageCenter);
+  const founded = isFounded(buildings);
   const maxPopulation = buildings.reduce((total, b) => {
     if (!b.isConstructed) return total;
     const level = BUILDINGS_CONFIG[b.type].levels.find((l) => l.level === b.level);

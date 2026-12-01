@@ -1,6 +1,6 @@
 import React from 'react';
 import { useGameStore } from '../../store/useGameStore';
-import { RAID_INTERVAL_DAYS } from '../../data/wavesConfig';
+import { isRaidDay } from '../../data/wavesConfig';
 import { DAYS_PER_YEAR, seasonManager } from '../../engine/SeasonManager';
 
 /** How many days ahead a threat starts being counted down. */
@@ -16,8 +16,10 @@ const daysUntilWinter = (day: number): number | null => {
 
 const daysUntilRaid = (year: number, day: number): number | null => {
   const elapsed = (year - 1) * DAYS_PER_YEAR + day;
-  const ahead = RAID_INTERVAL_DAYS - (elapsed % RAID_INTERVAL_DAYS);
-  return ahead <= WARN_DAYS ? ahead : null;
+  for (let ahead = 1; ahead <= WARN_DAYS; ahead++) {
+    if (isRaidDay(elapsed + ahead)) return ahead;
+  }
+  return null;
 };
 
 const Chip: React.FC<{ className: string; children: React.ReactNode }> = ({

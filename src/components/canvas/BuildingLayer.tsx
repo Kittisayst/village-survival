@@ -44,12 +44,12 @@ const ConstructionScaffolding: React.FC<{
   </group>
 );
 
-const CampfireMesh: React.FC = () => (
+const CampfireMesh: React.FC<{ lit: boolean }> = ({ lit }) => (
   <group>
     <Suspense fallback={null}>
-      <CampfireModel />
+      <CampfireModel lit={lit} />
     </Suspense>
-    <pointLight position={[0, 1, 0]} color="#fb923c" intensity={6} distance={9} />
+    {lit && <pointLight position={[0, 1, 0]} color="#fb923c" intensity={6} distance={9} />}
   </group>
 );
 
@@ -105,7 +105,14 @@ const BuildingMesh: React.FC<{
       {/* If Under Construction -> Show Scaffolding Site */}
       {building.type === 'campfire' ? (
         <group>
-          <CampfireMesh />
+          <CampfireMesh lit={building.isConstructed} />
+          {!building.isConstructed && (
+            <Html position={[0, 2, 0]} center distanceFactor={24}>
+              <div className="px-2 py-1 rounded-lg bg-slate-900/95 border border-amber-500/70 text-amber-200 text-[10px] font-semibold whitespace-nowrap pointer-events-none">
+                🔨 {config.nameLao} ({building.constructionProgress}%)
+              </div>
+            </Html>
+          )}
           {building.hallProgress !== undefined && (
             <Html position={[0, 2, 0]} center distanceFactor={24}>
               <div className="px-2 py-1 rounded-lg bg-slate-900/95 border border-amber-500/70 text-amber-200 text-[10px] font-semibold whitespace-nowrap pointer-events-none">

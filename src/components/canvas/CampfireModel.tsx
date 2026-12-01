@@ -7,7 +7,7 @@ import { modelUrl, useModelClone } from './GltfModel';
 // Built in art/blender/campfire.blend. Meshes named Flame_* are animated here.
 const MODEL_URL = modelUrl('buildings/campfire.glb');
 
-export const CampfireModel: React.FC = () => {
+export const CampfireModel: React.FC<{ lit?: boolean }> = ({ lit = true }) => {
   const model = useModelClone(MODEL_URL);
 
   const flames = useMemo(() => {
@@ -20,6 +20,10 @@ export const CampfireModel: React.FC = () => {
     });
     return found;
   }, [model]);
+
+  useMemo(() => {
+    flames.forEach((flame) => (flame.visible = lit));
+  }, [flames, lit]);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();

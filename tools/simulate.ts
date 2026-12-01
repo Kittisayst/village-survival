@@ -10,6 +10,8 @@ import { BUILDINGS_CONFIG, isVillageCenter } from '../src/data/buildingsConfig';
 import { combatSystem } from '../src/engine/CombatSystem';
 import { seasonManager } from '../src/engine/SeasonManager';
 import { villagerAI } from '../src/engine/VillagerAI';
+import { updateDeer } from '../src/engine/Wildlife';
+import { availableFor, workersAt, workplaceSlots } from '../src/data/workplaces';
 import { useGameStore } from '../src/store/useGameStore';
 import { BuildingType, JobType, VillagerEntity } from '../src/types/game.types';
 
@@ -26,18 +28,18 @@ const STRATEGIES: Record<string, Strategy> = {
   // Never touches anything after placing the campfire
   idle: { build: [], jobs: [] },
   economy: {
-    build: ['house', 'farm', 'woodcutter', 'house', 'farm', 'house', 'farm', 'watchtower'],
+    build: ['hunting_lodge', 'house', 'farm', 'woodcutter', 'house', 'farm', 'house', 'farm', 'watchtower'],
     jobs: ['farmer', 'farmer', 'lumberjack', 'builder', 'miner', 'farmer', 'lumberjack', 'farmer'],
     upgrade: true,
   },
   defense: {
-    build: ['farm', 'house', 'barracks', 'woodcutter', 'watchtower', 'house', 'farm', 'watchtower'],
+    build: ['hunting_lodge', 'house', 'barracks', 'woodcutter', 'watchtower', 'house', 'farm', 'watchtower'],
     jobs: ['farmer', 'lumberjack', 'builder', 'miner', 'soldier', 'soldier', 'farmer', 'soldier'],
     upgrade: true,
   },
   // A player who knows the game: many soldiers and towers, upgraded defences
   fortress: {
-    build: ['farm', 'house', 'barracks', 'watchtower', 'house', 'watchtower', 'woodcutter', 'house', 'watchtower', 'farm', 'house', 'watchtower'],
+    build: ['hunting_lodge', 'house', 'barracks', 'farm', 'watchtower', 'house', 'watchtower', 'woodcutter', 'house', 'watchtower', 'farm', 'house', 'watchtower'],
     jobs: ['farmer', 'builder', 'soldier', 'soldier', 'lumberjack', 'soldier', 'miner', 'soldier', 'farmer', 'soldier', 'soldier', 'soldier', 'soldier', 'soldier'],
     upgrade: true,
   },
@@ -71,6 +73,14 @@ function act(strategy: Strategy, queue: BuildingType[]) {
   const next = queue[0];
   if (next && unfinished < 2 && game().canAfford(BUILDINGS_CONFIG[next].levels[0].cost)) {
     if (placeNearCentre(next)) queue.shift();
+  }
+
+  // Fill the hunting lodge first: it is the early food supply
+  for (const lodge of game().buildings.filter((b) => b.type === 'hunting_lodge' && b.isConstructed)) {
+    const { job, slots } = workplaceSlots(lodge)[0];
+    if (workersAt(game().villagers, lodge.id, job).length >= slots) continue;
+    const free = availableFor(game().villagers, game().buildings, job)[0];
+    if (free) game().assignWorker(lodge.id, job, free.id);
   }
 
   // Hire towards the wanted mix as villagers become available
@@ -126,6 +136,7 @@ function run(name: string, seed: number) {
     seasonManager.update(STEP);
     villagerAI.update(STEP);
     combatSystem.update(STEP);
+    updateDeer(STEP);
     step++;
 
     const alive = new Set(game().villagers.map((v) => v.id));

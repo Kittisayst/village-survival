@@ -10,6 +10,7 @@ export type BuildingType =
   | 'house'
   | 'farm'
   | 'woodcutter'
+  | 'hunting_lodge'
   | 'barracks'
   | 'watchtower'
   | 'wall';
@@ -22,6 +23,7 @@ export type JobType =
   | 'lumberjack'
   | 'farmer'
   | 'miner'
+  | 'hunter'
   | 'soldier'
   | 'archer';
 
@@ -124,7 +126,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer';
   workTimer: number;
   workDuration: number;
   carryingResource?: ResourceType;
@@ -150,6 +152,17 @@ export interface EnemyEntity {
   targetId?: string;
   targetKind?: 'villager' | 'building';
   isBoss?: boolean;
+}
+
+/** A game animal that hunters bring home as food. */
+export interface DeerEntity {
+  id: string;
+  x: number;
+  z: number;
+  rotationY: number;
+  targetX: number;
+  targetZ: number;
+  rest: number; // Seconds left grazing before moving again
 }
 
 export interface ProjectileEntity {

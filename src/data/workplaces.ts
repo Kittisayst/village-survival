@@ -12,6 +12,7 @@ export const WORKPLACES: Partial<Record<BuildingType, { job: JobType; slots: num
   ],
   farm: [{ job: 'farmer', slots: [2, 3] }],
   woodcutter: [{ job: 'lumberjack', slots: [2, 3] }],
+  hunting_lodge: [{ job: 'hunter', slots: [2, 3] }],
   barracks: [
     { job: 'soldier', slots: [3, 4] },
     { job: 'archer', slots: [0, 3] },

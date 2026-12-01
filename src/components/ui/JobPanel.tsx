@@ -55,7 +55,7 @@ export const JobPanel: React.FC = () => {
 
       {/* Job Assignment Controls (+ / -) */}
       <div className="space-y-2">
-        {JOB_LIST.filter((j) => j.job !== 'laborer').map((jobCfg) => {
+        {JOB_LIST.filter((j) => j.job !== 'laborer' && j.job !== 'hunter').map((jobCfg) => {
           const count = villagers.filter((v) => v.job === jobCfg.job).length;
           return (
             <div

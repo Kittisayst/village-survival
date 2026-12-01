@@ -1,4 +1,10 @@
-import { BUILDINGS_CONFIG, isBuildSite, isVillageCenter } from '../data/buildingsConfig';
+import {
+  BUILDINGS_CONFIG,
+  CAMPFIRE_BUILD_WOOD,
+  isBuildSite,
+  isFounded,
+  isVillageCenter,
+} from '../data/buildingsConfig';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
@@ -9,7 +15,11 @@ import {
   VillagerEntity,
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
+import { MEAT_PER_DEER } from './Wildlife';
 import { gridManager } from './GridManager';
+
+/** Below this, laborers look for food before anything else. */
+const LOW_FOOD = 40;
 
 /**
  * Finite State Machine (FSM) for Villager AI + Survival Needs + Phase 4 Combat & Rally Points:
@@ -254,7 +264,9 @@ export class VillagerAIManager {
    * Soldiers and archers stand guard instead.
    */
   private homelessSlot(v: VillagerEntity, index: number): number | null {
+    // Nobody gathers round a fire that has not been lit yet
     if (v.job === 'soldier' || v.job === 'archer') return null;
+    if (!isFounded(useGameStore.getState().buildings)) return null;
     const capacity = useGameStore.getState().getMaxPopulation();
     return index >= capacity ? index - capacity : null;
   }
@@ -504,6 +516,13 @@ export class VillagerAIManager {
   private assignTaskForJob(v: VillagerEntity): void {
     const state = useGameStore.getState();
 
+    // Until the first campfire is lit, everyone works on it
+    const unlit = state.buildings.find((b) => b.type === 'campfire' && !b.isConstructed);
+    if (unlit) {
+      this.workOnCampfire(v, unlit);
+      return;
+    }
+
     // Military units: Attack enemies, or move to Rally Point if set, or patrol
     if (v.job === 'soldier' || v.job === 'archer') {
       if (state.enemies.length > 0) {
@@ -655,14 +674,40 @@ export class VillagerAIManager {
       }
     }
 
-    // 5. Laborer
+    // 5. Hunter: stalk the deer nearest the lodge, or wait there for more
+    if (v.job === 'hunter') {
+      if (workplace?.type !== 'hunting_lodge') {
+        state.setVillagerJob(v.id, 'laborer');
+        return;
+      }
+      if (this.stalkDeer(v, workplace)) return;
+
+      const [wx, wz] = gridManager.gridToWorldCenter(
+        workplace.gridX,
+        workplace.gridZ,
+        workplace.size[0],
+        workplace.size[1]
+      );
+      if (Math.hypot(wx - v.x, wz - v.z) > 3) {
+        this.navigateToBuilding(v, workplace, 'ກັບໄປລໍກວາງຢູ່ໂຮງລ່າສັດ');
+      } else {
+        v.statusText = '🦌 ລໍກວາງເຂົ້າມາໃກ້';
+      }
+      return;
+    }
+
+    // 6. Laborer
     const unconstructed = this.findNearestBuilding(v, state.buildings.filter(isBuildSite));
     if (unconstructed && !state.villagers.some((other) => other.job === 'builder')) {
       this.navigateToBuilding(v, unconstructed, 'ຊ່ວຍກໍ່ສ້າງອາຄານ');
       return;
     }
 
-    const node = this.findNearestNature(v, state.natureNodes, ['berry', 'tree', 'rock']);
+    // Food first when the store is low, or the village starves while cutting wood
+    const node =
+      (state.resources.food < LOW_FOOD
+        ? this.findNearestNature(v, state.natureNodes, ['berry'])
+        : null) ?? this.findNearestNature(v, state.natureNodes, ['berry', 'tree', 'rock']);
     if (node) {
       this.navigateToNature(v, node, 'ກຳລັງຍ່າງໄປຫາຊັບພະຍາກອນ');
     } else {
@@ -670,9 +715,76 @@ export class VillagerAIManager {
     }
   }
 
+  private stalkDeer(v: VillagerEntity, lodge: BuildingEntity): boolean {
+    const state = useGameStore.getState();
+    const [lx, lz] = gridManager.gridToWorldCenter(
+      lodge.gridX,
+      lodge.gridZ,
+      lodge.size[0],
+      lodge.size[1]
+    );
+    // Two hunters never go after the same animal
+    const claimed = new Set(
+      state.villagers.filter((o) => o.id !== v.id && o.targetType === 'deer').map((o) => o.targetEntityId)
+    );
+    const nearest = state.deer
+      .filter((d) => !claimed.has(d.id))
+      .sort((a, b) => Math.hypot(a.x - lx, a.z - lz) - Math.hypot(b.x - lx, b.z - lz));
+
+    for (const d of nearest.slice(0, 3)) {
+      const [gx, gz] = gridManager.worldToGrid(d.x, d.z);
+      const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+      if (!path) continue;
+      v.path = path;
+      v.targetEntityId = d.id;
+      v.targetType = 'deer';
+      v.state = 'MOVE_TO_TARGET';
+      v.statusText = '🏹 ກຳລັງຕາມຮອຍກວາງ';
+      return true;
+    }
+    return false;
+  }
+
+  /** The arrow flies: the deer becomes meat to carry home. */
+  private shootDeer(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const target = state.deer.find((d) => d.id === v.targetEntityId);
+    if (!target || Math.hypot(target.x - v.x, target.z - v.z) > 4) {
+      this.resetToIdle(v, 'ກວາງຍ່າງໄປໄກແລ້ວ');
+      return;
+    }
+    combatSystem.spawnProjectile(v.x, 0.6, v.z, target.x, 0.5, target.z, '#fde68a');
+    useGameStore.setState({ deer: state.deer.filter((d) => d.id !== target.id) });
+
+    const lodge = state.buildings.find((b) => b.id === v.workplaceId);
+    const bonus =
+      BUILDINGS_CONFIG.hunting_lodge.levels.find((l) => l.level === lodge?.level)
+        ?.productionBonus ?? 1;
+    v.carryingResource = 'food';
+    v.carryingAmount = Math.round(MEAT_PER_DEER * bonus);
+    this.sendToTownHall(v);
+  }
+
+  /** Fetch wood until there is enough, then build. */
+  private workOnCampfire(v: VillagerEntity, campfire: BuildingEntity): void {
+    const state = useGameStore.getState();
+    const started = campfire.constructionProgress > 0;
+    if (!started && state.resources.wood < CAMPFIRE_BUILD_WOOD) {
+      const tree = this.findNearestNature(v, state.natureNodes, ['tree'], campfire);
+      if (tree) this.navigateToNature(v, tree, 'ກຳລັງໄປຕັດໄມ້ມາສ້າງກອງໄຟ');
+      return;
+    }
+    this.navigateToBuilding(v, campfire, 'ກຳລັງໄປສ້າງກອງໄຟ');
+  }
+
   private completeWorkCycle(v: VillagerEntity): void {
     const state = useGameStore.getState();
     const jobCfg = JOBS_CONFIG[v.job];
+
+    if (v.targetType === 'deer') {
+      this.shootDeer(v);
+      return;
+    }
 
     if (v.targetType === 'building' && v.targetEntityId) {
       const b = state.buildings.find((item) => item.id === v.targetEntityId);
@@ -862,6 +974,9 @@ export class VillagerAIManager {
     if (v.targetType === 'nature') {
       return state.natureNodes.some((n) => n.id === v.targetEntityId);
     }
+    if (v.targetType === 'deer') {
+      return state.deer.some((d) => d.id === v.targetEntityId);
+    }
     return true;
   }
 
@@ -879,6 +994,7 @@ export class VillagerAIManager {
       if (b?.type === 'farm') return 'ກຳລັງເກັບກ່ຽວເຂົ້າໃນນາ...';
       if (b?.type === 'woodcutter') return 'ກຳລັງຜ່າຟືນ...';
     }
+    if (v.job === 'hunter' && v.targetType === 'deer') return '🏹 ກຳລັງເລັງກວາງ...';
     if (v.job === 'lumberjack') return 'ກຳລັງຕັດຕົ້ນໄມ້...';
     if (v.job === 'miner') return 'ກຳລັງຂຸດເຈາະຫີນ/ແຮ່...';
     if (v.job === 'farmer') return 'ກຳລັງເກັບກ່ຽວອາຫານ...';

@@ -14,6 +14,7 @@ import {
 } from './CharacterModel';
 import { ENEMY_CONFIG } from '../../data/wavesConfig';
 import {
+  DeerEntity,
   EnemyEntity,
   JobType,
   ProjectileEntity,
@@ -22,6 +23,7 @@ import {
 } from '../../types/game.types';
 import { villagerAI } from '../../engine/VillagerAI';
 import { combatSystem } from '../../engine/CombatSystem';
+import { updateDeer } from '../../engine/Wildlife';
 import { debugClock } from '../../engine/debugClock';
 
 const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
@@ -232,6 +234,26 @@ const EnemyMesh: React.FC<{
   );
 };
 
+const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
+  const groupRef = useRef<THREE.Group>(null);
+  const poseRef = useRef<Pose>('idle');
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    poseRef.current = deer.rest > 0 ? 'idle' : 'walk';
+    groupRef.current.position.set(deer.x, 0, deer.z);
+    groupRef.current.rotation.y = deer.rotationY;
+  });
+
+  return (
+    <group ref={groupRef} position={[deer.x, 0, deer.z]}>
+      <Suspense fallback={null}>
+        <AnimalModel kind="deer" getPose={() => poseRef.current} />
+      </Suspense>
+    </group>
+  );
+};
+
 const ProjectileMesh: React.FC<{ projectile: ProjectileEntity }> = ({ projectile }) => {
   const meshRef = useRef<THREE.Mesh>(null);
 
@@ -260,6 +282,7 @@ export const UnitLayer: React.FC = () => {
   const villagers = useGameStore((s) => s.villagers);
   const enemies = useGameStore((s) => s.enemies);
   const projectiles = useGameStore((s) => s.projectiles);
+  const deer = useGameStore((s) => s.deer);
   const rallyPoint = useGameStore((s) => s.rallyPoint);
 
   const selectedVillagerId = useUIStore((s) => s.selectedVillagerId);
@@ -273,6 +296,7 @@ export const UnitLayer: React.FC = () => {
     for (let i = 0; i < debugClock.steps; i++) {
       villagerAI.update(delta);
       combatSystem.update(delta);
+      updateDeer(delta);
     }
   });
 
@@ -328,6 +352,10 @@ export const UnitLayer: React.FC = () => {
             selectEnemy(enemy.id);
           }}
         />
+      ))}
+
+      {deer.map((d) => (
+        <DeerMesh key={d.id} deer={d} />
       ))}
 
       {/* Arrows & Projectiles */}

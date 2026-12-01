@@ -16,6 +16,11 @@ export interface EnemyStatsConfig {
 
 /** A bandit wave arrives every this many days. */
 export const RAID_INTERVAL_DAYS = 7;
+/** The first wave waits longer, because a village starts with nothing. */
+export const FIRST_RAID_DAY = 10;
+
+export const isRaidDay = (day: number): boolean =>
+  day >= FIRST_RAID_DAY && (day - FIRST_RAID_DAY) % RAID_INTERVAL_DAYS === 0;
 
 export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   wolf: {

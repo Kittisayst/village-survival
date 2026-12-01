@@ -87,8 +87,8 @@ export const CharacterModel: React.FC<{
 };
 
 // Built by art/blender/animals.py
-export type AnimalKind = 'wolf' | 'bear';
-(['wolf', 'bear'] as AnimalKind[]).forEach((kind) => useGLTF.preload(characterUrl(kind)));
+export type AnimalKind = 'wolf' | 'bear' | 'deer';
+(['wolf', 'bear', 'deer'] as AnimalKind[]).forEach((kind) => useGLTF.preload(characterUrl(kind)));
 
 const ANIMAL_JOINTS = ['LegFL', 'LegFR', 'LegBL', 'LegBR', 'Head', 'Tail'] as const;
 

@@ -1,10 +1,17 @@
 import { BuildingConfig, BuildingEntity, BuildingType, Resources } from '../types/game.types';
 
+/** Wood the villagers must bring before the first campfire can be built. */
+export const CAMPFIRE_BUILD_WOOD = 20;
+
 export const CAMPFIRE_UPGRADE_COST: Partial<Resources> = { wood: 60, stone: 30 };
 
 /** The heart of the village: the campfire, or the Town Hall it grows into. */
 export const isVillageCenter = (b: BuildingEntity): boolean =>
   b.type === 'campfire' || b.type === 'town_hall';
+
+/** The village exists once its first campfire is lit. */
+export const isFounded = (buildings: BuildingEntity[]): boolean =>
+  buildings.some((b) => isVillageCenter(b) && b.isConstructed);
 
 /** Something builders still have to work on. */
 export const isBuildSite = (b: BuildingEntity): boolean =>
@@ -149,6 +156,32 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         cost: { wood: 60, stone: 35 },
         description: 'ເພີ່ມອັດຕາການຜະລິດຟືນ +40%',
         productionBonus: 1.4,
+      },
+    ],
+  },
+  hunting_lodge: {
+    type: 'hunting_lodge',
+    nameLao: 'ໂຮງລ່າສັດ',
+    nameEn: 'Hunting Lodge',
+    category: 'economy',
+    size: [2, 2],
+    color: '#7a5a34',
+    accentColor: '#5d4426',
+    height: 1.4,
+    levels: [
+      {
+        level: 1,
+        maxHp: 150,
+        cost: { wood: 25 },
+        description: 'ນາຍພານ 2 ຄົນ ລ່າກວາງມາເປັນອາຫານ ໄດ້ຕະຫຼອດປີ',
+        productionBonus: 1,
+      },
+      {
+        level: 2,
+        maxHp: 250,
+        cost: { wood: 40, stone: 20 },
+        description: 'ນາຍພານ 3 ຄົນ ແລະ ໄດ້ຊີ້ນເພີ່ມ 30%',
+        productionBonus: 1.3,
       },
     ],
   },

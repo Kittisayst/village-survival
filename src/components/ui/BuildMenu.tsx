@@ -1,6 +1,11 @@
 import React from 'react';
 import { RotateCw, X } from 'lucide-react';
-import { BUILDINGS_CONFIG, isVillageCenter } from '../../data/buildingsConfig';
+import {
+  BUILDINGS_CONFIG,
+  CAMPFIRE_BUILD_WOOD,
+  isFounded,
+  isVillageCenter,
+} from '../../data/buildingsConfig';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { BuildPanel } from './BuildPanel';
@@ -15,6 +20,10 @@ export const BuildMenu: React.FC = () => {
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const rotateBuildPreview = useUIStore((s) => s.rotateBuildPreview);
   const founded = useGameStore((s) => s.buildings.some(isVillageCenter));
+  const lighting = useGameStore(
+    (s) => s.buildings.some(isVillageCenter) && !isFounded(s.buildings)
+  );
+  const wood = useGameStore((s) => s.resources.wood);
 
   return (
     <>
@@ -56,6 +65,12 @@ export const BuildMenu: React.FC = () => {
             <X className="w-3.5 h-3.5" />
             ຍົກເລີກ [Esc]
           </button>
+        </div>
+      )}
+
+      {lighting && (
+        <div className="pointer-events-auto bg-orange-950/95 border border-orange-400/70 text-orange-100 px-4 py-2 rounded-full shadow-lg text-xs font-semibold">
+          🔥 ຊາວບ້ານກຳລັງສ້າງກອງໄຟ (ໄມ້ {Math.min(wood, CAMPFIRE_BUILD_WOOD)}/{CAMPFIRE_BUILD_WOOD})
         </div>
       )}
 

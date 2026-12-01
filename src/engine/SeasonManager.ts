@@ -3,6 +3,7 @@ import { useUIStore } from '../store/useUIStore';
 import { Season } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { saveGame } from './SaveSystem';
+import { replenishDeer } from './Wildlife';
 
 /**
  * Phase 3.1 & 3.4:
@@ -80,6 +81,7 @@ export class SeasonManager {
     if (dayChanged) {
       this.checkDailyPopulationGrowth();
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
+      replenishDeer(nextSeason);
       useGameStore.getState().checkVictoryOrDefeat();
       // Autosave last, so a reload cannot skip the new day's raid
       saveGame();

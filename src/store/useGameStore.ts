@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   BuildingEntity,
   BuildingType,
+  DeerEntity,
   EnemyEntity,
   EnemyType,
   GameStatus,
@@ -15,11 +16,14 @@ import {
 } from '../types/game.types';
 import {
   BUILDINGS_CONFIG,
+  CAMPFIRE_BUILD_WOOD,
   CAMPFIRE_UPGRADE_COST,
+  isFounded,
   isBuildSite,
   isVillageCenter,
 } from '../data/buildingsConfig';
 import { availableFor, workersAt, workplaceSlots } from '../data/workplaces';
+import { makeDeer, MAX_DEER } from '../engine/Wildlife';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
@@ -43,6 +47,7 @@ export interface GameState {
   natureNodes: NatureNodeEntity[];
   villagers: VillagerEntity[];
   enemies: EnemyEntity[];
+  deer: DeerEntity[];
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -89,12 +94,13 @@ export interface GameState {
   checkVictoryOrDefeat: () => void;
 }
 
+// Everything has to be gathered before it can be used
 const INITIAL_RESOURCES: Resources = {
-  wood: 180,
-  stone: 100,
-  food: 150,
-  firewood: 80,
-  iron: 25,
+  wood: 0,
+  stone: 0,
+  food: 0,
+  firewood: 0,
+  iron: 0,
 };
 
 const LAO_NAMES = [
@@ -135,6 +141,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   natureNodes: [],
   villagers: [],
   enemies: [],
+  deer: [],
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -159,7 +166,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       rotationY: 0,
       hp: 100,
       maxHp: 100,
-      hunger: 95,
+      hunger: 100,
       warmth: 95,
       state: 'IDLE',
       statusText: 'ລໍຖ້າຄຳສັ່ງ',
@@ -172,11 +179,11 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     const initialVillagers: VillagerEntity[] = [
       makeVillager('v_1', 'ທ້າວ ຄຳ', 'laborer', -1.5, 3.2),
-      makeVillager('v_2', 'ນາງ ບົວ', 'builder', 0.5, 3.5),
-      makeVillager('v_3', 'ທ້າວ ສົມ', 'lumberjack', 2.2, 2.8),
-      makeVillager('v_4', 'ນາງ ແກ້ວ', 'farmer', -2.4, 1.8),
-      makeVillager('v_5', 'ທ້າວ ບຸນ', 'miner', 2.8, -0.5),
-      makeVillager('v_6', 'ນາງ ມະລິ', 'builder', -0.5, -2.5),
+      makeVillager('v_2', 'ນາງ ບົວ', 'laborer', 0.5, 3.5),
+      makeVillager('v_3', 'ທ້າວ ສົມ', 'laborer', 2.2, 2.8),
+      makeVillager('v_4', 'ນາງ ແກ້ວ', 'laborer', -2.4, 1.8),
+      makeVillager('v_5', 'ທ້າວ ບຸນ', 'laborer', 2.8, -0.5),
+      makeVillager('v_6', 'ນາງ ມະລິ', 'laborer', -0.5, -2.5),
     ];
 
     set({
@@ -198,6 +205,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       natureNodes,
       villagers: initialVillagers,
       enemies: [],
+      deer: makeDeer(MAX_DEER),
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
@@ -259,14 +267,17 @@ export const useGameStore = create<GameState>((set, get) => ({
     const config = BUILDINGS_CONFIG[type];
     const level1 = config.levels[0];
 
-    const founded = state.buildings.some(isVillageCenter);
-    if (!founded && type !== 'campfire') {
-      return { ok: false, reason: 'ຕ້ອງວາງກອງໄຟກ່ອນ!' };
+    const hasCentre = state.buildings.some(isVillageCenter);
+    if (!isFounded(state.buildings) && type !== 'campfire') {
+      return {
+        ok: false,
+        reason: hasCentre ? 'ລໍຖ້າກອງໄຟສ້າງສຳເລັດກ່ອນ!' : 'ຕ້ອງວາງກອງໄຟກ່ອນ!',
+      };
     }
     if (type === 'town_hall') {
       return { ok: false, reason: 'ສາງກາງໝູ່ບ້ານໄດ້ຈາກການອັບເກດກອງໄຟ!' };
     }
-    if (type === 'campfire' && founded) {
+    if (type === 'campfire' && hasCentre) {
       return { ok: false, reason: 'ກອງໄຟ/ສາງກາງ ມີໄດ້ພຽງ 1 ບ່ອນເທົ່ານັ້ນ!' };
     }
 
@@ -294,10 +305,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       size: [w, d],
       rotation,
       level: 1,
-      hp: isCampfire ? level1.maxHp : Math.floor(level1.maxHp * 0.25),
+      hp: Math.floor(level1.maxHp * 0.25),
       maxHp: level1.maxHp,
-      isConstructed: isCampfire,
-      constructionProgress: isCampfire ? 100 : 0,
+      isConstructed: false,
+      constructionProgress: 0,
       attackCooldown: 0,
     };
 
@@ -322,6 +333,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     const current = isHallUpgrade ? target.hallProgress! : target.constructionProgress;
     const next = Math.min(100, current + progressAmount);
     const done = next >= 100;
+
+    // The first campfire uses up its wood when building begins
+    if (target.type === 'campfire' && !isHallUpgrade && current === 0) {
+      if (state.resources.wood < CAMPFIRE_BUILD_WOOD) return false;
+      set((s) => ({
+        resources: { ...s.resources, wood: s.resources.wood - CAMPFIRE_BUILD_WOOD },
+      }));
+    }
 
     let updated: BuildingEntity;
     if (!isHallUpgrade) {
