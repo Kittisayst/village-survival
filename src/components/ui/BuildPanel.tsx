@@ -14,6 +14,7 @@ import { BuildingThumb } from './BuildingThumb';
 /** Right-hand list of everything that can be built right now. */
 export const BuildPanel: React.FC = () => {
   const isBuildOpen = useUIStore((s) => s.isBuildOpen);
+  const isQuestOpen = useUIStore((s) => s.isQuestOpen);
   const toggleBuild = useUIStore((s) => s.toggleBuild);
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
@@ -25,6 +26,8 @@ export const BuildPanel: React.FC = () => {
   const unplaced = !buildings.some(isVillageCenter);
   // While the first fire is being built there is nothing to choose
   if (!unplaced && (!founded || !isBuildOpen)) return null;
+  // The campfire card shows by itself, so it makes way for the quest list
+  if (isQuestOpen) return null;
 
   const options = BUILDING_LIST.filter((b) =>
     founded ? b.type !== 'town_hall' && b.type !== 'campfire' : b.type === 'campfire'

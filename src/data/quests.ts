@@ -1,0 +1,124 @@
+import type { GameState } from '../store/useGameStore';
+import { BuildingType, JobType } from '../types/game.types';
+import { isFounded, isVillageCenter } from './buildingsConfig';
+
+/** The guided path for a new village, in the order a player should tackle it. */
+export interface Quest {
+  id: string;
+  title: string;
+  hint: string;
+  goal: number;
+  progress: (s: GameState) => number;
+}
+
+const built = (s: GameState, type: BuildingType) =>
+  s.buildings.filter((b) => b.type === type && b.isConstructed).length;
+
+const hired = (s: GameState, ...jobs: JobType[]) =>
+  s.villagers.filter((v) => jobs.includes(v.job)).length;
+
+const yes = (done: boolean) => (done ? 1 : 0);
+
+export const QUESTS: Quest[] = [
+  {
+    id: 'place_fire',
+    title: 'ວາງກອງໄຟ',
+    hint: 'ເລືອກ "ກອງໄຟ" ໃນແຜງສ້າງ ແລ້ວກົດບ່ອນວ່າງເທິງແຜນທີ່',
+    goal: 1,
+    progress: (s) => yes(s.buildings.some(isVillageCenter)),
+  },
+  {
+    id: 'light_fire',
+    title: 'ສ້າງກອງໄຟໃຫ້ສຳເລັດ',
+    hint: 'ລໍຖ້າຊາວບ້ານເກັບໄມ້ມາສ້າງ',
+    goal: 1,
+    progress: (s) => yes(isFounded(s.buildings)),
+  },
+  {
+    id: 'lodge',
+    title: 'ສ້າງໂຮງລ່າສັດ',
+    hint: 'ກົດ "ສ້າງ" ແລ້ວເລືອກໂຮງລ່າສັດ (ໄມ້ 25). ແຮງງານທົ່ວໄປຈະເກັບໄມ້ໃຫ້',
+    goal: 1,
+    progress: (s) => built(s, 'hunting_lodge'),
+  },
+  {
+    id: 'hunter',
+    title: 'ຈ້າງນາຍພານ 2 ຄົນ',
+    hint: 'ກົດໃສ່ໂຮງລ່າສັດ ແລ້ວກົດ slot ວ່າງເພື່ອເລືອກຄົນ',
+    goal: 2,
+    progress: (s) => hired(s, 'hunter'),
+  },
+  {
+    id: 'food',
+    title: 'ສະສົມອາຫານ 50',
+    hint: 'ນາຍພານ ແລະ ແຮງງານທົ່ວໄປຫາອາຫານໃຫ້',
+    goal: 50,
+    progress: (s) => s.resources.food,
+  },
+  {
+    id: 'house',
+    title: 'ສ້າງເຮືອນພັກ',
+    hint: 'ຄົນບໍ່ມີເຮືອນຈະນອນອ້ອມກອງໄຟ ແລະ ໜາວໃນລະດູໜາວ',
+    goal: 1,
+    progress: (s) => built(s, 'house'),
+  },
+  {
+    id: 'miner',
+    title: 'ຈ້າງຄົນຂຸດຫີນ',
+    hint: 'ກົດໃສ່ກອງໄຟ ແລ້ວເພີ່ມຄົນຂຸດຫີນ. ຫີນໃຊ້ສ້າງຄ້າຍ ແລະ ຫໍຄອຍ',
+    goal: 1,
+    progress: (s) => hired(s, 'miner'),
+  },
+  {
+    id: 'barracks',
+    title: 'ສ້າງຄ້າຍທະຫານ',
+    hint: 'ໄມ້ 60 ແລະ ຫີນ 40. ໂຈນຈະບຸກຄັ້ງທຳອິດໃນມື້ 10',
+    goal: 1,
+    progress: (s) => built(s, 'barracks'),
+  },
+  {
+    id: 'soldiers',
+    title: 'ຝຶກທະຫານ 2 ຄົນ',
+    hint: 'ກົດໃສ່ຄ້າຍທະຫານ ແລ້ວເພີ່ມທະຫານ',
+    goal: 2,
+    progress: (s) => hired(s, 'soldier', 'archer'),
+  },
+  {
+    id: 'tower',
+    title: 'ສ້າງຫໍຄອຍຍິງທະນູ',
+    hint: 'ຫໍຄອຍຍິງສັດຕູໃຫ້ອັດຕະໂນມັດ',
+    goal: 1,
+    progress: (s) => built(s, 'watchtower'),
+  },
+  {
+    id: 'farm',
+    title: 'ສ້າງໄຮ່ນາ',
+    hint: 'ອາຫານທີ່ໝັ້ນຄົງກວ່າການລ່າ (ແຕ່ຢຸດໃນລະດູໜາວ). ຢ່າລືມຈ້າງຊາວນາ',
+    goal: 1,
+    progress: (s) => built(s, 'farm'),
+  },
+  {
+    id: 'firewood',
+    title: 'ກຽມຟືນ 60 ກ່ອນລະດູໜາວ',
+    hint: 'ສ້າງໂຮງຕັດຟືນ ແລະ ຈ້າງຄົນຕັດໄມ້. ລະດູໜາວເລີ່ມມື້ 16',
+    goal: 60,
+    progress: (s) => s.resources.firewood,
+  },
+  {
+    id: 'town_hall',
+    title: 'ອັບເກດເປັນສາງກາງ',
+    hint: 'ກົດໃສ່ກອງໄຟ > ເພີ່ມເຕີມ (ໄມ້ 60, ຫີນ 30)',
+    goal: 1,
+    progress: (s) => yes(s.buildings.some((b) => b.type === 'town_hall')),
+  },
+  {
+    id: 'winter',
+    title: 'ຜ່ານລະດູໜາວທຳອິດ',
+    hint: 'ໃຫ້ໝູ່ບ້ານຢູ່ລອດຈົນຮອດປີທີ 2',
+    goal: 1,
+    progress: (s) => yes(s.year >= 2),
+  },
+];
+
+/** The first quest not yet completed, or undefined when all are done. */
+export const currentQuest = (done: string[]) => QUESTS.find((q) => !done.includes(q.id));

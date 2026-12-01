@@ -13,6 +13,7 @@ interface UIState {
   isSettingRallyPoint: boolean;
   isJobPanelOpen: boolean;
   isBuildOpen: boolean;
+  isQuestOpen: boolean;
   screen: 'title' | 'slots' | 'game';
   /** The in-game menu; the game is paused while it is open. */
   menu: 'pause' | 'settings' | null;
@@ -31,6 +32,7 @@ interface UIState {
   setSettingRallyPoint: (active: boolean) => void;
   toggleJobPanel: () => void;
   toggleBuild: () => void;
+  toggleQuests: () => void;
   setScreen: (screen: UIState['screen']) => void;
   setMenu: (menu: UIState['menu']) => void;
   toggleGridLines: () => void;
@@ -62,6 +64,22 @@ export const useUIStore = create<UIState>((set, get) => ({
   isSettingRallyPoint: false,
   isJobPanelOpen: false,
   isBuildOpen: false,
+  isQuestOpen: false,
+  toggleQuests: () =>
+    set((state) =>
+      state.isQuestOpen
+        ? { isQuestOpen: false }
+        : {
+            isQuestOpen: true,
+            isBuildOpen: false,
+            isJobPanelOpen: false,
+            selectedBuildType: null,
+            selectedBuildingId: null,
+            selectedNatureId: null,
+            selectedVillagerId: null,
+            selectedEnemyId: null,
+          }
+    ),
   screen: 'title',
   menu: null,
   setScreen: (screen) =>
@@ -69,6 +87,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       screen,
       menu: null,
       isBuildOpen: false,
+      isQuestOpen: false,
       isJobPanelOpen: false,
       selectedBuildType: null,
       selectedBuildingId: null,
@@ -111,7 +130,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
     }),
 
   selectNature: (id) =>
@@ -122,7 +141,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
     }),
 
   selectVillager: (id) =>
@@ -133,7 +152,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
     }),
 
   selectEnemy: (id) =>
@@ -144,7 +163,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedVillagerId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
     }),
 
   setSettingRallyPoint: (active) =>
@@ -158,7 +177,12 @@ export const useUIStore = create<UIState>((set, get) => ({
     set((state) =>
       state.isJobPanelOpen
         ? { isJobPanelOpen: false }
-        : { isJobPanelOpen: true, isBuildOpen: false, selectedBuildType: null }
+        : {
+            isJobPanelOpen: true,
+            isBuildOpen: false,
+            isQuestOpen: false,
+            selectedBuildType: null,
+          }
     ),
 
   // Closing the build menu also drops whatever was being placed
@@ -168,6 +192,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         ? { isBuildOpen: false, selectedBuildType: null }
         : {
             isBuildOpen: true,
+            isQuestOpen: false,
             isJobPanelOpen: false,
             selectedBuildingId: null,
             selectedNatureId: null,

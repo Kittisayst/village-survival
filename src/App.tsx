@@ -8,6 +8,7 @@ import { GameOverModal } from './components/ui/GameOverModal';
 import { TitleScreen } from './components/ui/menu/TitleScreen';
 import { PauseMenu } from './components/ui/menu/PauseMenu';
 import { Notifications } from './components/ui/Notifications';
+import { Quests } from './components/ui/Quests';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
@@ -53,6 +54,9 @@ export const App: React.FC = () => {
           {/* Resources, time and the main actions */}
           <Hud />
           <Notifications />
+
+          {/* What to do next */}
+          <Quests />
 
           {/* Left Villager Job Assignment & Live Roster Panel */}
           <JobPanel />

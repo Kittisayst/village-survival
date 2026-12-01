@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowUpCircle, Menu, Package, Plus, Trash2, User, X } from 'lucide-react';
+import { ArrowUpCircle, Flag, Menu, Package, Plus, Trash2, User, X } from 'lucide-react';
 import {
   BUILDINGS_CONFIG,
   CAMPFIRE_UPGRADE_COST,
@@ -127,6 +127,34 @@ const WorkerPicker: React.FC<{
   );
 };
 
+/** Where soldiers gather when there is no enemy to fight. */
+const RallyControl: React.FC = () => {
+  const rallyPoint = useGameStore((s) => s.rallyPoint);
+  const setRallyPoint = useGameStore((s) => s.setRallyPoint);
+  const selectBuilding = useUIStore((s) => s.selectBuilding);
+  const setSettingRallyPoint = useUIStore((s) => s.setSettingRallyPoint);
+  const showNotification = useUIStore((s) => s.showNotification);
+
+  return (
+    <button
+      onClick={() => {
+        if (rallyPoint) {
+          setRallyPoint(null);
+          showNotification('ຍົກເລີກຈຸດລວມພົນແລ້ວ (ທະຫານກັບສູ່ໂໝດລາດຕະເວນ)');
+          return;
+        }
+        // Close the panel first, so the next click lands on the map
+        selectBuilding(null);
+        setSettingRallyPoint(true);
+      }}
+      className={`${wide} bg-white/15 hover:bg-white/25`}
+    >
+      <Flag className="w-4 h-4 text-rose-300" />
+      {rallyPoint ? 'ຍົກເລີກຈຸດລວມພົນ' : 'ຕັ້ງຈຸດລວມພົນທະຫານ'}
+    </button>
+  );
+};
+
 const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
@@ -148,6 +176,7 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
 
   return (
     <div className="space-y-3">
+      {building.type === 'barracks' && <RallyControl />}
       <p className="text-xs text-slate-300">ແຮງງານວ່າງ: {idle} ຄົນ</p>
       {jobs.map(({ job, slots }) => {
         const config = JOBS_CONFIG[job];

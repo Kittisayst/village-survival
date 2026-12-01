@@ -48,6 +48,7 @@ export interface GameState {
   villagers: VillagerEntity[];
   enemies: EnemyEntity[];
   deer: DeerEntity[];
+  questsDone: string[];
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -142,6 +143,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   villagers: [],
   enemies: [],
   deer: [],
+  questsDone: [],
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -206,6 +208,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       villagers: initialVillagers,
       enemies: [],
       deer: makeDeer(MAX_DEER),
+      questsDone: [],
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,

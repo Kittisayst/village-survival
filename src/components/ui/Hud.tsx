@@ -2,12 +2,12 @@ import React from 'react';
 import {
   Anvil,
   FastForward,
-  Flag,
   Flame,
   Hammer,
   Menu,
   Mountain,
   Pause,
+  ScrollText,
   Play,
   Trees,
   User,
@@ -19,6 +19,7 @@ import { BUILDINGS_CONFIG, isFounded } from '../../data/buildingsConfig';
 import { ResourceType, Season } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import { Countdowns } from './Countdowns';
+import { QUESTS } from '../../data/quests';
 
 /*
  * A quiet HUD that leaves the village on screen: resources down the right edge,
@@ -138,15 +139,13 @@ const SystemControls: React.FC = () => {
 const Actions: React.FC = () => {
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
-  const rallyPoint = useGameStore((s) => s.rallyPoint);
-  const setRallyPoint = useGameStore((s) => s.setRallyPoint);
-  const isSettingRallyPoint = useUIStore((s) => s.isSettingRallyPoint);
-  const setSettingRallyPoint = useUIStore((s) => s.setSettingRallyPoint);
+  const questsDone = useGameStore((s) => s.questsDone.length);
   const isBuildOpen = useUIStore((s) => s.isBuildOpen);
   const toggleBuild = useUIStore((s) => s.toggleBuild);
+  const isQuestOpen = useUIStore((s) => s.isQuestOpen);
+  const toggleQuests = useUIStore((s) => s.toggleQuests);
   const isJobPanelOpen = useUIStore((s) => s.isJobPanelOpen);
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
-  const showNotification = useUIStore((s) => s.showNotification);
 
   const founded = isFounded(buildings);
   const maxPopulation = buildings.reduce((total, b) => {
@@ -154,30 +153,23 @@ const Actions: React.FC = () => {
     const level = BUILDINGS_CONFIG[b.type].levels.find((l) => l.level === b.level);
     return total + (level?.housingCapacity ?? 0);
   }, 0);
-  const soldiers = villagers.filter((v) => v.job === 'soldier' || v.job === 'archer').length;
 
   const side =
-    'pointer-events-auto hud-ink flex flex-col items-center min-w-16 rounded-lg text-white cursor-pointer hover:text-amber-200 disabled:opacity-40 disabled:cursor-not-allowed';
+    'pointer-events-auto hud-ink flex flex-col items-center min-w-16 rounded-lg text-white cursor-pointer hover:text-amber-200';
 
   return (
     <div className="flex items-end gap-3">
       <button
         className={side}
-        disabled={!founded}
-        title={rallyPoint ? 'ຍົກເລີກຈຸດລວມພົນ' : 'ຕັ້ງຈຸດລວມພົນທະຫານ'}
-        aria-pressed={isSettingRallyPoint || !!rallyPoint}
-        onClick={() => {
-          if (rallyPoint && !isSettingRallyPoint) {
-            setRallyPoint(null);
-            showNotification('ຍົກເລີກຈຸດລວມພົນແລ້ວ (ທະຫານກັບສູ່ໂໝດລາດຕະເວນ)');
-          } else {
-            setSettingRallyPoint(!isSettingRallyPoint);
-          }
-        }}
+        onClick={toggleQuests}
+        title="ພາລະກິດ"
+        aria-expanded={isQuestOpen}
       >
-        <Flag className={`w-8 h-8 ${rallyPoint || isSettingRallyPoint ? 'text-rose-300' : ''}`} />
-        <span className="text-lg font-light tabular-nums">{soldiers}</span>
-        <span className="text-xs">ລວມພົນ</span>
+        <ScrollText className={`w-8 h-8 ${isQuestOpen ? 'text-amber-200' : ''}`} />
+        <span className="text-lg font-light tabular-nums">
+          {questsDone}/{QUESTS.length}
+        </span>
+        <span className="text-xs">ພາລະກິດ</span>
       </button>
 
       <div className="pointer-events-auto hud-ink flex flex-col items-center text-white">
