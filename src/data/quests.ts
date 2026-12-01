@@ -45,6 +45,13 @@ export const QUESTS: Quest[] = [
     progress: (s) => built(s, 'hunting_lodge'),
   },
   {
+    id: 'guards',
+    title: 'ຕັ້ງຍາມ 2 ຄົນ',
+    hint: 'ກົດໃສ່ກອງໄຟ ແລ້ວກົດ slot ຍາມ. ຍາມລາດຕະເວນຕອນກາງຄືນ ແລະ ນອນຕອນກາງເວັນ',
+    goal: 2,
+    progress: (s) => hired(s, 'guard'),
+  },
+  {
     id: 'hunter',
     title: 'ຈ້າງນາຍພານ 2 ຄົນ',
     hint: 'ກົດໃສ່ໂຮງລ່າສັດ ແລ້ວກົດ slot ວ່າງເພື່ອເລືອກຄົນ',
@@ -62,7 +69,7 @@ export const QUESTS: Quest[] = [
     id: 'house',
     unlocks: ['house'],
     title: 'ສ້າງເຮືອນພັກ',
-    hint: 'ຄົນບໍ່ມີເຮືອນຈະນອນອ້ອມກອງໄຟ ແລະ ໜາວໃນລະດູໜາວ',
+    hint: 'ສ້າງແລ້ວ ກົດໃສ່ເຮືອນເພື່ອເລືອກຄົນເຂົ້າຢູ່ (2 ຄົນ). ຄົນບໍ່ມີເຮືອນນອນອ້ອມກອງໄຟ',
     goal: 1,
     progress: (s) => built(s, 'house'),
   },

@@ -161,7 +161,7 @@ export const Inspector: React.FC = () => {
             ປ່ຽນອາຊີບໃຫ້ຊາວບ້ານຄົນນີ້:
           </div>
           <div className="grid grid-cols-2 gap-1.5">
-            {JOB_LIST.filter((j) => j.job !== 'hunter').map((j) => {
+            {JOB_LIST.filter((j) => j.job !== 'hunter' && j.job !== 'guard').map((j) => {
               const active = villager.job === j.job;
               return (
                 <button

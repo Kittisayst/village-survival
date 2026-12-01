@@ -27,7 +27,8 @@ import { GatherPopup } from './GatherPopup';
 import { HAUL_LOAD } from '../../data/construction';
 import { updateDeer } from '../../engine/Wildlife';
 import { debugClock } from '../../engine/debugClock';
-import { restPoseFor } from '../../data/restPose';
+import { gridManager } from '../../engine/GridManager';
+import { isNight, restPoseFor } from '../../data/restPose';
 
 const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   wood: '#92400e',
@@ -46,7 +47,51 @@ const JOB_TOOLS: Partial<Record<JobType, string>> = {
 };
 
 /** Resting at the campfire: arrived, not still walking to a seat. */
-const isAtFire = (v: VillagerEntity) => v.state === 'GATHERING' && v.path.length === 0;
+const isAtFire = (v: VillagerEntity) =>
+  v.state === 'GATHERING' && v.path.length === 0 && !isIndoors(v);
+
+const isIndoors = (v: VillagerEntity) =>
+  v.state === 'GATHERING' && v.path.length === 0 && !!v.homeId && v.targetEntityId === v.homeId;
+
+/** The torch a guard carries on their rounds. */
+const Torch: React.FC<{ villager: VillagerEntity }> = ({ villager }) => {
+  const flameRef = useRef<THREE.Group>(null);
+  const lightRef = useRef<THREE.PointLight>(null);
+
+  useFrame(({ clock }) => {
+    const { timeOfDay, enemies } = useGameStore.getState();
+    const lit = isNight(timeOfDay) || enemies.length > 0;
+    const flicker = 1 + Math.sin(clock.getElapsedTime() * 14) * 0.12;
+    if (flameRef.current) {
+      flameRef.current.visible = lit && !isIndoors(villager);
+      flameRef.current.scale.setScalar(flicker);
+    }
+    // Dimmed, not hidden: changing the number of lights would rebuild every shader
+    if (lightRef.current) {
+      lightRef.current.intensity = lit && !isIndoors(villager) ? 7 * flicker : 0;
+    }
+  });
+
+  return (
+    <group position={[-0.28, 0.62, 0.14]}>
+      <mesh>
+        <cylinderGeometry args={[0.025, 0.02, 0.5, 6]} />
+        <meshStandardMaterial color="#6b4423" roughness={0.9} />
+      </mesh>
+      <group ref={flameRef} position={[0, 0.32, 0]}>
+        <mesh>
+          <coneGeometry args={[0.08, 0.2, 7]} />
+          <meshBasicMaterial color="#fb923c" />
+        </mesh>
+        <mesh position={[0, -0.03, 0]}>
+          <sphereGeometry args={[0.05, 7, 6]} />
+          <meshBasicMaterial color="#fde047" />
+        </mesh>
+      </group>
+      <pointLight ref={lightRef} position={[0, 0.4, 0]} color="#fb923c" distance={7} decay={2} />
+    </group>
+  );
+};
 
 const VillagerMesh: React.FC<{
   villager: VillagerEntity;
@@ -64,7 +109,7 @@ const VillagerMesh: React.FC<{
     villager.job === 'soldier' || villager.job === 'archer' ? villager.job : 'villager';
   const sleeping =
     isAtFire(villager) &&
-    restPoseFor(villager.id, useGameStore.getState().timeOfDay) === 'sleep';
+    restPoseFor(villager.job, useGameStore.getState().timeOfDay) === 'sleep';
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -74,6 +119,7 @@ const VillagerMesh: React.FC<{
     groupRef.current.position.x = villager.x;
     groupRef.current.position.z = villager.z;
     groupRef.current.rotation.y = villager.rotationY;
+    groupRef.current.visible = !isIndoors(villager);
 
     const isMoving =
       villager.state === 'MOVE_TO_TARGET' ||
@@ -82,17 +128,19 @@ const VillagerMesh: React.FC<{
       villager.state === 'SEEKING_WARMTH' ||
       (villager.state === 'GATHERING' && villager.path.length > 0);
 
-    if (isMoving && gameSpeed > 0) {
+    if (isIndoors(villager)) {
+      groupRef.current.position.y = -50;
+    } else if (isMoving && gameSpeed > 0) {
       groupRef.current.position.y = Math.abs(Math.sin(t * 10)) * 0.08;
     } else {
       groupRef.current.position.y = 0;
     }
 
     poseRef.current = isAtFire(villager)
-      ? restPoseFor(villager.id, useGameStore.getState().timeOfDay)
+      ? restPoseFor(villager.job, useGameStore.getState().timeOfDay)
       : villager.state === 'COMBAT'
       ? 'attack'
-      : villager.state === 'WORK'
+      : villager.state === 'WORK' && villager.targetEntityId !== 'patrol'
       ? 'work'
       : villager.carryingAmount > 0
       ? 'carry'
@@ -122,10 +170,23 @@ const VillagerMesh: React.FC<{
     ? RESOURCE_BUNDLE_COLORS[villager.carryingResource]
     : '#d97706';
 
-  const showHpBar = villager.hp < villager.maxHp || isSelected;
+  const home = isIndoors(villager)
+    ? useGameStore.getState().buildings.find((b) => b.id === villager.homeId)
+    : undefined;
+  const roof = home
+    ? gridManager.gridToWorldCenter(home.gridX, home.gridZ, home.size[0], home.size[1])
+    : null;
+
+  const showHpBar = !home && (villager.hp < villager.maxHp || isSelected);
   const hpPercent = Math.max(0, Math.min(100, (villager.hp / villager.maxHp) * 100));
 
   return (
+    <>
+    {roof && (
+      <Html position={[roof[0], 2.4, roof[1]]} center distanceFactor={22} zIndexRange={[5, 0]}>
+        <div className="text-[15px] font-bold pointer-events-none animate-pulse">💤</div>
+      </Html>
+    )}
     <group
       ref={groupRef}
       position={[villager.x, 0, villager.z]}
@@ -157,6 +218,8 @@ const VillagerMesh: React.FC<{
           </div>
         </Html>
       )}
+
+      {villager.job === 'guard' && <Torch villager={villager} />}
 
       <GatherPopup villager={villager} />
 
@@ -193,6 +256,7 @@ const VillagerMesh: React.FC<{
         </Html>
       )}
     </group>
+    </>
   );
 };
 

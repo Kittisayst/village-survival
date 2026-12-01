@@ -24,6 +24,7 @@ export type JobType =
   | 'farmer'
   | 'miner'
   | 'hunter'
+  | 'guard'
   | 'soldier'
   | 'archer';
 
@@ -140,6 +141,8 @@ export interface VillagerEntity {
   /** Material kept on their back for a building site; not part of the store. */
   pouchResource?: ResourceType;
   pouchAmount?: number;
+  /** The house this villager sleeps in; without one they sleep by the fire. */
+  homeId?: string;
   /** Set while the current work is building a site. */
   constructing?: boolean;
   attackCooldown: number;

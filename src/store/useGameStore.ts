@@ -1,3 +1,5 @@
+import { homeCapacity, residentsOf } from '../data/housing';
+import { isFighter } from '../data/jobsConfig';
 import { create } from 'zustand';
 import {
   BuildingEntity,
@@ -89,6 +91,8 @@ export interface GameState {
     villagerId: string
   ) => { ok: boolean; reason?: string };
   releaseWorker: (villagerId: string) => void;
+  assignResident: (buildingId: string, villagerId: string) => { ok: boolean; reason?: string };
+  removeResident: (villagerId: string) => void;
   recruitVillager: (freeAutoGrowth?: boolean) => { ok: boolean; reason?: string; name?: string };
   removeDeadVillager: (villagerId: string) => void;
   spawnEnemy: (type: EnemyType, worldX: number, worldZ: number) => EnemyEntity;
@@ -619,7 +623,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       state.depositResource(villager.pouchResource, villager.pouchAmount);
     }
 
-    const isMilitary = job === 'soldier' || job === 'archer';
+    const isMilitary = isFighter(job);
+    const toughness = job === 'guard' ? 120 : 140;
     set((s) => ({
       villagers: s.villagers.map((v) =>
         v.id === villagerId
@@ -632,8 +637,8 @@ export const useGameStore = create<GameState>((set, get) => ({
               haulAmount: undefined,
               pouchResource: undefined,
               pouchAmount: 0,
-              maxHp: isMilitary ? 140 : 100,
-              hp: isMilitary ? Math.max(v.hp, 125) : Math.min(v.hp, 100),
+              maxHp: isMilitary ? toughness : 100,
+              hp: isMilitary ? Math.max(v.hp, toughness - 15) : Math.min(v.hp, 100),
               state: 'IDLE',
               path: [],
               targetEntityId: undefined,
@@ -645,6 +650,38 @@ export const useGameStore = create<GameState>((set, get) => ({
       ),
     }));
     return { ok: true };
+  },
+
+  assignResident: (buildingId, villagerId) => {
+    const state = get();
+    const building = state.buildings.find((b) => b.id === buildingId);
+    if (!building) return { ok: false, reason: 'ບໍ່ພົບອາຄານນີ້' };
+    if (residentsOf(state.villagers, buildingId).length >= homeCapacity(building)) {
+      return { ok: false, reason: 'ເຮືອນນີ້ເຕັມແລ້ວ!' };
+    }
+    set((s) => ({
+      villagers: s.villagers.map((v) =>
+        v.id === villagerId
+          ? // Someone asleep by the fire gets up and moves in
+            v.state === 'GATHERING'
+            ? { ...v, homeId: buildingId, state: 'IDLE', path: [], targetEntityId: undefined }
+            : { ...v, homeId: buildingId }
+          : v
+      ),
+    }));
+    return { ok: true };
+  },
+
+  removeResident: (villagerId) => {
+    set((s) => ({
+      villagers: s.villagers.map((v) =>
+        v.id === villagerId
+          ? v.state === 'GATHERING'
+            ? { ...v, homeId: undefined, state: 'IDLE', path: [], targetEntityId: undefined }
+            : { ...v, homeId: undefined }
+          : v
+      ),
+    }));
   },
 
   assignWorker: (buildingId, job, villagerId) => {

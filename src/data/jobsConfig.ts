@@ -93,6 +93,18 @@ export const JOBS_CONFIG: Record<JobType, JobConfig> = {
     attackDamage: 8,
     attackRange: 1.2,
   },
+  guard: {
+    job: 'guard',
+    nameLao: 'ຍາມ',
+    nameEn: 'Guard',
+    color: '#f97316',
+    description: 'ຖືຄົບໄຟລາດຕະເວນໝູ່ບ້ານຕອນກາງຄືນ ແລະ ນອນຕອນກາງເວັນ (ຈ້າງທີ່ກອງໄຟ)',
+    moveSpeed: 3.4,
+    workDuration: 1.0,
+    harvestAmount: 0,
+    attackDamage: 14,
+    attackRange: 1.5,
+  },
   soldier: {
     job: 'soldier',
     nameLao: 'ທະຫານດາບ',
@@ -120,5 +132,9 @@ export const JOBS_CONFIG: Record<JobType, JobConfig> = {
     requiresBarracksLevel: 2,
   },
 };
+
+/** Jobs that fight: they are up at night and sleep through the day. */
+export const isFighter = (job: JobType): boolean =>
+  job === 'guard' || job === 'soldier' || job === 'archer';
 
 export const JOB_LIST: JobConfig[] = Object.values(JOBS_CONFIG);

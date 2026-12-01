@@ -6,6 +6,7 @@ import {
   isVillageCenter,
 } from '../../data/buildingsConfig';
 import { JOBS_CONFIG } from '../../data/jobsConfig';
+import { homeCapacity, homeOf, residentsOf } from '../../data/housing';
 import { availableFor, workersAt, workplaceSlots } from '../../data/workplaces';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -54,6 +55,100 @@ const Meter: React.FC<{ label: string; value: number }> = ({ label, value }) => 
     {label} {Math.round(value)}
   </span>
 );
+
+/** Who lives here: the player chooses every resident. */
+const Residents: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+  const villagers = useGameStore((s) => s.villagers);
+  const assignResident = useGameStore((s) => s.assignResident);
+  const removeResident = useGameStore((s) => s.removeResident);
+  const showNotification = useUIStore((s) => s.showNotification);
+  const buildings = useGameStore((s) => s.buildings);
+  const [picking, setPicking] = useState(false);
+
+  const capacity = homeCapacity(building);
+  const residents = residentsOf(villagers, building.id);
+  const homeless = villagers.filter((v) => !homeOf(v, buildings));
+
+  useEffect(() => {
+    if (!picking) return;
+    // Capture first, or the game's own Escape would close the whole panel
+    const cancelOnEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      setPicking(false);
+    };
+    window.addEventListener('keydown', cancelOnEscape, true);
+    return () => window.removeEventListener('keydown', cancelOnEscape, true);
+  }, [picking]);
+
+  return (
+    <section className="space-y-1.5">
+      <h4 className="flex justify-between text-xs font-semibold">
+        <span>ຜູ້ອາໄສ</span>
+        <span className="tabular-nums">
+          {residents.length}/{capacity}
+        </span>
+      </h4>
+
+      <ul className="space-y-1.5">
+        {residents.map((v) => (
+          <li key={v.id} className="flex items-center bg-white/10 rounded-lg overflow-hidden">
+            <span className="flex-1 min-w-0 px-3 py-2">
+              <span className="block text-sm">{v.name}</span>
+              <span className="block text-xs text-slate-400">{JOBS_CONFIG[v.job].nameLao}</span>
+            </span>
+            <button
+              onClick={() => removeResident(v.id)}
+              aria-label={`ໃຫ້ ${v.name} ຍ້າຍອອກ`}
+              title="ໃຫ້ຍ້າຍອອກ"
+              className="self-stretch w-10 flex items-center justify-center bg-rose-500/60 hover:bg-rose-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </li>
+        ))}
+        {!picking &&
+          Array.from({ length: Math.max(0, capacity - residents.length) }, (_, i) => (
+            <li key={i}>
+              <button
+                onClick={() => setPicking(true)}
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-dashed border-white/30 bg-white/5 hover:bg-white/15 text-left text-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                ເພີ່ມຄົນເຂົ້າຢູ່
+              </button>
+            </li>
+          ))}
+      </ul>
+
+      {picking && (
+        <div className="space-y-1.5">
+          <p className="text-xs text-slate-300">ຄົນທີ່ຍັງບໍ່ມີເຮືອນ: {homeless.length}</p>
+          <ul className="space-y-1.5">
+            {homeless.map((v) => (
+              <li key={v.id}>
+                <button
+                  onClick={() => {
+                    const res = assignResident(building.id, v.id);
+                    if (!res.ok && res.reason) showNotification(res.reason);
+                    setPicking(false);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-white/10 hover:bg-white/25 text-left cursor-pointer"
+                >
+                  <span className="block text-sm">{v.name}</span>
+                  <span className="block text-xs text-slate-400">{JOBS_CONFIG[v.job].nameLao}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button onClick={() => setPicking(false)} className={`${wide} bg-white/15 hover:bg-white/25`}>
+            ຍົກເລີກ
+          </button>
+        </div>
+      )}
+    </section>
+  );
+};
 
 /** Who to hire: everyone free for this job, chosen by the player. */
 const WorkerPicker: React.FC<{
@@ -167,7 +262,9 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   if (!building.isConstructed) {
     return <p className="text-xs text-slate-300">ຈ້າງຄົນໄດ້ເມື່ອສ້າງສຳເລັດ.</p>;
   }
+  const isHome = homeCapacity(building) > 0;
   if (jobs.length === 0) {
+    if (isHome) return <Residents building={building} />;
     return <p className="text-xs text-slate-300">ອາຄານນີ້ບໍ່ຕ້ອງໃຊ້ຄົນເຮັດວຽກ.</p>;
   }
 
@@ -177,6 +274,7 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
 
   return (
     <div className="space-y-3">
+      {isHome && <Residents building={building} />}
       {building.type === 'barracks' && <RallyControl />}
       <p className="text-xs text-slate-300">ແຮງງານວ່າງ: {idle} ຄົນ</p>
       {jobs.map(({ job, slots }) => {
@@ -347,8 +445,11 @@ const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => 
 
   const config = BUILDINGS_CONFIG[building.type];
   const jobs = workplaceSlots(building);
-  const slots = jobs.reduce((total, j) => total + j.slots, 0);
-  const hired = jobs.reduce((total, j) => total + workersAt(villagers, building.id, j.job).length, 0);
+  // People shown on the first tab: workers, plus residents of a home
+  const slots = jobs.reduce((total, j) => total + j.slots, 0) + homeCapacity(building);
+  const hired =
+    jobs.reduce((total, j) => total + workersAt(villagers, building.id, j.job).length, 0) +
+    residentsOf(villagers, building.id).length;
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'workers', label: slots ? `${hired}/${slots}` : 'ຄົນ', icon: <User className="w-6 h-6" /> },

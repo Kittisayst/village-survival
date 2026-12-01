@@ -16,7 +16,7 @@ const takeSnapshot = () => {
     ),
     enemies: new Map(s.enemies.map((e) => [e.id, e.attackCooldown])),
     soldiers: new Map(
-      s.villagers.filter((v) => v.job === 'soldier').map((v) => [v.id, v.attackCooldown])
+      s.villagers.filter((v) => v.job === 'soldier' || v.job === 'guard').map((v) => [v.id, v.attackCooldown])
     ),
     projectiles: new Set(s.projectiles.map((p) => p.id)),
   };

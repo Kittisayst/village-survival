@@ -5,7 +5,7 @@ import {
   isFounded,
   isVillageCenter,
 } from '../data/buildingsConfig';
-import { JOBS_CONFIG } from '../data/jobsConfig';
+import { JOBS_CONFIG, isFighter } from '../data/jobsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import {
@@ -17,7 +17,8 @@ import {
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { PACE, WORK_PACE } from '../data/pace';
-import { restPoseFor } from '../data/restPose';
+import { isSleepTime } from '../data/restPose';
+import { homeOf } from '../data/housing';
 import { MEAT_PER_DEER } from './Wildlife';
 import {
   HAUL_LOAD,
@@ -107,7 +108,7 @@ export class VillagerAIManager {
 
     // Military units prioritize active enemies before minor hunger
     const hasEnemies = useGameStore.getState().enemies.length > 0;
-    const isMilitary = v.job === 'soldier' || v.job === 'archer';
+    const isMilitary = isFighter(v.job);
     if (isMilitary && hasEnemies && v.state !== 'COMBAT') {
       v.state = 'COMBAT';
       v.path = [];
@@ -143,24 +144,29 @@ export class VillagerAIManager {
     }
 
     const slot = this.homelessSlot(v, index);
-    const night = this.isNight(state.timeOfDay);
+    const sleepTime = this.isResting(v);
     const canBeCalled =
       v.state === 'IDLE' || v.state === 'MOVE_TO_TARGET' || v.state === 'WORK';
-    // Night: every job lies down at the fire, until work starts again at 06:00.
-    // Fighters are not called away; they are already in COMBAT while enemies are about.
-    if (night && isFounded(state.buildings) && canBeCalled && v.carryingAmount === 0) {
-      if (this.sendToCampfire(v, index)) return;
+    // Bed time: home if they have one, else the fire. Fighters keep the opposite hours.
+    if (sleepTime && canBeCalled && v.carryingAmount === 0) {
+      if (this.sendToBed(v, index)) return;
     }
 
     switch (v.state) {
       case 'GATHERING': {
+        const atHome = !!v.homeId && v.targetEntityId === v.homeId;
+        if (atHome && !homeOf(v, state.buildings)) {
+          this.resetToIdle(v, 'ເຮືອນບໍ່ມີແລ້ວ');
+          break;
+        }
         if (!this.moveAlongPath(v, effectiveSpeed, dt)) break;
-        this.faceCenter(v);
-        v.statusText =
-          restPoseFor(v.id, state.timeOfDay) === 'sleep'
-            ? '😴 ນອນຫຼັບຢູ່ກອງໄຟ'
-            : '🔥 ນັ່ງອ້ອມກອງໄຟ';
-        if (night) break;
+        if (atHome) {
+          v.statusText = '😴 ນອນຫຼັບຢູ່ເຮືອນ';
+        } else {
+          this.faceCenter(v);
+          v.statusText = sleepTime ? '😴 ນອນຫຼັບຢູ່ກອງໄຟ' : '🔥 ນັ່ງອ້ອມກອງໄຟ';
+        }
+        if (sleepTime) break;
         // By day, look for work again every couple of seconds
         v.workTimer += dt;
         if (v.workTimer >= 2) this.resetToIdle(v, 'ກຳລັງຊອກຫາວຽກ...');
@@ -223,7 +229,9 @@ export class VillagerAIManager {
 
         this.assignTaskForJob(v);
         // Nothing to do: homeless villagers wait by the fire
-        if (slot !== null && (v.state as string) === 'IDLE') this.sendToCampfire(v, slot);
+        if (slot !== null && !isFighter(v.job) && (v.state as string) === 'IDLE') {
+          this.sendToCampfire(v, slot);
+        }
         break;
       }
 
@@ -293,21 +301,72 @@ export class VillagerAIManager {
     }
   }
 
-  private isNight(timeOfDay: number): boolean {
-    const hour = Math.floor(timeOfDay * 24);
-    return hour < 6 || hour >= 19;
+  /** Whether it is this villager's time to sleep. Fighters stay up while enemies are about. */
+  private isResting(v: VillagerEntity): boolean {
+    const state = useGameStore.getState();
+    // Nobody goes to bed before the first fire is lit
+    if (!isFounded(state.buildings)) return false;
+    if (isFighter(v.job) && state.enemies.length > 0) return false;
+    return isSleepTime(v.job, state.timeOfDay);
   }
 
-  /**
-   * Place around the fire for a villager without a home, or null if they have one.
-   * Soldiers and archers stand guard instead.
-   */
+  /** Place around the fire for a villager without a home, or null if they have one. */
   private homelessSlot(v: VillagerEntity, index: number): number | null {
-    // Nobody gathers round a fire that has not been lit yet
-    if (v.job === 'soldier' || v.job === 'archer') return null;
-    if (!isFounded(useGameStore.getState().buildings)) return null;
-    const capacity = useGameStore.getState().getMaxPopulation();
-    return index >= capacity ? index - capacity : null;
+    const { buildings } = useGameStore.getState();
+    return isFounded(buildings) && !homeOf(v, buildings) ? index : null;
+  }
+
+  private sendToBed(v: VillagerEntity, index: number): boolean {
+    const home = homeOf(v, useGameStore.getState().buildings);
+    const path = home
+      ? gridManager.findPathWorld(v.x, v.z, home.gridX, home.gridZ, home.size[0], home.size[1])
+      : null;
+    // No house, or no way to it: sleep by the fire
+    if (!home || !path) return this.sendToCampfire(v, index);
+
+    v.path = path;
+    this.dropHaul(v);
+    v.state = 'GATHERING';
+    v.targetEntityId = home.id;
+    v.targetType = 'building';
+    v.workTimer = 0;
+    v.statusText = '🏠 ກຳລັງກັບເຮືອນ';
+    return true;
+  }
+
+  /** The next stop on a ring that goes round every building of the village. */
+  private patrol(v: VillagerEntity): void {
+    const { buildings } = useGameStore.getState();
+    const center = buildings.find(isVillageCenter);
+    if (!center) return;
+    const at = (b: BuildingEntity) =>
+      gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
+    const [cx, cz] = at(center);
+    const spread = Math.max(
+      ...buildings.map((b) => {
+        const [x, z] = at(b);
+        return Math.hypot(x - cx, z - cz);
+      })
+    );
+    const radius = Math.min(18, Math.max(4, spread + 2.5));
+    const from = Math.atan2(v.z - cz, v.x - cx);
+
+    // Skip ahead along the ring if a stop cannot be reached
+    for (let step = 1; step <= 5; step++) {
+      const angle = from + step * 0.6;
+      const [gx, gz] = gridManager.worldToGrid(
+        cx + Math.cos(angle) * radius,
+        cz + Math.sin(angle) * radius
+      );
+      const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+      if (!path || path.length === 0) continue;
+      v.path = path;
+      v.targetEntityId = 'patrol';
+      v.targetType = 'storage';
+      v.state = 'MOVE_TO_TARGET';
+      v.statusText = '🔥 ກຳລັງຖືຄົບໄຟລາດຕະເວນ';
+      return;
+    }
   }
 
   /** Walk to a seat around the campfire, or in front of the Town Hall. */
@@ -362,7 +421,7 @@ export class VillagerAIManager {
    */
   private handleCombatState(v: VillagerEntity, speed: number, dt: number): void {
     const state = useGameStore.getState();
-    const isMilitary = v.job === 'soldier' || v.job === 'archer';
+    const isMilitary = isFighter(v.job);
     const maxChaseRadius = isMilitary ? 35 : 5;
     const candidates = isMilitary ? state.enemies : this.visibleEnemies(v, state.enemies);
     const enemy = this.findNearestEnemy(v, candidates, maxChaseRadius);
@@ -375,7 +434,7 @@ export class VillagerAIManager {
     const jobCfg = JOBS_CONFIG[v.job];
     // Barracks Lv.2 grants +25% attack damage bonus to military units
     const barracksBonus =
-      isMilitary && state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
+      isMilitary && v.job !== 'guard' && state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
     const attackRange = jobCfg.attackRange ?? 1.5;
     const attackDamage = Math.round((jobCfg.attackDamage ?? 8) * barracksBonus);
 
@@ -499,14 +558,14 @@ export class VillagerAIManager {
 
   private sendToWarmShelter(v: VillagerEntity): void {
     const state = useGameStore.getState();
-    const homeless = this.homelessSlot(v, state.villagers.indexOf(v)) !== null;
+    // Their own house if they have one, else the village fire
     const house =
+      homeOf(v, state.buildings) ??
       this.findNearestBuilding(
         v,
-        state.buildings.filter(
-          (b) => (isVillageCenter(b) || (!homeless && b.type === 'house')) && b.isConstructed
-        )
-      ) ?? state.buildings[0];
+        state.buildings.filter((b) => isVillageCenter(b) && b.isConstructed)
+      ) ??
+      state.buildings[0];
 
     if (house) {
       const path = gridManager.findPathWorld(
@@ -568,9 +627,14 @@ export class VillagerAIManager {
     }
 
     // Military units: Attack enemies, or move to Rally Point if set, or patrol
-    if (v.job === 'soldier' || v.job === 'archer') {
+    if (isFighter(v.job)) {
       if (state.enemies.length > 0) {
         v.state = 'COMBAT';
+        return;
+      }
+      // Guards walk their rounds; the rally point is for barracks troops
+      if (v.job === 'guard') {
+        this.patrol(v);
         return;
       }
 
@@ -1287,7 +1351,7 @@ export class VillagerAIManager {
     if (v.job === 'lumberjack') return 'ກຳລັງຕັດຕົ້ນໄມ້...';
     if (v.job === 'miner') return 'ກຳລັງຂຸດເຈາະຫີນ/ແຮ່...';
     if (v.job === 'farmer') return 'ກຳລັງເກັບກ່ຽວອາຫານ...';
-    if (v.job === 'soldier' || v.job === 'archer') return '🛡️ ກຳລັງເຝົ້າຍາມ...';
+    if (isFighter(v.job)) return '🛡️ ກຳລັງເຝົ້າຍາມ...';
     return 'ກຳລັງເຮັດວຽກ...';
   }
 

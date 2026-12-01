@@ -7,6 +7,7 @@
  * It measures survival and stock levels, not whether the game is fun.
  */
 import { isVillageCenter } from '../src/data/buildingsConfig';
+import { homeCapacity, homeOf, residentsOf } from '../src/data/housing';
 import { combatSystem } from '../src/engine/CombatSystem';
 import { seasonManager } from '../src/engine/SeasonManager';
 import { villagerAI } from '../src/engine/VillagerAI';
@@ -73,6 +74,18 @@ function act(strategy: Strategy, queue: BuildingType[]) {
   const next = queue[0];
   if (next && unfinished < 2) {
     if (placeNearCentre(next)) queue.shift();
+  }
+
+  // Move people into houses, and post the two guards the quest asks for
+  for (const home of game().buildings.filter((b) => homeCapacity(b) > 0)) {
+    const homeless = game().villagers.filter((v) => !homeOf(v, game().buildings));
+    const room = homeCapacity(home) - residentsOf(game().villagers, home.id).length;
+    homeless.slice(0, room).forEach((v) => game().assignResident(home.id, v.id));
+  }
+  const center = game().buildings.find((b) => isVillageCenter(b) && b.isConstructed);
+  if (center && workersAt(game().villagers, center.id, 'guard').length < 2) {
+    const free = availableFor(game().villagers, game().buildings, 'guard')[0];
+    if (free) game().assignWorker(center.id, 'guard', free.id);
   }
 
   // Fill the hunting lodge first: it is the early food supply
