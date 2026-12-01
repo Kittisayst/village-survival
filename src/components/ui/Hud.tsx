@@ -1,17 +1,14 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Anvil,
-  Compass,
   FastForward,
   Flag,
   Flame,
-  Grid,
   Hammer,
   Menu,
   Mountain,
   Pause,
   Play,
-  Save,
   Trees,
   User,
   Wheat,
@@ -19,10 +16,8 @@ import {
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../../data/buildingsConfig';
-import { saveGame } from '../../engine/SaveSystem';
 import { ResourceType, Season } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
-import { AudioSettingsPanel } from './AudioControls';
 import { Countdowns } from './Countdowns';
 
 /*
@@ -112,55 +107,20 @@ const Diamond: React.FC<{
 );
 
 const SystemControls: React.FC = () => {
-  const [open, setOpen] = useState(false);
   const gameSpeed = useGameStore((s) => s.gameSpeed);
   const setGameSpeed = useGameStore((s) => s.setGameSpeed);
-  const canSave = useGameStore((s) => s.buildings.some(isVillageCenter));
-  const showGridLines = useUIStore((s) => s.showGridLines);
-  const toggleGridLines = useUIStore((s) => s.toggleGridLines);
-  const resetCamera = useUIStore((s) => s.resetCamera);
-  const showNotification = useUIStore((s) => s.showNotification);
-
-  const item =
-    'flex items-center gap-2 w-full min-h-8 px-2 rounded-lg text-xs text-slate-200 hover:bg-slate-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+  const setMenu = useUIStore((s) => s.setMenu);
 
   return (
-    <div
-      className="pointer-events-auto relative flex items-center gap-1"
-      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-    >
+    <div className="pointer-events-auto flex items-center gap-1">
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => setMenu('pause')}
         title="ເມນູ"
         aria-label="ເມນູ"
-        aria-expanded={open}
         className="w-12 h-12 flex items-center justify-center rounded-lg text-white hud-ink cursor-pointer"
       >
         <Menu className="w-8 h-8" />
       </button>
-
-      {open && (
-        <div className="absolute left-0 bottom-14 w-60 bg-slate-900/95 border border-white/25 rounded-xl p-2 shadow-2xl space-y-1">
-          <button className={item} onClick={toggleGridLines} aria-pressed={showGridLines}>
-            <Grid className="w-4 h-4" /> {showGridLines ? 'ເຊື່ອງເສັ້ນຕາຕະລາງ' : 'ສະແດງເສັ້ນຕາຕະລາງ'}
-          </button>
-          <button className={item} onClick={resetCamera}>
-            <Compass className="w-4 h-4" /> ກັບໄປກາງໝູ່ບ້ານ
-          </button>
-          <button
-            className={item}
-            disabled={!canSave}
-            onClick={() => {
-              if (saveGame()) showNotification('💾 ບັນທຶກເກມແລ້ວ');
-            }}
-          >
-            <Save className="w-4 h-4" /> ບັນທຶກເກມ
-          </button>
-          <div className="border-t border-slate-700 pt-2 mt-1">
-            <AudioSettingsPanel />
-          </div>
-        </div>
-      )}
 
       <Diamond label="ຢຸດເວລາ" active={gameSpeed === 0} onClick={() => setGameSpeed(0)}>
         <Pause className="w-4 h-4" />

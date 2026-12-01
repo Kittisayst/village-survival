@@ -13,6 +13,9 @@ interface UIState {
   isSettingRallyPoint: boolean;
   isJobPanelOpen: boolean;
   isBuildOpen: boolean;
+  screen: 'title' | 'slots' | 'game';
+  /** The in-game menu; the game is paused while it is open. */
+  menu: 'pause' | 'settings' | null;
   showGridLines: boolean;
   cameraTargetResetCounter: number;
   notifications: Notification[];
@@ -28,6 +31,8 @@ interface UIState {
   setSettingRallyPoint: (active: boolean) => void;
   toggleJobPanel: () => void;
   toggleBuild: () => void;
+  setScreen: (screen: UIState['screen']) => void;
+  setMenu: (menu: UIState['menu']) => void;
   toggleGridLines: () => void;
   resetCamera: () => void;
   showNotification: (msg: string) => void;
@@ -57,6 +62,23 @@ export const useUIStore = create<UIState>((set, get) => ({
   isSettingRallyPoint: false,
   isJobPanelOpen: false,
   isBuildOpen: false,
+  screen: 'title',
+  menu: null,
+  setScreen: (screen) =>
+    set({
+      screen,
+      menu: null,
+      isBuildOpen: false,
+      isJobPanelOpen: false,
+      selectedBuildType: null,
+      selectedBuildingId: null,
+      selectedNatureId: null,
+      selectedVillagerId: null,
+      selectedEnemyId: null,
+      isSettingRallyPoint: false,
+      notifications: [],
+    }),
+  setMenu: (menu) => set({ menu }),
   showGridLines: true,
   cameraTargetResetCounter: 0,
   notifications: [],

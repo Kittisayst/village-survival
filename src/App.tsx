@@ -5,11 +5,13 @@ import { BuildMenu } from './components/ui/BuildMenu';
 import { Inspector } from './components/ui/Inspector';
 import { JobPanel } from './components/ui/JobPanel';
 import { GameOverModal } from './components/ui/GameOverModal';
-import { StartMenu } from './components/ui/StartMenu';
+import { TitleScreen } from './components/ui/menu/TitleScreen';
+import { PauseMenu } from './components/ui/menu/PauseMenu';
 import { Notifications } from './components/ui/Notifications';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
+import { useUIStore } from './store/useUIStore';
 
 // Left out of production builds entirely
 const DebugPanel = import.meta.env.DEV
@@ -18,6 +20,7 @@ const DebugPanel = import.meta.env.DEV
 
 export const App: React.FC = () => {
   const initNewGame = useGameStore((s) => s.initNewGame);
+  const inGame = useUIStore((s) => s.screen === 'game');
 
   useEffect(() => {
     initNewGame();
@@ -45,31 +48,36 @@ export const App: React.FC = () => {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
-      {/* Resources, time and the main actions */}
-      <Hud />
+      {inGame && (
+        <>
+          {/* Resources, time and the main actions */}
+          <Hud />
+          <Notifications />
 
-      <Notifications />
+          {/* Left Villager Job Assignment & Live Roster Panel */}
+          <JobPanel />
 
-      {/* Left Villager Job Assignment & Live Roster Panel */}
-      <JobPanel />
+          {/* Right Building/Nature/Villager Inspector */}
+          <Inspector />
 
-      {/* Right Building/Nature/Villager Inspector */}
-      <Inspector />
+          {/* Placement banners and the build panel */}
+          <BuildMenu />
 
-      {/* Bottom Build Category & Placement Menu */}
-      <BuildMenu />
+          {/* Victory / Game Over Modal */}
+          <GameOverModal />
 
-      {/* Victory / Game Over Modal */}
-      <GameOverModal />
+          <PauseMenu />
 
-      {/* Continue or start over, when a save exists */}
-      <StartMenu />
-
-      {DebugPanel && (
-        <Suspense fallback={null}>
-          <DebugPanel />
-        </Suspense>
+          {DebugPanel && (
+            <Suspense fallback={null}>
+              <DebugPanel />
+            </Suspense>
+          )}
+        </>
       )}
+
+      {/* Title screen and save slots */}
+      <TitleScreen />
 
       <AudioDirector />
 

@@ -4,7 +4,17 @@ import { useUIStore } from '../store/useUIStore';
 import { gridManager } from './GridManager';
 
 export const SAVE_KEY = 'village-survival:save';
-export const BACKUP_KEY = 'village-survival:save.bak';
+export const SLOT_COUNT = 5;
+
+// Slot 1 keeps the original key, so a save from before slots existed still loads
+const slotKey = (slot: number) => (slot === 1 ? SAVE_KEY : `${SAVE_KEY}:${slot}`);
+const backupKey = (slot: number) => `${slotKey(slot)}.bak`;
+
+let activeSlot = 1;
+/** The slot that saving, autosave and game over act on. */
+export const setActiveSlot = (slot: number): void => {
+  activeSlot = slot;
+};
 // Bump when the saved shape changes, and migrate older versions in parse()
 export const SAVE_VERSION = 1;
 
@@ -30,7 +40,7 @@ const SAVED_FIELDS = [
 ] as const;
 
 type SavedState = Pick<GameState, (typeof SAVED_FIELDS)[number]>;
-type SaveFile = { version: number; state: SavedState };
+type SaveFile = { version: number; savedAt?: number; state: SavedState };
 
 function parse(raw: string | null): SaveFile | null {
   if (!raw) return null;
@@ -60,13 +70,33 @@ function readKey(key: string): string | null {
   }
 }
 
-const readSave = (): SaveFile | null => parse(readKey(SAVE_KEY)) ?? parse(readKey(BACKUP_KEY));
+const readSave = (slot: number): SaveFile | null =>
+  parse(readKey(slotKey(slot))) ?? parse(readKey(backupKey(slot)));
 
 export type SaveStatus = 'none' | 'ready' | 'unreadable';
 
-export function getSaveStatus(): SaveStatus {
-  if (readSave()) return 'ready';
-  return readKey(SAVE_KEY) || readKey(BACKUP_KEY) ? 'unreadable' : 'none';
+export interface SlotSummary {
+  slot: number;
+  status: SaveStatus;
+  day?: number; // Days since the village was founded
+  population?: number;
+  savedAt?: number;
+}
+
+export function getSlotSummary(slot: number): SlotSummary {
+  const save = readSave(slot);
+  if (save) {
+    const { state, savedAt } = save;
+    return {
+      slot,
+      status: 'ready',
+      day: (state.year - 1) * 20 + state.day,
+      population: state.villagers.length,
+      savedAt,
+    };
+  }
+  const present = readKey(slotKey(slot)) || readKey(backupKey(slot));
+  return { slot, status: present ? 'unreadable' : 'none' };
 }
 
 /** Writes the current village. Returns false if there is nothing to save or storage failed. */
@@ -76,9 +106,12 @@ export function saveGame(): boolean {
 
   const state = Object.fromEntries(SAVED_FIELDS.map((key) => [key, game[key]]));
   try {
-    const previous = localStorage.getItem(SAVE_KEY);
-    if (parse(previous)) localStorage.setItem(BACKUP_KEY, previous!);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state }));
+    const previous = localStorage.getItem(slotKey(activeSlot));
+    if (parse(previous)) localStorage.setItem(backupKey(activeSlot), previous!);
+    localStorage.setItem(
+      slotKey(activeSlot),
+      JSON.stringify({ version: SAVE_VERSION, savedAt: Date.now(), state })
+    );
     return true;
   } catch {
     useUIStore.getState().showNotification('⚠️ ບັນທຶກເກມບໍ່ສຳເລັດ!');
@@ -86,19 +119,20 @@ export function saveGame(): boolean {
   }
 }
 
-export function clearSave(): void {
+export function clearSave(slot: number = activeSlot): void {
   try {
-    localStorage.removeItem(SAVE_KEY);
-    localStorage.removeItem(BACKUP_KEY);
+    localStorage.removeItem(slotKey(slot));
+    localStorage.removeItem(backupKey(slot));
   } catch {
     // Storage is unavailable, so there is nothing to remove
   }
 }
 
 /** Replaces the running game with the saved one, paused. */
-export function loadGame(): boolean {
-  const save = readSave();
+export function loadGame(slot: number = activeSlot): boolean {
+  const save = readSave(slot);
   if (!save) return false;
+  setActiveSlot(slot);
   const { state } = save;
 
   gridManager.resetGrid();
