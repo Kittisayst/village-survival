@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowUpCircle, Menu, Package, Plus, Trash2, User, X } from 'lucide-react';
 import {
   BUILDINGS_CONFIG,
@@ -6,10 +6,10 @@ import {
   isVillageCenter,
 } from '../../data/buildingsConfig';
 import { JOBS_CONFIG } from '../../data/jobsConfig';
-import { workersAt, workplaceSlots } from '../../data/workplaces';
+import { availableFor, workersAt, workplaceSlots } from '../../data/workplaces';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { BuildingEntity, VillagerEntity } from '../../types/game.types';
+import { BuildingEntity, JobType, VillagerEntity } from '../../types/game.types';
 import { formatCost } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
 
@@ -48,12 +48,91 @@ const WorkerRow: React.FC<{ villager: VillagerEntity; onRemove: () => void }> = 
   );
 };
 
-const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+const Meter: React.FC<{ label: string; value: number }> = ({ label, value }) => (
+  <span className={`block tabular-nums ${value < 30 ? 'text-rose-300' : 'text-slate-300'}`}>
+    {label} {Math.round(value)}
+  </span>
+);
+
+/** Who to hire: everyone free for this job, chosen by the player. */
+const WorkerPicker: React.FC<{
+  building: BuildingEntity;
+  job: JobType;
+  onDone: () => void;
+}> = ({ building, job, onDone }) => {
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
   const assignWorker = useGameStore((s) => s.assignWorker);
-  const releaseWorker = useGameStore((s) => s.releaseWorker);
   const showNotification = useUIStore((s) => s.showNotification);
+  const free = availableFor(villagers, buildings, job);
+
+  useEffect(() => {
+    // Capture first, or the game's own Escape would close the whole panel
+    const cancelOnEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      onDone();
+    };
+    window.addEventListener('keydown', cancelOnEscape, true);
+    return () => window.removeEventListener('keydown', cancelOnEscape, true);
+  }, [onDone]);
+
+  return (
+    <div className="space-y-2">
+      <h4 className="text-xs font-semibold">
+        ເລືອກຄົນເປັນ {JOBS_CONFIG[job].nameLao} (ວ່າງ {free.length} ຄົນ)
+      </h4>
+
+      {free.length === 0 ? (
+        <p className="text-xs text-slate-300">
+          ບໍ່ມີຄົນວ່າງ. ຖອນຄົນອອກຈາກວຽກອື່ນກ່ອນ.
+        </p>
+      ) : (
+        <ul className="space-y-1.5">
+          {free.map((v) => (
+            <li key={v.id}>
+              <button
+                onClick={() => {
+                  const res = assignWorker(building.id, job, v.id);
+                  if (!res.ok && res.reason) showNotification(res.reason);
+                  onDone();
+                }}
+                className="w-full flex items-stretch rounded-lg overflow-hidden bg-white/10 hover:bg-white/25 text-left cursor-pointer"
+              >
+                <span className="w-14 flex items-center justify-center bg-white/10">
+                  <User className="w-8 h-8" style={{ color: JOBS_CONFIG[v.job].color }} />
+                </span>
+                <span className="flex-1 min-w-0 px-2 py-1.5">
+                  <span className="block text-sm">{v.name}</span>
+                  <span className="block text-xs text-slate-300 truncate">{v.statusText}</span>
+                  <span className="block text-xs text-slate-400">
+                    {JOBS_CONFIG[v.job].nameLao}
+                  </span>
+                </span>
+                <span className="px-2 py-1.5 text-right text-xs">
+                  <Meter label="HP" value={v.hp} />
+                  <Meter label="ອີ່ມ" value={v.hunger} />
+                  <Meter label="ອຸ່ນ" value={v.warmth} />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <button onClick={onDone} className={`${wide} bg-white/15 hover:bg-white/25`}>
+        ຍົກເລີກ
+      </button>
+    </div>
+  );
+};
+
+const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+  const villagers = useGameStore((s) => s.villagers);
+  const buildings = useGameStore((s) => s.buildings);
+  const releaseWorker = useGameStore((s) => s.releaseWorker);
+  const [picking, setPicking] = useState<JobType | null>(null);
+  const stopPicking = useCallback(() => setPicking(null), []);
   const jobs = workplaceSlots(building);
 
   if (!building.isConstructed) {
@@ -62,6 +141,8 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   if (jobs.length === 0) {
     return <p className="text-xs text-slate-300">ອາຄານນີ້ບໍ່ຕ້ອງໃຊ້ຄົນເຮັດວຽກ.</p>;
   }
+
+  if (picking) return <WorkerPicker building={building} job={picking} onDone={stopPicking} />;
 
   const idle = villagers.filter((v) => v.job === 'laborer').length;
 
@@ -94,10 +175,7 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
                 {Array.from({ length: Math.max(0, slots - hired.length) }, (_, i) => (
                   <li key={i}>
                     <button
-                      onClick={() => {
-                        const res = assignWorker(building.id, job);
-                        if (!res.ok && res.reason) showNotification(res.reason);
-                      }}
+                      onClick={() => setPicking(job)}
                       className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-dashed border-white/30 bg-white/5 hover:bg-white/15 text-left cursor-pointer"
                     >
                       <span className="w-7 h-7 rotate-45 border-2 border-white flex items-center justify-center">

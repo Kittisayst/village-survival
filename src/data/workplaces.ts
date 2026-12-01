@@ -26,3 +26,15 @@ export const workplaceSlots = (building: BuildingEntity) =>
 
 export const workersAt = (villagers: VillagerEntity[], buildingId: string, job: JobType) =>
   villagers.filter((v) => v.workplaceId === buildingId && v.job === job);
+
+/** Villagers who can be hired for a job: free laborers, or that job without a building. */
+export const availableFor = (
+  villagers: VillagerEntity[],
+  buildings: BuildingEntity[],
+  job: JobType
+) =>
+  villagers.filter(
+    (v) =>
+      v.job === 'laborer' ||
+      (v.job === job && !buildings.some((b) => b.id === v.workplaceId))
+  );

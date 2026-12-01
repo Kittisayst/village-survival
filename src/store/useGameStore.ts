@@ -19,7 +19,7 @@ import {
   isBuildSite,
   isVillageCenter,
 } from '../data/buildingsConfig';
-import { workersAt, workplaceSlots } from '../data/workplaces';
+import { availableFor, workersAt, workplaceSlots } from '../data/workplaces';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
@@ -76,7 +76,11 @@ export interface GameState {
   markNaturePriority: (nodeId: string) => void;
   changeJobCount: (targetJob: JobType, delta: 1 | -1) => { ok: boolean; reason?: string };
   setVillagerJob: (villagerId: string, job: JobType) => { ok: boolean; reason?: string };
-  assignWorker: (buildingId: string, job: JobType) => { ok: boolean; reason?: string };
+  assignWorker: (
+    buildingId: string,
+    job: JobType,
+    villagerId: string
+  ) => { ok: boolean; reason?: string };
   releaseWorker: (villagerId: string) => void;
   recruitVillager: (freeAutoGrowth?: boolean) => { ok: boolean; reason?: string; name?: string };
   removeDeadVillager: (villagerId: string) => void;
@@ -613,7 +617,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     return { ok: true };
   },
 
-  assignWorker: (buildingId, job) => {
+  assignWorker: (buildingId, job, villagerId) => {
     const state = get();
     const building = state.buildings.find((b) => b.id === buildingId);
     if (!building?.isConstructed) return { ok: false, reason: 'ອາຄານຍັງສ້າງບໍ່ສຳເລັດ!' };
@@ -623,14 +627,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       return { ok: false, reason: 'ຕຳແໜ່ງໃນອາຄານນີ້ເຕັມແລ້ວ!' };
     }
 
-    // Prefer someone already doing this job without a workplace, then a free laborer
-    const employed = (v: VillagerEntity) => state.buildings.some((b) => b.id === v.workplaceId);
-    const candidate =
-      state.villagers.find((v) => v.job === job && !employed(v)) ??
-      state.villagers.find((v) => v.job === 'laborer');
-    if (!candidate) {
-      return { ok: false, reason: 'ບໍ່ມີຄົນວ່າງ! ກະລຸນາຖອນຄົນຈາກວຽກອື່ນກ່ອນ.' };
-    }
+    const candidate = availableFor(state.villagers, state.buildings, job).find(
+      (v) => v.id === villagerId
+    );
+    if (!candidate) return { ok: false, reason: 'ຄົນນີ້ບໍ່ວ່າງແລ້ວ!' };
 
     if (candidate.job !== job) {
       const res = get().setVillagerJob(candidate.id, job);
