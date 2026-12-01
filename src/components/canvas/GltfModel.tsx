@@ -42,7 +42,13 @@ const mergeByColour = (scene: THREE.Object3D, tints: MaterialTints, hidden?: str
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh || mesh.children.length > 0 || !isUntransformed(mesh)) return false;
       // Named parts and glowing surfaces stay separate
-      if (mesh.name.startsWith('Tool_') || mesh.name.startsWith('Flame_')) return false;
+      if (
+        mesh.name.startsWith('Tool_') ||
+        mesh.name.startsWith('Hat_') ||
+        mesh.name.startsWith('Gear_') ||
+        mesh.name.startsWith('Flame_')
+      )
+        return false;
       const emissive = (mesh.material as THREE.MeshStandardMaterial).emissive;
       return !emissive || emissive.r + emissive.g + emissive.b === 0;
     });

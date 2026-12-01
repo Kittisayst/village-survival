@@ -17,6 +17,7 @@ import {
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { PACE, WORK_PACE } from '../data/pace';
+import { restPoseFor } from '../data/restPose';
 import { MEAT_PER_DEER } from './Wildlife';
 import {
   HAUL_LOAD,
@@ -145,16 +146,21 @@ export class VillagerAIManager {
     const night = this.isNight(state.timeOfDay);
     const canBeCalled =
       v.state === 'IDLE' || v.state === 'MOVE_TO_TARGET' || v.state === 'WORK';
-    if (slot !== null && night && canBeCalled && v.carryingAmount === 0) {
-      if (this.sendToCampfire(v, slot)) return;
+    // Night: every job lies down at the fire, until work starts again at 06:00.
+    // Fighters are not called away; they are already in COMBAT while enemies are about.
+    if (night && isFounded(state.buildings) && canBeCalled && v.carryingAmount === 0) {
+      if (this.sendToCampfire(v, index)) return;
     }
 
     switch (v.state) {
       case 'GATHERING': {
         if (!this.moveAlongPath(v, effectiveSpeed, dt)) break;
         this.faceCenter(v);
-        v.statusText = '🔥 ນັ່ງອ້ອມກອງໄຟ';
-        if (night && slot !== null) break;
+        v.statusText =
+          restPoseFor(v.id, state.timeOfDay) === 'sleep'
+            ? '😴 ນອນຫຼັບຢູ່ກອງໄຟ'
+            : '🔥 ນັ່ງອ້ອມກອງໄຟ';
+        if (night) break;
         // By day, look for work again every couple of seconds
         v.workTimer += dt;
         if (v.workTimer >= 2) this.resetToIdle(v, 'ກຳລັງຊອກຫາວຽກ...');
@@ -315,11 +321,15 @@ export class VillagerAIManager {
       center.size[0],
       center.size[1]
     );
-    const angle = (slot % 8) * (Math.PI / 4);
+    // Seats ring the fire, and a new ring starts every 8: sleepers lie head-out,
+    // so rings are spaced a body-length apart
+    const ring = Math.floor(slot / 8);
+    const angle = (slot % 8) * (Math.PI / 4) + (ring % 2) * (Math.PI / 8);
+    const radius = 1.2 + ring * 1.4;
     const [x, z] =
       center.type === 'campfire'
-        ? [cx + Math.cos(angle) * 1.2, cz + Math.sin(angle) * 1.2]
-        : [cx + ((slot % 6) - 2.5) * 0.6, cz + 2.1 + Math.floor(slot / 6) * 0.6];
+        ? [cx + Math.cos(angle) * radius, cz + Math.sin(angle) * radius]
+        : [cx + ((slot % 6) - 2.5) * 0.6, cz + 2.1 + Math.floor(slot / 6) * 1.4];
 
     const [gx, gz] = gridManager.worldToGrid(x, z);
     const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);

@@ -80,9 +80,7 @@ def character(name, kind):
         rock(a, "head", (0, 0, 0.7), (0.125, 0.12, 0.125), skin)
         for ex in (-0.045, 0.045):
             box(a, "eye", (0.028, 0.02, 0.03), (ex, -0.116, 0.71), dark)
-        if kind in ("villager",):
-            cylinder(a, "brim", (0, 0, 0.775), (0, 0, 0.795), 0.185, mat("Straw", "d9b24c"), 9)
-            cylinder(a, "crown", (0, 0, 0.79), (0, 0, 0.875), 0.115, mat("Straw", "d9b24c"), 9, 0.07)
+        # Villager headwear lives in the Hat_<job> parts below, one per job
         if kind == "soldier":
             cylinder(a, "helmet", (0, 0, 0.745), (0, 0, 0.86), 0.145, metal, 8, 0.08)
             cylinder(a, "spike", (0, 0, 0.86), (0, 0, 0.94), 0.03, metal, 6, 0.0)
@@ -138,6 +136,89 @@ def character(name, kind):
         part(a, "Tool_" + tool_name, (hx, 0, hz), arms["R"], build)
 
     if kind == "villager":
+        # Outfit per job: Hat_<job> and Gear_<job> hang off Body, and the game shows
+        # only the ones for the villager's job (see CharacterModel.tsx).
+        def outfit(prefix, job, build):
+            part(a, prefix + "_" + job, (0, 0, HIP), body_obj, build)
+
+        straw = mat("Straw", "d9b24c")
+        red = mat("RedCloth", "b3262e")
+        green = mat("HunterGreen", "2f5d33")
+        yellow = mat("HardHat", "f2c200")
+        steel = mat("HelmetGrey", "6b6560")
+        brown_cap = mat("CapBrown", "7a5a3a")
+
+        def hat_laborer():
+            cylinder(a, "cap", (0, 0, 0.755), (0, 0, 0.825), 0.145, brown_cap, 8, 0.125)
+            box(a, "visor", (0.14, 0.07, 0.014), (0, -0.145, 0.78), brown_cap)
+
+        def hat_farmer():
+            cylinder(a, "brim", (0, 0, 0.775), (0, 0, 0.79), 0.24, straw, 10)
+            cylinder(a, "crown", (0, 0, 0.785), (0, 0, 0.88), 0.115, straw, 10, 0.08)
+            cylinder(a, "band", (0, 0, 0.79), (0, 0, 0.82), 0.12, red, 10)
+
+        def hat_builder():
+            cylinder(a, "dome", (0, 0, 0.75), (0, 0, 0.855), 0.148, yellow, 9, 0.09)
+            cylinder(a, "brim", (0, 0, 0.75), (0, 0, 0.765), 0.19, yellow, 9)
+            box(a, "ridge", (0.04, 0.2, 0.022), (0, 0, 0.862), yellow)
+
+        def gear_builder():
+            box(a, "apron", (0.21, 0.025, 0.27), (0, -0.138, 0.37), mat("ApronTan", "8a5a2b"))
+            box(a, "pocket", (0.11, 0.03, 0.07), (0, -0.15, 0.32), leather)
+
+        def hat_lumberjack():
+            cylinder(a, "beanie", (0, 0, 0.74), (0, 0, 0.87), 0.142, red, 8, 0.06)
+            rock(a, "pompom", (0, 0, 0.885), (0.042, 0.042, 0.042), red)
+
+        def gear_lumberjack():
+            rock(a, "beard", (0, -0.095, 0.655), (0.085, 0.05, 0.07), hair)
+            for sx in (-0.065, 0.065):
+                box(a, "suspender", (0.028, 0.022, 0.3), (sx, -0.138, 0.42), leather)
+
+        def hat_miner():
+            cylinder(a, "helmet", (0, 0, 0.75), (0, 0, 0.86), 0.148, steel, 8, 0.1)
+            cylinder(a, "rim", (0, 0, 0.75), (0, 0, 0.762), 0.172, steel, 8)
+            box(a, "lamp", (0.055, 0.045, 0.05), (0, -0.15, 0.82), mat("LampGlow", "glass"))
+
+        def gear_miner():
+            box(a, "kerchief", (0.17, 0.15, 0.045), (0, -0.01, 0.525), mat("Kerchief", "c27a2a"))
+            box(a, "oreBag", (0.1, 0.085, 0.15), (0.17, 0.0, 0.27), leather)
+            box(a, "oreFleck", (0.04, 0.04, 0.04), (0.17, -0.045, 0.3), mat("OreFleck", "f97316"))
+
+        def hat_hunter():
+            cylinder(a, "cap", (0, 0, 0.75), (0, 0, 0.86), 0.147, green, 8, 0.07)
+            cylinder(a, "feather", (0.085, 0.0, 0.83), (0.17, 0.07, 0.975), 0.013, mat("Feather", "e8e2d0"), 4, 0.004)
+
+        def gear_hunter():
+            # Quiver of arrows and a short cloak on the back, plus a bandolier
+            cylinder(a, "quiver", (0.07, 0.16, 0.3), (-0.07, 0.16, 0.6), 0.055, leather, 7)
+            for dx in (-0.03, 0.0, 0.03):
+                cylinder(a, "shaft", (-0.07 + dx, 0.16, 0.58), (-0.12 + dx, 0.16, 0.7), 0.01, wood, 4)
+                box(a, "fletch", (0.03, 0.012, 0.045), (-0.12 + dx, 0.16, 0.7), mat("Flag_b3262e", "b3262e"))
+            box(a, "cloak", (0.3, 0.035, 0.3), (0, 0.15, 0.4), green, (0.1, 0, 0))
+            box(a, "bandolier", (0.05, 0.31, 0.05), (0, 0, 0.44), leather, (0, 0.7, 0))
+
+        for job, hat, gear in (
+            ("laborer", hat_laborer, None),
+            ("farmer", hat_farmer, None),
+            ("builder", hat_builder, gear_builder),
+            ("lumberjack", hat_lumberjack, gear_lumberjack),
+            ("miner", hat_miner, gear_miner),
+            ("hunter", hat_hunter, gear_hunter),
+        ):
+            outfit("Hat", job, hat)
+            if gear:
+                outfit("Gear", job, gear)
+
+        def bow():
+            # Held in the left hand, like the archer's
+            pts = [(0.15, HAND_Z + 0.27), (-0.005, HAND_Z + 0.17), (-0.05, HAND_Z), (-0.005, HAND_Z - 0.17), (0.15, HAND_Z - 0.25)]
+            for (y0, z0), (y1, z1) in zip(pts, pts[1:]):
+                cylinder(a, "bow", (ARM_X, y0 - 0.02, z0), (ARM_X, y1 - 0.02, z1), 0.018, wood, 5)
+            cylinder(a, "string", (ARM_X, 0.13, HAND_Z + 0.27), (ARM_X, 0.13, HAND_Z - 0.25), 0.004, dark, 3)
+
+        part(a, "Tool_bow", (ARM_X, 0, HAND_Z), arms["L"], bow)
+
         def axe():
             handle()
             box(a, "head", (0.03, 0.08, 0.13), (hx, -0.27, hz + 0.045), metal)

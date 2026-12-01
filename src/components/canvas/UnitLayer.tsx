@@ -27,6 +27,7 @@ import { GatherPopup } from './GatherPopup';
 import { HAUL_LOAD } from '../../data/construction';
 import { updateDeer } from '../../engine/Wildlife';
 import { debugClock } from '../../engine/debugClock';
+import { restPoseFor } from '../../data/restPose';
 
 const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   wood: '#92400e',
@@ -41,7 +42,11 @@ const JOB_TOOLS: Partial<Record<JobType, string>> = {
   lumberjack: 'axe',
   farmer: 'hoe',
   miner: 'pickaxe',
+  hunter: 'bow',
 };
+
+/** Resting at the campfire: arrived, not still walking to a seat. */
+const isAtFire = (v: VillagerEntity) => v.state === 'GATHERING' && v.path.length === 0;
 
 const VillagerMesh: React.FC<{
   villager: VillagerEntity;
@@ -57,6 +62,9 @@ const VillagerMesh: React.FC<{
   const jobCfg = JOBS_CONFIG[villager.job];
   const kind: CharacterKind =
     villager.job === 'soldier' || villager.job === 'archer' ? villager.job : 'villager';
+  const sleeping =
+    isAtFire(villager) &&
+    restPoseFor(villager.id, useGameStore.getState().timeOfDay) === 'sleep';
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -80,16 +88,17 @@ const VillagerMesh: React.FC<{
       groupRef.current.position.y = 0;
     }
 
-    poseRef.current =
-      villager.state === 'COMBAT'
-        ? 'attack'
-        : villager.state === 'WORK'
-        ? 'work'
-        : villager.carryingAmount > 0
-        ? 'carry'
-        : isMoving
-        ? 'walk'
-        : 'idle';
+    poseRef.current = isAtFire(villager)
+      ? restPoseFor(villager.id, useGameStore.getState().timeOfDay)
+      : villager.state === 'COMBAT'
+      ? 'attack'
+      : villager.state === 'WORK'
+      ? 'work'
+      : villager.carryingAmount > 0
+      ? 'carry'
+      : isMoving
+      ? 'walk'
+      : 'idle';
 
     if (carryBundleRef.current) {
       carryBundleRef.current.visible = villager.carryingAmount > 0;
@@ -134,11 +143,20 @@ const VillagerMesh: React.FC<{
           kind={kind}
           // Soldiers and archers keep their own colours
           tints={kind === 'villager' ? { Tunic: jobCfg.color } : undefined}
+          job={villager.job}
           tool={JOB_TOOLS[villager.job]}
           getPose={() => poseRef.current}
           phase={index * 1.3}
         />
       </Suspense>
+
+      {sleeping && (
+        <Html position={[0, 0.7, -0.9]} center distanceFactor={22}>
+          <div className="text-[13px] font-bold text-sky-200 pointer-events-none animate-pulse">
+            💤
+          </div>
+        </Html>
+      )}
 
       <GatherPopup villager={villager} />
 
