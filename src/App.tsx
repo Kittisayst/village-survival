@@ -6,6 +6,7 @@ import { Inspector } from './components/ui/Inspector';
 import { JobPanel } from './components/ui/JobPanel';
 import { GameOverModal } from './components/ui/GameOverModal';
 import { StartMenu } from './components/ui/StartMenu';
+import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
 import { useUIStore } from './store/useUIStore';
@@ -75,6 +76,8 @@ export const App: React.FC = () => {
           <DebugPanel />
         </Suspense>
       )}
+
+      <AudioDirector />
 
       {/* 3D WebGL Viewport */}
       <GameScene />

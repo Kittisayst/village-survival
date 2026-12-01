@@ -21,6 +21,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../../data/buildingsConfig';
 import { saveGame } from '../../engine/SaveSystem';
 import { Season } from '../../types/game.types';
+import { AudioControls } from './AudioControls';
 
 const SEASON_LABELS: Record<Season, { label: string; color: string }> = {
   spring: { label: '🌸 ລະດູໃບໄມ້ປົ່ງ', color: 'text-emerald-400' },
@@ -199,6 +200,8 @@ export const TopBar: React.FC = () => {
         >
           <Save className="w-4 h-4" />
         </button>
+
+        <AudioControls />
 
         <div className="h-4 w-px bg-slate-700 mx-1" />
 

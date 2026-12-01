@@ -1,0 +1,125 @@
+import { Howl } from 'howler';
+import { create } from 'zustand';
+
+// The only module that talks to Howler. Sounds come from art/audio/make_sounds.py.
+
+export type Sfx =
+  | 'click'
+  | 'place'
+  | 'hammer'
+  | 'complete'
+  | 'chop'
+  | 'mine'
+  | 'sword'
+  | 'bow'
+  | 'wolf_howl'
+  | 'raid_horn';
+
+export type Track = 'music_village' | 'music_winter' | 'music_raid';
+
+/** Shortest gap in ms between two plays, so a crowd does not turn into noise. */
+const MIN_GAP: Record<Sfx, number> = {
+  click: 40,
+  place: 100,
+  hammer: 380,
+  complete: 500,
+  chop: 520,
+  mine: 560,
+  sword: 220,
+  bow: 180,
+  wolf_howl: 6000,
+  raid_horn: 8000,
+};
+
+const FADE_MS = 1200;
+const SETTINGS_KEY = 'village-survival-audio';
+
+interface AudioSettings {
+  music: number; // 0 to 1
+  sfx: number; // 0 to 1
+  muted: boolean;
+}
+
+const DEFAULTS: AudioSettings = { music: 0.45, sfx: 0.7, muted: false };
+
+const loadSettings = (): AudioSettings => {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
+  } catch {
+    return DEFAULTS;
+  }
+};
+
+export const useAudioSettings = create<
+  AudioSettings & { change: (next: Partial<AudioSettings>) => void }
+>((set, get) => ({
+  ...loadSettings(),
+  change: (next) => {
+    set(next);
+    const { music, sfx, muted } = get();
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ music, sfx, muted }));
+    } catch {
+      // Private windows may refuse storage; the settings still apply this session
+    }
+    applyMusicVolume();
+  },
+}));
+
+const url = (name: string) => `${import.meta.env.BASE_URL}audio/${name}.wav`;
+
+const effects = new Map<Sfx, Howl>();
+const tracks = new Map<Track, Howl>();
+const lastPlayed = new Map<Sfx, number>();
+let currentTrack: Track | null = null;
+
+const musicVolume = () => {
+  const { music, muted } = useAudioSettings.getState();
+  return muted ? 0 : music;
+};
+
+function applyMusicVolume(): void {
+  if (currentTrack) tracks.get(currentTrack)?.volume(musicVolume());
+}
+
+export const playSfx = (name: Sfx): void => {
+  const { sfx, muted } = useAudioSettings.getState();
+  if (muted || sfx === 0) return;
+
+  const now = performance.now();
+  if (now - (lastPlayed.get(name) ?? -Infinity) < MIN_GAP[name]) return;
+  lastPlayed.set(name, now);
+
+  let howl = effects.get(name);
+  if (!howl) {
+    howl = new Howl({ src: [url(name)] });
+    effects.set(name, howl);
+  }
+  const id = howl.play();
+  howl.volume(sfx, id);
+  // A little pitch variation keeps repeated hits from sounding mechanical
+  howl.rate(0.93 + Math.random() * 0.14, id);
+};
+
+/** Crossfades to a looping track; does nothing if it is already playing. */
+export const playMusic = (name: Track): void => {
+  if (currentTrack === name) return;
+
+  const previous = currentTrack ? tracks.get(currentTrack) : undefined;
+  if (previous) {
+    previous.fade(previous.volume(), 0, FADE_MS);
+    previous.once('fade', () => {
+      if (tracks.get(currentTrack as Track) !== previous) previous.stop();
+    });
+  }
+
+  currentTrack = name;
+  let next = tracks.get(name);
+  if (!next) {
+    next = new Howl({ src: [url(name)], loop: true, volume: 0 });
+    tracks.set(name, next);
+  }
+  next.off('fade');
+  if (!next.playing()) next.play();
+  next.fade(0, musicVolume(), FADE_MS);
+};

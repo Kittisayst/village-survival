@@ -1,3 +1,4 @@
 | Date | File | Status | ສະຫຼຸບ 1 ແຖວ |
 |------|------|--------|----------------|
 | 2026-12-01 | [2026-12-01-3d-assets-phase-5-1.md](2026-12-01-3d-assets-phase-5-1.md) | done | ສ້າງ assets 3D ທັງໝົດຂອງ Phase 5.1 ດ້ວຍ Blender |
+| 2026-12-01 | [2026-12-01-audio-phase-5-2.md](2026-12-01-audio-phase-5-2.md) | done | ເພງ BGM, ສຽງ SFX ແລະ ປຸ່ມປັບສຽງ (Phase 5.2) |
