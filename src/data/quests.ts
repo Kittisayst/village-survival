@@ -9,6 +9,8 @@ export interface Quest {
   hint: string;
   goal: number;
   progress: (s: GameState) => number;
+  /** Buildings that appear in the build panel once this quest is reached. */
+  unlocks?: BuildingType[];
 }
 
 const built = (s: GameState, type: BuildingType) =>
@@ -36,6 +38,7 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'lodge',
+    unlocks: ['hunting_lodge'],
     title: 'ສ້າງໂຮງລ່າສັດ',
     hint: 'ກົດ "ສ້າງ" ແລ້ວເລືອກໂຮງລ່າສັດ (ໄມ້ 25) ແລ້ວວາງ. ຊາວບ້ານຈະຂົນໄມ້ມາສ້າງ',
     goal: 1,
@@ -57,10 +60,19 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'house',
+    unlocks: ['house'],
     title: 'ສ້າງເຮືອນພັກ',
     hint: 'ຄົນບໍ່ມີເຮືອນຈະນອນອ້ອມກອງໄຟ ແລະ ໜາວໃນລະດູໜາວ',
     goal: 1,
     progress: (s) => built(s, 'house'),
+  },
+  {
+    id: 'woodcutter',
+    unlocks: ['woodcutter'],
+    title: 'ສ້າງໂຮງຕັດຟືນ',
+    hint: 'ໄມ້ 35, ຫີນ 10. ສ້າງແລ້ວ ກົດໃສ່ເພື່ອຈ້າງຄົນຕັດໄມ້ ຂົນໄມ້ເຂົ້າສາງ ແລະ ຜ່າຟືນ',
+    goal: 1,
+    progress: (s) => built(s, 'woodcutter'),
   },
   {
     id: 'miner',
@@ -71,6 +83,7 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'barracks',
+    unlocks: ['barracks'],
     title: 'ສ້າງຄ້າຍທະຫານ',
     hint: 'ໄມ້ 60 ແລະ ຫີນ 40. ໂຈນຈະບຸກຄັ້ງທຳອິດໃນມື້ 10',
     goal: 1,
@@ -85,6 +98,7 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'tower',
+    unlocks: ['watchtower', 'wall'],
     title: 'ສ້າງຫໍຄອຍຍິງທະນູ',
     hint: 'ຫໍຄອຍຍິງສັດຕູໃຫ້ອັດຕະໂນມັດ',
     goal: 1,
@@ -92,6 +106,7 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'farm',
+    unlocks: ['farm'],
     title: 'ສ້າງໄຮ່ນາ',
     hint: 'ອາຫານທີ່ໝັ້ນຄົງກວ່າການລ່າ (ແຕ່ຢຸດໃນລະດູໜາວ). ຢ່າລືມຈ້າງຊາວນາ',
     goal: 1,
@@ -100,7 +115,7 @@ export const QUESTS: Quest[] = [
   {
     id: 'firewood',
     title: 'ກຽມຟືນ 60 ກ່ອນລະດູໜາວ',
-    hint: 'ສ້າງໂຮງຕັດຟືນ ແລະ ຈ້າງຄົນຕັດໄມ້. ລະດູໜາວເລີ່ມມື້ 16',
+    hint: 'ໃຫ້ຄົນຕັດໄມ້ເຮັດວຽກຢູ່ໂຮງຕັດຟືນ. ລະດູໜາວເລີ່ມມື້ 16',
     goal: 60,
     progress: (s) => s.resources.firewood,
   },
@@ -122,3 +137,17 @@ export const QUESTS: Quest[] = [
 
 /** The first quest not yet completed, or undefined when all are done. */
 export const currentQuest = (done: string[]) => QUESTS.find((q) => !done.includes(q.id));
+
+/**
+ * Buildings the player may choose: those of every quest reached so far, plus any
+ * type the village already has. Everything opens once the quests are finished.
+ */
+export const isUnlocked = (
+  type: BuildingType,
+  done: string[],
+  owned: BuildingType[]
+): boolean => {
+  const current = currentQuest(done);
+  if (!current || owned.includes(type)) return true;
+  return QUESTS.slice(0, QUESTS.indexOf(current) + 1).some((q) => q.unlocks?.includes(type));
+};

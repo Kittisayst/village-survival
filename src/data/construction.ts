@@ -30,6 +30,21 @@ export const MATERIAL_NODE: Partial<Record<ResourceType, NatureNodeEntity['type'
 
 export const isMaterialNode = (type: NatureNodeEntity['type']): boolean => type !== 'berry';
 
+/**
+ * Seconds one villager needs to build a whole site, at 1x speed. People working
+ * together add up: two builders take half as long. Change build times here only.
+ */
+const BUILD_SECONDS_BUILDER = 80;
+const BUILD_SECONDS_OTHER = 333;
+/** The first campfire is quick, so a new village gets going: 6 people take 15 seconds. */
+const BUILD_SECONDS_CAMPFIRE = 90;
+
+export const buildSeconds = (job: JobType, site: BuildingEntity): number => {
+  // A campfire with hallProgress is being upgraded, which takes the normal time
+  if (site.type === 'campfire' && site.hallProgress === undefined) return BUILD_SECONDS_CAMPFIRE;
+  return job === 'builder' ? BUILD_SECONDS_BUILDER : BUILD_SECONDS_OTHER;
+};
+
 export const materialsFor = (type: BuildingType): Partial<Resources> =>
   type === 'campfire' ? { wood: CAMPFIRE_BUILD_WOOD } : BUILDINGS_CONFIG[type].levels[0].cost;
 

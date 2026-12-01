@@ -22,6 +22,7 @@ import {
   HAUL_LOAD,
   MATERIAL_GATHER_SECONDS,
   MATERIAL_NODE,
+  buildSeconds,
   isMaterialNode,
   keepsPouch,
   materialLines,
@@ -229,11 +230,15 @@ export class VillagerAIManager {
           }
           v.state = 'WORK';
           v.workTimer = 0;
+          v.constructing = false;
           // Aiming at a deer stays quick; deer supply already limits hunting
           const paced = v.targetType === 'building' || v.targetType === 'nature';
-          v.workDuration = this.isGatheringMaterial(v)
-            ? MATERIAL_GATHER_SECONDS
-            : jobCfg.workDuration * (paced ? WORK_PACE : 1);
+          const site = this.siteOf(v);
+          v.workDuration = site
+            ? buildSeconds(v.job, site)
+            : this.isGatheringMaterial(v)
+              ? MATERIAL_GATHER_SECONDS
+              : jobCfg.workDuration * (paced ? WORK_PACE : 1);
           v.statusText = this.getWorkingLabel(v);
         }
         break;
@@ -248,7 +253,9 @@ export class VillagerAIManager {
         const summerBoost =
           state.season === 'summer' && v.job === 'farmer' ? 1.2 : 1.0;
 
+        const before = v.workTimer;
         v.workTimer += dt * summerBoost;
+        if (this.buildProgress(v, before)) break;
         if (v.workTimer >= v.workDuration) {
           v.workTimer = 0;
           this.completeWorkCycle(v);
@@ -967,10 +974,51 @@ export class VillagerAIManager {
     return true;
   }
 
+  /** The building site this villager is working on, if that is what they are doing. */
+  private siteOf(v: VillagerEntity): BuildingEntity | undefined {
+    if (v.targetType !== 'building') return undefined;
+    const b = useGameStore.getState().buildings.find((item) => item.id === v.targetEntityId);
+    return b && isBuildSite(b) ? b : undefined;
+  }
+
   private isGatheringMaterial(v: VillagerEntity): boolean {
     if (v.targetType !== 'nature') return false;
     const node = useGameStore.getState().natureNodes.find((n) => n.id === v.targetEntityId);
     return !!node && isMaterialNode(node.type);
+  }
+
+  /**
+   * Add a site's progress bit by bit as the work cycle runs, so its bar moves.
+   * True when this villager's building work is over.
+   */
+  private buildProgress(v: VillagerEntity, before: number): boolean {
+    const state = useGameStore.getState();
+    const site =
+      v.targetType === 'building'
+        ? state.buildings.find((b) => b.id === v.targetEntityId)
+        : undefined;
+
+    if (!site || !isBuildSite(site)) {
+      if (!v.constructing) return false;
+      // Someone else finished it
+      this.resetToIdle(v, 'ວຽກສຳເລັດແລ້ວ');
+      return true;
+    }
+    v.constructing = true;
+
+    // One work cycle on a site is the whole building, so the percent follows the timer
+    const done = (timer: number) => Math.floor(100 * Math.min(1, timer / v.workDuration));
+    const gain = done(v.workTimer) - done(before);
+    if (gain <= 0) return false;
+
+    if (state.advanceBuildingConstruction(site.id, gain)) {
+      const builtType = site.hallProgress !== undefined ? 'town_hall' : site.type;
+      this.resetToIdle(v, `ສ້າງ ${BUILDINGS_CONFIG[builtType].nameLao} ສຳເລັດແລ້ວ!`);
+      return true;
+    }
+    const progress = site.hallProgress ?? site.constructionProgress;
+    v.statusText = `ກຳລັງກໍ່ສ້າງ (${Math.min(100, progress + gain)}%)`;
+    return false;
   }
 
   private completeWorkCycle(v: VillagerEntity): void {
@@ -1015,18 +1063,8 @@ export class VillagerAIManager {
         return;
       }
 
-      if (isBuildSite(b)) {
-        const progressGain = v.job === 'builder' ? 25 : 15;
-        const finished = state.advanceBuildingConstruction(b.id, progressGain);
-        if (finished) {
-          const builtType = b.hallProgress !== undefined ? 'town_hall' : b.type;
-          this.resetToIdle(v, `ສ້າງ ${BUILDINGS_CONFIG[builtType].nameLao} ສຳເລັດແລ້ວ!`);
-        } else {
-          const progress = b.hallProgress ?? b.constructionProgress;
-          v.statusText = `ກຳລັງກໍ່ສ້າງ (${Math.min(100, progress + progressGain)}%)`;
-        }
-        return;
-      }
+      // Sites gain progress while the work is going on
+      if (isBuildSite(b)) return;
 
       // Repairing damaged building
       if (v.job === 'builder' && b.hp < b.maxHp) {
@@ -1246,6 +1284,7 @@ export class VillagerAIManager {
   private resetToIdle(v: VillagerEntity, statusText: string): void {
     // Whatever is in the pouch stays there; only the claim on the site is freed
     this.dropHaul(v);
+    v.constructing = false;
     v.state = 'IDLE';
     v.path = [];
     v.targetEntityId = undefined;

@@ -9,6 +9,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { costEntries } from '../../utils/cost';
 import { materialsFor } from '../../data/construction';
+import { currentQuest, isUnlocked } from '../../data/quests';
 import { BuildingThumb } from './BuildingThumb';
 
 /** Right-hand list of everything that can be built right now. */
@@ -19,6 +20,7 @@ export const BuildPanel: React.FC = () => {
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const buildings = useGameStore((s) => s.buildings);
+  const questsDone = useGameStore((s) => s.questsDone);
 
   // Before the village is founded the campfire is the only thing that can be built
   const founded = isFounded(buildings);
@@ -29,9 +31,16 @@ export const BuildPanel: React.FC = () => {
   // Out of the way while the player chooses a spot
   if (isQuestOpen || selectedBuildType) return null;
 
-  const options = BUILDING_LIST.filter((b) =>
+  const buildable = BUILDING_LIST.filter((b) =>
     founded ? b.type !== 'town_hall' && b.type !== 'campfire' : b.type === 'campfire'
   );
+  // Buildings open one quest at a time, with the one being asked for on top
+  const wanted = founded ? currentQuest(questsDone)?.unlocks ?? [] : [];
+  const owns = buildings.map((b) => b.type);
+  const options = buildable
+    .filter((b) => !founded || isUnlocked(b.type, questsDone, owns))
+    .sort((a, b) => Number(wanted.includes(b.type)) - Number(wanted.includes(a.type)));
+  const locked = buildable.length - options.length;
 
   return (
     <aside
@@ -86,6 +95,11 @@ export const BuildPanel: React.FC = () => {
 
                 <span className="flex-1 min-w-0">
                   <span className="block text-base font-light">{b.nameLao}</span>
+                  {wanted.includes(b.type) && (
+                    <span className="inline-block px-1.5 rounded bg-amber-400 text-slate-900 text-xs font-semibold">
+                      ພາລະກິດຕອນນີ້
+                    </span>
+                  )}
                   <span className="block text-xs">
                     {cost.map((c) => (
                       <span key={c.type} className="mr-2 whitespace-nowrap text-slate-200">
@@ -105,6 +119,11 @@ export const BuildPanel: React.FC = () => {
             </li>
           );
         })}
+        {locked > 0 && (
+          <li className="text-center text-xs text-slate-400 py-2">
+            ອີກ {locked} ອາຄານ ຈະເປີດຕາມພາລະກິດ
+          </li>
+        )}
       </ul>
     </aside>
   );
