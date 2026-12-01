@@ -1,3 +1,4 @@
+import { populationCap } from '../../data/housing';
 import React from 'react';
 import {
   Anvil,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { BUILDINGS_CONFIG, isFounded } from '../../data/buildingsConfig';
+import { isFounded } from '../../data/buildingsConfig';
 import { ResourceType, Season } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import { Countdowns } from './Countdowns';
@@ -148,11 +149,7 @@ const Actions: React.FC = () => {
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
 
   const founded = isFounded(buildings);
-  const maxPopulation = buildings.reduce((total, b) => {
-    if (!b.isConstructed) return total;
-    const level = BUILDINGS_CONFIG[b.type].levels.find((l) => l.level === b.level);
-    return total + (level?.housingCapacity ?? 0);
-  }, 0);
+  const maxPopulation = populationCap(buildings);
 
   const side =
     'pointer-events-auto hud-ink flex flex-col items-center min-w-16 rounded-lg text-white cursor-pointer hover:text-amber-200';

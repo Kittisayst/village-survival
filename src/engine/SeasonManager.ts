@@ -79,7 +79,6 @@ export class SeasonManager {
     }
 
     if (dayChanged) {
-      this.checkDailyPopulationGrowth();
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
       replenishDeer(nextSeason);
       useGameStore.getState().checkVictoryOrDefeat();
@@ -93,29 +92,6 @@ export class SeasonManager {
     if (day <= 10) return 'summer';
     if (day <= 15) return 'autumn';
     return 'winter';
-  }
-
-  /**
-   * Phase 3.4: Automatic Population Growth
-   * At the start of a new day, if there is spare housing capacity and surplus food (>= 75),
-   * a new villager immigrates to the village automatically.
-   */
-  private checkDailyPopulationGrowth(): void {
-    const state = useGameStore.getState();
-    const maxPop = state.getMaxPopulation();
-
-    if (
-      state.villagers.length < maxPop &&
-      state.resources.food >= 75 &&
-      state.season !== 'winter'
-    ) {
-      const res = state.recruitVillager(true);
-      if (res.ok && res.name) {
-        useUIStore
-          .getState()
-          .showNotification(`🎉 ຊາວບ້ານໃໝ່ (${res.name}) ໄດ້ຍ້າຍເຂົ້າມາຢູ່ໃນໝູ່ບ້ານ!`);
-      }
-    }
   }
 }
 

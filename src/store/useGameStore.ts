@@ -1,4 +1,5 @@
-import { homeCapacity, residentsOf } from '../data/housing';
+import { homeCapacity, populationCap, residentsOf } from '../data/housing';
+import { FIRST_VISIT_DAY } from '../data/visits';
 import { isFighter } from '../data/jobsConfig';
 import { create } from 'zustand';
 import {
@@ -15,6 +16,7 @@ import {
   ResourceType,
   Season,
   VillagerEntity,
+  WandererEntity,
 } from '../types/game.types';
 import {
   BUILDINGS_CONFIG,
@@ -51,6 +53,11 @@ export interface GameState {
   enemies: EnemyEntity[];
   deer: DeerEntity[];
   questsDone: string[];
+  wanderers: WandererEntity[];
+  /** The next day a stranger may turn up. */
+  nextVisitDay: number;
+  /** How many strangers have been taken in. */
+  welcomed: number;
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -83,7 +90,6 @@ export interface GameState {
   depositResource: (resource: ResourceType, amount: number) => void;
   consumeResource: (resource: ResourceType, amount: number) => number;
   markNaturePriority: (nodeId: string) => void;
-  changeJobCount: (targetJob: JobType, delta: 1 | -1) => { ok: boolean; reason?: string };
   setVillagerJob: (villagerId: string, job: JobType) => { ok: boolean; reason?: string };
   assignWorker: (
     buildingId: string,
@@ -93,7 +99,8 @@ export interface GameState {
   releaseWorker: (villagerId: string) => void;
   assignResident: (buildingId: string, villagerId: string) => { ok: boolean; reason?: string };
   removeResident: (villagerId: string) => void;
-  recruitVillager: (freeAutoGrowth?: boolean) => { ok: boolean; reason?: string; name?: string };
+  /** A villager name nobody in `used` has. */
+  freeName: (used: string[]) => string;
   removeDeadVillager: (villagerId: string) => void;
   spawnEnemy: (type: EnemyType, worldX: number, worldZ: number) => EnemyEntity;
   spawnBanditWave: (customCount?: number, includeBoss?: boolean) => string;
@@ -149,6 +156,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   enemies: [],
   deer: [],
   questsDone: [],
+  wanderers: [],
+  nextVisitDay: FIRST_VISIT_DAY,
+  welcomed: 0,
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -214,6 +224,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       enemies: [],
       deer: makeDeer(MAX_DEER),
       questsDone: [],
+      wanderers: [],
+      nextVisitDay: FIRST_VISIT_DAY,
+      welcomed: 0,
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
@@ -240,15 +253,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     return true;
   },
 
-  getMaxPopulation: () => {
-    const state = get();
-    return state.buildings.reduce((acc, b) => {
-      if (!b.isConstructed) return acc;
-      const cfg = BUILDINGS_CONFIG[b.type];
-      const lvl = cfg.levels.find((l) => l.level === b.level);
-      return acc + (lvl?.housingCapacity ?? 0);
-    }, 0);
-  },
+  getMaxPopulation: () => populationCap(get().buildings),
 
   getHighestBarracksLevel: () => {
     const state = get();
@@ -579,34 +584,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ priorityNatureIds: [...state.priorityNatureIds, nodeId] });
   },
 
-  changeJobCount: (targetJob, delta) => {
-    const state = get();
-    if (delta === 1) {
-      if (targetJob === 'laborer') return { ok: true };
-      const reqLvl = JOBS_CONFIG[targetJob].requiresBarracksLevel;
-      if (reqLvl && state.getHighestBarracksLevel() < reqLvl) {
-        return {
-          ok: false,
-          reason: `ຕ້ອງສ້າງ/ອັບເກດ ຄ້າຍທະຫານ (Barracks) ເປັນ Lv.${reqLvl} ກ່ອນ ເພື່ອຝຶກ ${JOBS_CONFIG[targetJob].nameLao}!`,
-        };
-      }
-
-      const laborer = state.villagers.find((v) => v.job === 'laborer');
-      if (!laborer) {
-        return {
-          ok: false,
-          reason: 'ບໍ່ມີແຮງງານທົ່ວໄປ (Laborer) ວ່າງ! ກະລຸນາຫຼຸດຈຳນວນອາຊີບອື່ນລົງກ່ອນ.',
-        };
-      }
-      return get().setVillagerJob(laborer.id, targetJob);
-    } else {
-      if (targetJob === 'laborer') return { ok: false };
-      const worker = state.villagers.find((v) => v.job === targetJob);
-      if (!worker) return { ok: false };
-      return get().setVillagerJob(worker.id, 'laborer');
-    }
-  },
-
   setVillagerJob: (villagerId, job) => {
     const state = get();
     const reqLvl = JOBS_CONFIG[job].requiresBarracksLevel;
@@ -717,58 +694,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     get().setVillagerJob(villagerId, 'laborer');
   },
 
-  recruitVillager: (freeAutoGrowth = false) => {
-    const state = get();
-    const maxPopulation = state.getMaxPopulation();
-
-    if (state.villagers.length >= maxPopulation) {
-      return {
-        ok: false,
-        reason: 'ບ່ອນພັກເຕັມແລ້ວ! ກະລຸນາສ້າງ ຫຼື ອັບເກດເຮືອນພັກ (House) ເພີ່ມ.',
-      };
-    }
-
-    const foodCost = freeAutoGrowth ? 15 : 30;
-    if (state.resources.food < foodCost) {
-      return {
-        ok: false,
-        reason: `ຕ້ອງການອາຫານ ${foodCost} ໜ່ວຍ ເພື່ອຮັບຊາວບ້ານໃໝ່!`,
-      };
-    }
-
-    const idx = state.villagers.length;
-    const name = LAO_NAMES[idx % LAO_NAMES.length];
-    const angle = Math.random() * Math.PI * 2;
-    const newVillager: VillagerEntity = {
-      id: `v_${Date.now()}_${idx}`,
-      name,
-      job: 'laborer',
-      x: Math.cos(angle) * 2.5,
-      z: Math.sin(angle) * 2.5,
-      rotationY: 0,
-      hp: 100,
-      maxHp: 100,
-      hunger: 100,
-      warmth: 100,
-      state: 'IDLE',
-      statusText: 'ຫາກໍຍ້າຍເຂົ້າມາໃໝ່',
-      path: [],
-      workTimer: 0,
-      workDuration: 2,
-      carryingAmount: 0,
-      attackCooldown: 0,
-    };
-
-    set({
-      resources: {
-        ...state.resources,
-        food: state.resources.food - foodCost,
-      },
-      villagers: [...state.villagers, newVillager],
-    });
-
-    return { ok: true, name };
-  },
+  freeName: (used) =>
+    LAO_NAMES.find((name) => !used.includes(name)) ??
+    `${LAO_NAMES[used.length % LAO_NAMES.length]} ${used.length}`,
 
   removeDeadVillager: (villagerId) => {
     set((state) => ({

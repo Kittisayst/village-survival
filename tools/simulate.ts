@@ -12,6 +12,7 @@ import { combatSystem } from '../src/engine/CombatSystem';
 import { seasonManager } from '../src/engine/SeasonManager';
 import { villagerAI } from '../src/engine/VillagerAI';
 import { updateDeer } from '../src/engine/Wildlife';
+import { acceptWanderer, updateWanderers } from '../src/engine/Wanderers';
 import { availableFor, workersAt, workplaceSlots } from '../src/data/workplaces';
 import { useGameStore } from '../src/store/useGameStore';
 import { BuildingType, JobType, VillagerEntity } from '../src/types/game.types';
@@ -29,18 +30,18 @@ const STRATEGIES: Record<string, Strategy> = {
   // Never touches anything after placing the campfire
   idle: { build: [], jobs: [] },
   economy: {
-    build: ['hunting_lodge', 'house', 'farm', 'woodcutter', 'house', 'farm', 'house', 'farm', 'watchtower'],
+    build: ['hunting_lodge', 'house', 'workshop', 'farm', 'woodcutter', 'quarry', 'house', 'farm', 'house', 'farm', 'watchtower'],
     jobs: ['farmer', 'farmer', 'lumberjack', 'builder', 'miner', 'farmer', 'lumberjack', 'farmer'],
     upgrade: true,
   },
   defense: {
-    build: ['hunting_lodge', 'house', 'barracks', 'woodcutter', 'watchtower', 'house', 'farm', 'watchtower'],
+    build: ['hunting_lodge', 'house', 'workshop', 'quarry', 'barracks', 'woodcutter', 'watchtower', 'house', 'farm', 'watchtower'],
     jobs: ['farmer', 'lumberjack', 'builder', 'miner', 'soldier', 'soldier', 'farmer', 'soldier'],
     upgrade: true,
   },
   // A player who knows the game: many soldiers and towers, upgraded defences
   fortress: {
-    build: ['hunting_lodge', 'house', 'barracks', 'farm', 'watchtower', 'house', 'watchtower', 'woodcutter', 'house', 'watchtower', 'farm', 'house', 'watchtower'],
+    build: ['hunting_lodge', 'house', 'workshop', 'quarry', 'barracks', 'farm', 'watchtower', 'house', 'watchtower', 'woodcutter', 'house', 'watchtower', 'farm', 'house', 'watchtower'],
     jobs: ['farmer', 'builder', 'soldier', 'soldier', 'lumberjack', 'soldier', 'miner', 'soldier', 'farmer', 'soldier', 'soldier', 'soldier', 'soldier', 'soldier'],
     upgrade: true,
   },
@@ -76,6 +77,9 @@ function act(strategy: Strategy, queue: BuildingType[]) {
     if (placeNearCentre(next)) queue.shift();
   }
 
+  // Take in anyone who is waiting at the fire
+  for (const w of game().wanderers.filter((x) => x.status === 'waiting')) acceptWanderer(w.id);
+
   // Move people into houses, and post the two guards the quest asks for
   for (const home of game().buildings.filter((b) => homeCapacity(b) > 0)) {
     const homeless = game().villagers.filter((v) => !homeOf(v, game().buildings));
@@ -83,7 +87,7 @@ function act(strategy: Strategy, queue: BuildingType[]) {
     homeless.slice(0, room).forEach((v) => game().assignResident(home.id, v.id));
   }
   const center = game().buildings.find((b) => isVillageCenter(b) && b.isConstructed);
-  if (center && workersAt(game().villagers, center.id, 'guard').length < 2) {
+  if (center && game().welcomed > 0 && workersAt(game().villagers, center.id, 'guard').length < 2) {
     const free = availableFor(game().villagers, game().buildings, 'guard')[0];
     if (free) game().assignWorker(center.id, 'guard', free.id);
   }
@@ -96,16 +100,20 @@ function act(strategy: Strategy, queue: BuildingType[]) {
     if (free) game().assignWorker(lodge.id, job, free.id);
   }
 
-  // Hire towards the wanted mix as villagers become available
-  const have: Partial<Record<JobType, number>> = {};
-  game().villagers.forEach((v) => (have[v.job] = (have[v.job] ?? 0) + 1));
+  // Hire towards the wanted mix, at the buildings that give each job
   const want: Partial<Record<JobType, number>> = {};
   for (const job of strategy.jobs) {
     want[job] = (want[job] ?? 0) + 1;
-    if ((have[job] ?? 0) >= want[job]!) continue;
-    const spare = game().villagers.find((v) => v.job === 'laborer');
-    if (!spare) break;
-    if (game().setVillagerJob(spare.id, job).ok) have[job] = (have[job] ?? 0) + 1;
+    if (game().villagers.filter((v) => v.job === job).length >= want[job]!) continue;
+    const place = game().buildings.find(
+      (b) =>
+        b.isConstructed &&
+        workplaceSlots(b).some(
+          (s) => s.job === job && workersAt(game().villagers, b.id, job).length < s.slots
+        )
+    );
+    const free = availableFor(game().villagers, game().buildings, job)[0];
+    if (place && free) game().assignWorker(place.id, job, free.id);
   }
 
   if (strategy === STRATEGIES.fortress && queue.length === 0) {
@@ -150,6 +158,7 @@ function run(name: string, seed: number) {
     villagerAI.update(STEP);
     combatSystem.update(STEP);
     updateDeer(STEP);
+    updateWanderers(STEP);
     step++;
 
     const alive = new Set(game().villagers.map((v) => v.id));

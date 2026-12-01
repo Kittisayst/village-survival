@@ -11,6 +11,8 @@ export type BuildingType =
   | 'farm'
   | 'woodcutter'
   | 'hunting_lodge'
+  | 'workshop'
+  | 'quarry'
   | 'barracks'
   | 'watchtower'
   | 'wall';
@@ -113,6 +115,20 @@ export interface NatureNodeEntity {
   rotation: number;
 }
 
+/** A stranger who has come out of the forest and is not part of the village yet. */
+export interface WandererEntity {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  /** Where they came from, and where they return if turned away. */
+  entryX: number;
+  entryZ: number;
+  rotationY: number;
+  path: [number, number][];
+  status: 'arriving' | 'waiting' | 'leaving';
+}
+
 export interface VillagerEntity {
   id: string;
   name: string;
@@ -143,6 +159,8 @@ export interface VillagerEntity {
   pouchAmount?: number;
   /** The house this villager sleeps in; without one they sleep by the fire. */
   homeId?: string;
+  /** The last meal this villager sat down to. */
+  lastMeal?: string;
   /** Set while the current work is building a site. */
   constructing?: boolean;
   attackCooldown: number;

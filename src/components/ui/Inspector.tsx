@@ -10,8 +10,36 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
-import { JOB_LIST, JOBS_CONFIG } from '../../data/jobsConfig';
+import { employerOf } from '../../data/workplaces';
+import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import { VillagerEntity } from '../../types/game.types';
+import { JOBS_CONFIG } from '../../data/jobsConfig';
 import { BuildingPanel } from './BuildingPanel';
+
+/** A job belongs to a building, so it is shown here and changed there. */
+const JobSource: React.FC<{ villager: VillagerEntity }> = ({ villager }) => {
+  const employer = useGameStore((s) => employerOf(villager, s.buildings));
+  const selectBuilding = useUIStore((s) => s.selectBuilding);
+
+  return (
+    <div className="border-t border-slate-800 pt-3 space-y-1.5 text-xs">
+      <div className="flex items-center gap-1.5 text-slate-300 font-semibold">
+        <Briefcase className="w-3.5 h-3.5 text-amber-400" />
+        ອາຊີບ: {JOBS_CONFIG[villager.job].nameLao}
+      </div>
+      {employer ? (
+        <button
+          onClick={() => selectBuilding(employer.id)}
+          className="w-full min-h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer"
+        >
+          ເຮັດວຽກຢູ່ {BUILDINGS_CONFIG[employer.type].nameLao} (ກົດເພື່ອເປີດ)
+        </button>
+      ) : (
+        <p className="text-slate-400">ກົດໃສ່ອາຄານ ແລ້ວເພີ່ມຄົນ ເພື່ອໃຫ້ອາຊີບ.</p>
+      )}
+    </div>
+  );
+};
 
 export const Inspector: React.FC = () => {
   const selectedBuildingId = useUIStore((s) => s.selectedBuildingId);
@@ -29,7 +57,6 @@ export const Inspector: React.FC = () => {
   const enemies = useGameStore((s) => s.enemies);
   const priorityNatureIds = useGameStore((s) => s.priorityNatureIds);
   const markNaturePriority = useGameStore((s) => s.markNaturePriority);
-  const setVillagerJob = useGameStore((s) => s.setVillagerJob);
 
   const building = buildings.find((b) => b.id === selectedBuildingId);
   const natureNode = natureNodes.find((n) => n.id === selectedNatureId);
@@ -154,42 +181,7 @@ export const Inspector: React.FC = () => {
           )}
         </div>
 
-        {/* Direct Job Switcher */}
-        <div className="border-t border-slate-800 pt-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-300 font-semibold mb-2">
-            <Briefcase className="w-3.5 h-3.5 text-amber-400" />
-            ປ່ຽນອາຊີບໃຫ້ຊາວບ້ານຄົນນີ້:
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {JOB_LIST.filter((j) => j.job !== 'hunter' && j.job !== 'guard').map((j) => {
-              const active = villager.job === j.job;
-              return (
-                <button
-                  key={j.job}
-                  onClick={() => {
-                    const res = setVillagerJob(villager.id, j.job);
-                    if (res.ok) {
-                      showNotification(`ປ່ຽນອາຊີບ ${villager.name} ເປັນ ${j.nameLao}`);
-                    } else if (res.reason) {
-                      showNotification(res.reason);
-                    }
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition cursor-pointer ${
-                    active
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                      : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: j.color }}
-                  />
-                  <span className="truncate">{j.nameLao}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <JobSource villager={villager} />
       </aside>
     );
   }

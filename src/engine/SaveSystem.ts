@@ -1,3 +1,4 @@
+import { employerOf } from '../data/workplaces';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { GameState, useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
@@ -39,6 +40,9 @@ const SAVED_FIELDS = [
   'enemies',
   'deer',
   'questsDone',
+  'wanderers',
+  'nextVisitDay',
+  'welcomed',
   'priorityNatureIds',
 ] as const;
 
@@ -56,11 +60,23 @@ function parse(raw: string | null): SaveFile | null {
     // Saves from before deer existed: more wander in each morning
     s.deer ??= [];
     s.questsDone ??= [];
+    // Saves from before strangers came out of the forest
+    s.wanderers ??= [];
+    s.nextVisitDay ??= (s.year - 1) * 20 + s.day + 1;
+    s.welcomed ??= 0;
     // Sites saved before hauling existed had already paid for their materials
     for (const b of s.buildings) {
       if (b.isConstructed || b.delivered) continue;
       const paid = b.type !== 'campfire' || b.constructionProgress > 0;
       b.delivered = paid ? { ...materialsFor(b.type) } : {};
+    }
+    // Jobs come from buildings now: anyone without one is a general labourer again
+    for (const v of s.villagers) {
+      if (v.job === 'laborer' || employerOf(v, s.buildings)) continue;
+      v.job = 'laborer';
+      v.workplaceId = undefined;
+      v.maxHp = 100;
+      v.hp = Math.min(v.hp, 100);
     }
     const valid =
       SAVED_FIELDS.every((key) => s[key] !== undefined) &&

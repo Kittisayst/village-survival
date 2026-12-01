@@ -1,3 +1,4 @@
+import { employerOf } from '../data/workplaces';
 import {
   BUILDINGS_CONFIG,
   isActiveSite,
@@ -19,6 +20,13 @@ import { combatSystem } from './CombatSystem';
 import { PACE, WORK_PACE } from '../data/pace';
 import { isSleepTime } from '../data/restPose';
 import { homeOf } from '../data/housing';
+import {
+  HUNGER_PER_FOOD,
+  MEAL_FOOD,
+  MEAL_SECONDS,
+  STARVING_HUNGER,
+  mealAt,
+} from '../data/meals';
 import { MEAT_PER_DEER } from './Wildlife';
 import {
   HAUL_LOAD,
@@ -118,9 +126,8 @@ export class VillagerAIManager {
     if (v.state !== 'SEEKING_FOOD' && v.state !== 'SEEKING_WARMTH' && v.state !== 'COMBAT') {
       if (v.warmth < 28 && season === 'winter') {
         this.sendToWarmShelter(v);
-      } else if (v.hunger < 28 && useGameStore.getState().resources.food > 0) {
-        // With an empty store, keep working so someone can still bring food in
-        this.sendToEatFood(v);
+      } else {
+        this.checkForMeal(v);
       }
     }
 
@@ -181,17 +188,13 @@ export class VillagerAIManager {
       case 'SEEKING_FOOD': {
         const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
         if (arrived) {
+          this.faceCenter(v);
           v.workTimer += dt;
-          v.statusText = '🍲 ກຳລັງກິນອາຫານເພີ່ມພະລັງ...';
-          if (v.workTimer >= 1.2) {
-            const eaten = useGameStore.getState().consumeResource('food', 6);
-            if (eaten > 0) {
-              v.hunger = Math.min(100, v.hunger + eaten * 14);
-              this.resetToIdle(v, 'ກິນອາຫານອີ່ມແລ້ວ');
-            } else {
-              v.workTimer = 0;
-              this.resetToIdle(v, '⚠️ ອາຫານໃນສາງໝົດ!');
-            }
+          v.statusText = '🍲 ກຳລັງກິນເຂົ້າ...';
+          if (v.workTimer >= MEAL_SECONDS) {
+            const eaten = useGameStore.getState().consumeResource('food', MEAL_FOOD);
+            v.hunger = Math.min(100, v.hunger + eaten * HUNGER_PER_FOOD);
+            this.resetToIdle(v, eaten > 0 ? 'ກິນເຂົ້າແລ້ວ' : '⚠️ ອາຫານໃນສາງໝົດ!');
           }
         }
         break;
@@ -369,10 +372,13 @@ export class VillagerAIManager {
     }
   }
 
-  /** Walk to a seat around the campfire, or in front of the Town Hall. */
-  private sendToCampfire(v: VillagerEntity, slot: number): boolean {
+  /** The way to a seat around the campfire, or in front of the Town Hall. */
+  private seatPath(
+    v: VillagerEntity,
+    slot: number
+  ): { path: [number, number][]; centerId: string } | null {
     const center = useGameStore.getState().buildings.find(isVillageCenter);
-    if (!center) return false;
+    if (!center) return null;
 
     const [cx, cz] = gridManager.gridToWorldCenter(
       center.gridX,
@@ -392,12 +398,22 @@ export class VillagerAIManager {
 
     const [gx, gz] = gridManager.worldToGrid(x, z);
     const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
-    if (!path) return false;
+    if (!path) return null;
+    return {
+      path: gridManager.isWalkableWorld(x, z) ? [...path, [x, z]] : path,
+      centerId: center.id,
+    };
+  }
 
-    v.path = gridManager.isWalkableWorld(x, z) ? [...path, [x, z]] : path;
+  /** Walk to a seat at the village fire to rest. */
+  private sendToCampfire(v: VillagerEntity, slot: number): boolean {
+    const seat = this.seatPath(v, slot);
+    if (!seat) return false;
+
+    v.path = seat.path;
     this.dropHaul(v);
     v.state = 'GATHERING';
-    v.targetEntityId = center.id;
+    v.targetEntityId = seat.centerId;
     v.targetType = 'building';
     v.workTimer = 0;
     v.statusText = '🔥 ກຳລັງໄປອ້ອມກອງໄຟ';
@@ -525,35 +541,26 @@ export class VillagerAIManager {
     return best;
   }
 
-  private sendToEatFood(v: VillagerEntity): void {
+  /** Sit down to a meal that is being served, or eat at once if starving. */
+  private checkForMeal(v: VillagerEntity): void {
     const state = useGameStore.getState();
-    const shelter =
-      this.findNearestBuilding(
-        v,
-        state.buildings.filter(
-          (b) => (isVillageCenter(b) || b.type === 'house') && b.isConstructed
-        )
-      ) ?? state.buildings[0];
+    // With an empty store, keep working so someone can still bring food in
+    if (state.resources.food <= 0 || !isFounded(state.buildings)) return;
 
-    if (shelter) {
-      v.path =
-        gridManager.findPathWorld(
-          v.x,
-          v.z,
-          shelter.gridX,
-          shelter.gridZ,
-          shelter.size[0],
-          shelter.size[1]
-        ) ?? [];
-      v.targetEntityId = shelter.id;
-      v.targetType = 'storage';
-    } else {
-      v.path = [];
-    }
+    const meal = mealAt(state.timeOfDay, state.day, state.year);
+    const due = meal !== null && v.lastMeal !== meal;
+    if (!due && v.hunger >= STARVING_HUNGER) return;
 
+    const seat = this.seatPath(v, state.villagers.indexOf(v));
+    if (!seat) return;
+    if (meal) v.lastMeal = meal;
+    v.path = seat.path;
+    this.dropHaul(v);
     v.state = 'SEEKING_FOOD';
+    v.targetEntityId = seat.centerId;
+    v.targetType = 'storage';
     v.workTimer = 0;
-    v.statusText = '🍲 ຫິວເຂົ້າ! ກຳລັງຍ່າງໄປກິນອາຫານ...';
+    v.statusText = '🍲 ກຳລັງໄປກິນເຂົ້າ';
   }
 
   private sendToWarmShelter(v: VillagerEntity): void {
@@ -618,6 +625,12 @@ export class VillagerAIManager {
 
   private assignTaskForJob(v: VillagerEntity): void {
     const state = useGameStore.getState();
+
+    // A job lasts only as long as the building that gives it
+    if (v.job !== 'laborer' && !employerOf(v, state.buildings)) {
+      state.setVillagerJob(v.id, 'laborer');
+      return;
+    }
 
     // Until the first campfire is lit, everyone works on it
     const unlit = state.buildings.find((b) => b.type === 'campfire' && !b.isConstructed);
@@ -767,10 +780,7 @@ export class VillagerAIManager {
 
     // 5. Hunter: stalk the deer nearest the lodge, or wait there for more
     if (v.job === 'hunter') {
-      if (workplace?.type !== 'hunting_lodge') {
-        state.setVillagerJob(v.id, 'laborer');
-        return;
-      }
+      if (!workplace) return;
       if (this.stalkDeer(v, workplace)) return;
 
       const [wx, wz] = gridManager.gridToWorldCenter(

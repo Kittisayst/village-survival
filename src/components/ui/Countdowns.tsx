@@ -1,6 +1,6 @@
 import React from 'react';
 import { useGameStore } from '../../store/useGameStore';
-import { isRaidDay } from '../../data/wavesConfig';
+import { FIRST_RAID_DAY, isRaidDay } from '../../data/wavesConfig';
 import { DAYS_PER_YEAR, seasonManager } from '../../engine/SeasonManager';
 
 /** How many days ahead a threat starts being counted down. */
@@ -38,6 +38,7 @@ export const Countdowns: React.FC = () => {
 
   const winter = season === 'winter' ? null : daysUntilWinter(day);
   const raid = daysUntilRaid(year, day);
+  const wolf = raid !== null && (year - 1) * DAYS_PER_YEAR + day + raid === FIRST_RAID_DAY;
 
   return (
     <>
@@ -45,7 +46,7 @@ export const Countdowns: React.FC = () => {
         <Chip className="bg-sky-950 border-sky-500 text-sky-200">❄️ ໜາວໃນອີກ {winter} ມື້</Chip>
       )}
       {raid !== null && (
-        <Chip className="bg-rose-950 border-rose-500 text-rose-200">🏴‍☠️ ໂຈນບຸກໃນອີກ {raid} ມື້</Chip>
+        <Chip className="bg-rose-950 border-rose-500 text-rose-200">{wolf ? '🐺 ໝາປ່າ' : '🏴‍☠️ ໂຈນບຸກ'}ໃນອີກ {raid} ມື້</Chip>
       )}
     </>
   );

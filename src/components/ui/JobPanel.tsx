@@ -1,9 +1,9 @@
 import React from 'react';
-import { Users, Plus, Minus, UserPlus, X } from 'lucide-react';
+import { Users, X } from 'lucide-react';
 import { JOB_LIST } from '../../data/jobsConfig';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import { populationCap } from '../../data/housing';
 
 export const JobPanel: React.FC = () => {
   const isJobPanelOpen = useUIStore((s) => s.isJobPanelOpen);
@@ -14,17 +14,10 @@ export const JobPanel: React.FC = () => {
 
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
-  const changeJobCount = useGameStore((s) => s.changeJobCount);
-  const recruitVillager = useGameStore((s) => s.recruitVillager);
 
   if (!isJobPanelOpen) return null;
 
-  const maxPopulation = buildings.reduce((acc, b) => {
-    if (!b.isConstructed) return acc;
-    const cfg = BUILDINGS_CONFIG[b.type];
-    const lvl = cfg.levels.find((l) => l.level === b.level);
-    return acc + (lvl?.housingCapacity ?? 0);
-  }, 0);
+  const maxPopulation = populationCap(buildings);
 
   const laborerCount = villagers.filter((v) => v.job === 'laborer').length;
 
@@ -35,7 +28,7 @@ export const JobPanel: React.FC = () => {
         <div className="flex items-center gap-2">
           <Users className="w-4 h-4 text-amber-400" />
           <h3 className="font-bold text-sm text-amber-300">
-            ຈັດການອາຊີບຊາວບ້ານ ({villagers.length}/{maxPopulation})
+            ຊາວບ້ານ ({villagers.length}/{maxPopulation})
           </h3>
         </div>
         <button
@@ -53,88 +46,32 @@ export const JobPanel: React.FC = () => {
         <span className="font-bold text-sm text-sky-300">{laborerCount} ຄົນ</span>
       </div>
 
-      {/* Job Assignment Controls (+ / -) */}
-      <div className="space-y-2">
-        {JOB_LIST.filter((j) => !['laborer', 'hunter', 'guard'].includes(j.job)).map((jobCfg) => {
+      {/* How many hold each job; jobs are given at buildings */}
+      <div className="space-y-1">
+        {JOB_LIST.filter((j) => j.job !== 'laborer').map((jobCfg) => {
           const count = villagers.filter((v) => v.job === jobCfg.job).length;
+          if (count === 0) return null;
           return (
             <div
               key={jobCfg.job}
-              className="flex items-center justify-between bg-slate-800/75 border border-slate-700/60 px-3 py-2 rounded-xl"
-              title={jobCfg.description}
+              className="flex items-center gap-2.5 bg-slate-800/75 border border-slate-700/60 px-3 py-1.5 rounded-xl text-xs"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className="w-3 h-3 rounded-full shrink-0 shadow-sm"
-                  style={{ backgroundColor: jobCfg.color }}
-                />
-                <div className="truncate">
-                  <div className="text-xs font-bold text-slate-100 truncate">
-                    {jobCfg.nameLao}
-                  </div>
-                  <div className="text-xs text-slate-400 truncate">
-                    {jobCfg.description}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                <button
-                  onClick={() => {
-                    const res = changeJobCount(jobCfg.job, -1);
-                    if (!res.ok && res.reason) showNotification(res.reason);
-                  }}
-                  disabled={count <= 0}
-                  aria-label={`ຫຼຸດ ${jobCfg.nameLao}`}
-                  className={`w-8 h-8 flex items-center justify-center rounded-lg border transition cursor-pointer ${
-                    count > 0
-                      ? 'bg-slate-700 hover:bg-slate-600 border-slate-500 text-slate-100'
-                      : 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed'
-                  }`}
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-
-                <span className="w-6 text-center font-bold text-xs text-amber-300">
-                  {count}
-                </span>
-
-                <button
-                  onClick={() => {
-                    const res = changeJobCount(jobCfg.job, 1);
-                    if (!res.ok && res.reason) showNotification(res.reason);
-                  }}
-                  disabled={laborerCount <= 0}
-                  aria-label={`ເພີ່ມ ${jobCfg.nameLao}`}
-                  className={`w-8 h-8 flex items-center justify-center rounded-lg border transition cursor-pointer ${
-                    laborerCount > 0
-                      ? 'bg-emerald-600/80 hover:bg-emerald-500 border-emerald-400/60 text-white'
-                      : 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed'
-                  }`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <span
+                className="w-3 h-3 rounded-full shrink-0"
+                style={{ backgroundColor: jobCfg.color }}
+              />
+              <span className="flex-1">{jobCfg.nameLao}</span>
+              <span className="font-bold text-amber-300 tabular-nums">{count}</span>
             </div>
           );
         })}
+        <p className="text-xs text-slate-400">ກົດໃສ່ອາຄານ ແລ້ວເພີ່ມຄົນ ເພື່ອໃຫ້ອາຊີບ.</p>
       </div>
 
-      {/* Recruit New Villager Button */}
-      <button
-        onClick={() => {
-          const res = recruitVillager();
-          if (res.ok) {
-            showNotification('ຮັບຊາວບ້ານໃໝ່ເຂົ້າໝູ່ບ້ານ +1 ຄົນ!');
-          } else if (res.reason) {
-            showNotification(res.reason);
-          }
-        }}
-        className="mt-3 w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-500 text-white shadow-md transition cursor-pointer"
-      >
-        <UserPlus className="w-4 h-4" />
-        ຮັບຊາວບ້ານໃໝ່ (🌾 ອາຫານ 30)
-      </button>
+      {/* New people only come out of the forest */}
+      <p className="mt-3 text-xs text-slate-400">
+        🙋 ຄົນຈາກປ່າຈະມາຂໍຢູ່ນຳຕອນເຊົ້າ ເມື່ອມີອາຫານ ແລະ ທີ່ວ່າງ.
+      </p>
 
       {/* Live Villager Roster List */}
       <div className="mt-3 pt-2.5 border-t border-slate-800">

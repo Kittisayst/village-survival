@@ -1,7 +1,7 @@
 import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
-import { isRaidDay } from '../data/wavesConfig';
+import { isRaidDay, FIRST_RAID_DAY } from '../data/wavesConfig';
 import {
   BuildingEntity,
   EnemyEntity,
@@ -51,7 +51,19 @@ export class CombatSystem {
     if (isRaidDay(totalDaysElapsed + 1)) {
       useUIStore
         .getState()
-        .showNotification('🎺 ແຈ້ງເຕືອນໄພ: ພົບກຸ່ມໂຈນປ່າຕັ້ງຄ້າຍໃກ້ໝູ່ບ້ານ! ພວກມັນຈະບຸກມາໃນມື້ອື່ນ!');
+        .showNotification(
+          totalDaysElapsed + 1 === FIRST_RAID_DAY
+            ? '🐺 ໄດ້ຍິນສຽງໝາປ່າໃກ້ໝູ່ບ້ານ! ມື້ອື່ນມັນຈະເຂົ້າມາ!'
+            : '🎺 ແຈ້ງເຕືອນໄພ: ພົບກຸ່ມໂຈນປ່າຕັ້ງຄ້າຍໃກ້ໝູ່ບ້ານ! ພວກມັນຈະບຸກມາໃນມື້ອື່ນ!'
+        );
+    }
+
+    // The first attack is a single wolf, a gentle warning of what is to come
+    if (totalDaysElapsed === FIRST_RAID_DAY) {
+      const angle = Math.random() * Math.PI * 2;
+      state.spawnEnemy('wolf', Math.cos(angle) * 21, Math.sin(angle) * 21);
+      useUIStore.getState().showNotification('🐺 ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
+      return;
     }
 
     // 2. Bandit Wave Raid every 7 days

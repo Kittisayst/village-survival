@@ -26,6 +26,8 @@ import { combatSystem } from '../../engine/CombatSystem';
 import { GatherPopup } from './GatherPopup';
 import { HAUL_LOAD } from '../../data/construction';
 import { updateDeer } from '../../engine/Wildlife';
+import { updateWanderers } from '../../engine/Wanderers';
+import { WandererLayer } from './WandererLayer';
 import { debugClock } from '../../engine/debugClock';
 import { gridManager } from '../../engine/GridManager';
 import { isNight, restPoseFor } from '../../data/restPose';
@@ -49,6 +51,9 @@ const JOB_TOOLS: Partial<Record<JobType, string>> = {
 /** Resting at the campfire: arrived, not still walking to a seat. */
 const isAtFire = (v: VillagerEntity) =>
   v.state === 'GATHERING' && v.path.length === 0 && !isIndoors(v);
+
+/** Sat down with a meal. */
+const isEating = (v: VillagerEntity) => v.state === 'SEEKING_FOOD' && v.path.length === 0;
 
 const isIndoors = (v: VillagerEntity) =>
   v.state === 'GATHERING' && v.path.length === 0 && !!v.homeId && v.targetEntityId === v.homeId;
@@ -136,7 +141,9 @@ const VillagerMesh: React.FC<{
       groupRef.current.position.y = 0;
     }
 
-    poseRef.current = isAtFire(villager)
+    poseRef.current = isEating(villager)
+      ? 'sit'
+      : isAtFire(villager)
       ? restPoseFor(villager.job, useGameStore.getState().timeOfDay)
       : villager.state === 'COMBAT'
       ? 'attack'
@@ -220,6 +227,12 @@ const VillagerMesh: React.FC<{
       )}
 
       {villager.job === 'guard' && <Torch villager={villager} />}
+
+      {isEating(villager) && (
+        <Html position={[0, 1.25, 0]} center distanceFactor={22} zIndexRange={[5, 0]}>
+          <div className="text-[13px] pointer-events-none">🍲</div>
+        </Html>
+      )}
 
       <GatherPopup villager={villager} />
 
@@ -403,6 +416,7 @@ export const UnitLayer: React.FC = () => {
       villagerAI.update(delta);
       combatSystem.update(delta);
       updateDeer(delta);
+      updateWanderers(delta);
     }
   });
 
@@ -459,6 +473,8 @@ export const UnitLayer: React.FC = () => {
           }}
         />
       ))}
+
+      <WandererLayer />
 
       {deer.map((d) => (
         <DeerMesh key={d.id} deer={d} />

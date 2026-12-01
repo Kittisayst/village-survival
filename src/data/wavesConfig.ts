@@ -16,7 +16,7 @@ export interface EnemyStatsConfig {
 
 /** A bandit wave arrives every this many days. */
 export const RAID_INTERVAL_DAYS = 7;
-/** The first wave waits longer, because a village starts with nothing. */
+/** The first attack waits longer, because a village starts with nothing. It is a lone wolf. */
 export const FIRST_RAID_DAY = 10;
 
 export const isRaidDay = (day: number): boolean =>
