@@ -167,7 +167,8 @@ const CameraController: React.FC = () => {
 export const GameScene: React.FC = () => {
   return (
     <div
-      className="w-full h-full relative"
+      // z-0 keeps in-world labels underneath the HUD panels
+      className="w-full h-full relative z-0"
       onContextMenu={(e) => e.preventDefault()}
     >
       <Canvas

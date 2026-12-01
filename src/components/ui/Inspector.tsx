@@ -1,33 +1,21 @@
 import React from 'react';
 import {
-  ArrowUpCircle,
-  Trash2,
   X,
-  Hammer,
   Heart,
-  MapPin,
   Target,
   Briefcase,
   Package,
-  Swords,
-  UserPlus,
 } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
-import {
-  BUILDINGS_CONFIG,
-  CAMPFIRE_UPGRADE_COST,
-  isVillageCenter,
-} from '../../data/buildingsConfig';
 import { JOB_LIST, JOBS_CONFIG } from '../../data/jobsConfig';
-import { Resources } from '../../types/game.types';
+import { BuildingPanel } from './BuildingPanel';
 
 export const Inspector: React.FC = () => {
   const selectedBuildingId = useUIStore((s) => s.selectedBuildingId);
   const selectedNatureId = useUIStore((s) => s.selectedNatureId);
   const selectedVillagerId = useUIStore((s) => s.selectedVillagerId);
   const selectedEnemyId = useUIStore((s) => s.selectedEnemyId);
-  const selectBuilding = useUIStore((s) => s.selectBuilding);
   const selectNature = useUIStore((s) => s.selectNature);
   const selectVillager = useUIStore((s) => s.selectVillager);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
@@ -38,12 +26,8 @@ export const Inspector: React.FC = () => {
   const villagers = useGameStore((s) => s.villagers);
   const enemies = useGameStore((s) => s.enemies);
   const priorityNatureIds = useGameStore((s) => s.priorityNatureIds);
-  const upgradeBuilding = useGameStore((s) => s.upgradeBuilding);
-  const demolishBuilding = useGameStore((s) => s.demolishBuilding);
   const markNaturePriority = useGameStore((s) => s.markNaturePriority);
   const setVillagerJob = useGameStore((s) => s.setVillagerJob);
-  const changeJobCount = useGameStore((s) => s.changeJobCount);
-  const canAfford = useGameStore((s) => s.canAfford);
 
   const building = buildings.find((b) => b.id === selectedBuildingId);
   const natureNode = natureNodes.find((n) => n.id === selectedNatureId);
@@ -52,235 +36,15 @@ export const Inspector: React.FC = () => {
 
   if (!building && !natureNode && !villager && !enemy) return null;
 
-  const formatCost = (cost: Partial<Resources>) => {
-    const items: string[] = [];
-    if (cost.wood) items.push(`🪵 ໄມ້ ${cost.wood}`);
-    if (cost.stone) items.push(`🪨 ຫີນ ${cost.stone}`);
-    if (cost.iron) items.push(`⚔️ ເຫຼັກ ${cost.iron}`);
-    return items.join(' • ');
-  };
-
-  // 1. Building Inspector
-  if (building) {
-    const config = BUILDINGS_CONFIG[building.type];
-    const currentLevelCfg = config.levels.find((l) => l.level === building.level);
-    const nextLevelCfg = config.levels.find((l) => l.level === building.level + 1);
-    const canUpgrade =
-      building.isConstructed && nextLevelCfg ? canAfford(nextLevelCfg.cost) : false;
-
-    const handleUpgrade = () => {
-      const res = upgradeBuilding(building.id);
-      if (res.ok) {
-        showNotification(`ອັບເກດ ${config.nameLao} ເປັນ Lv.${building.level + 1} ສຳເລັດ!`);
-      } else if (res.reason) {
-        showNotification(res.reason);
-      }
-    };
-
-    const handleDemolish = () => {
-      const res = demolishBuilding(building.id);
-      if (res.ok) {
-        selectBuilding(null);
-        showNotification(`ທຸບອາຄານ ${config.nameLao} ແລ້ວ`);
-      } else if (res.reason) {
-        showNotification(res.reason);
-      }
-    };
-
-    return (
-      <aside className="fixed right-4 top-20 z-20 w-80 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
-        <div className="flex items-start justify-between border-b border-slate-800 pb-3 mb-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-base text-amber-300">{config.nameLao}</h3>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 font-semibold">
-                {building.isConstructed ? `Lv.${building.level}` : 'ກຳລັງກໍ່ສ້າງ'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400">{config.nameEn}</p>
-          </div>
-          <button
-            onClick={() => selectBuilding(null)}
-            className="p-1 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {!building.isConstructed && (
-          <div className="mb-4 p-3 rounded-xl bg-amber-950/50 border border-amber-500/40">
-            <div className="flex items-center justify-between text-xs mb-1.5">
-              <span className="text-amber-200 font-medium">ຄວາມຄືບໜ້າການກໍ່ສ້າງ:</span>
-              <span className="font-bold text-amber-300">{building.constructionProgress}%</span>
-            </div>
-            <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-2.5">
-              <div
-                className="h-full bg-amber-400 transition-all duration-300"
-                style={{ width: `${building.constructionProgress}%` }}
-              />
-            </div>
-            <p className="text-[11px] text-slate-300 mb-2">
-              ຊ່າງກໍ່ສ້າງ (Builder) ກຳລັງຍ່າງມາສ້າງອາຄານນີ້...
-            </p>
-          </div>
-        )}
-
-        {/* Stats */}
-        <div className="space-y-2.5 text-xs mb-4">
-          <div className="flex items-center justify-between bg-slate-800/70 px-3 py-2 rounded-xl">
-            <span className="flex items-center gap-1.5 text-slate-300">
-              <Heart className="w-3.5 h-3.5 text-rose-400" />
-              ຄວາມທົນທານ (HP):
-            </span>
-            <span className="font-bold text-emerald-400">
-              {building.hp} / {building.maxHp}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between bg-slate-800/70 px-3 py-2 rounded-xl">
-            <span className="flex items-center gap-1.5 text-slate-300">
-              <MapPin className="w-3.5 h-3.5 text-sky-400" />
-              ຕຳແໜ່ງ Grid:
-            </span>
-            <span className="font-mono text-slate-200">
-              ({building.gridX}, {building.gridZ}) • {building.size[0]}×{building.size[1]}
-            </span>
-          </div>
-
-          <p className="text-slate-300 bg-slate-800/40 p-2.5 rounded-xl leading-relaxed">
-            {currentLevelCfg?.description}
-          </p>
-        </div>
-
-        {/* Barracks Quick Training Actions (Phase 4.1) */}
-        {building.type === 'barracks' && building.isConstructed && (
-          <div className="border-t border-slate-800 pt-3 mb-3 space-y-2">
-            <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
-              <Swords className="w-3.5 h-3.5" />
-              ຝຶກທະຫານຈາກແຮງງານວ່າງ (Laborer):
-            </div>
-            <button
-              onClick={() => {
-                const res = changeJobCount('soldier', 1);
-                if (res.ok) showNotification('⚔️ ຝຶກທະຫານດາບ (Swordsman) +1 ຄົນ!');
-                else if (res.reason) showNotification(res.reason);
-              }}
-              className="w-full py-1.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              ຝຶກທະຫານດາບ (+1 Swordsman)
-            </button>
-
-            <button
-              onClick={() => {
-                const res = changeJobCount('archer', 1);
-                if (res.ok) showNotification('🏹 ຝຶກພົນທະນູ (Archer) +1 ຄົນ!');
-                else if (res.reason) showNotification(res.reason);
-              }}
-              disabled={building.level < 2}
-              className={`w-full py-1.5 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                building.level >= 2
-                  ? 'bg-pink-600 hover:bg-pink-500 text-white'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              {building.level >= 2
-                ? 'ຝຶກພົນທະນູ (+1 Archer)'
-                : 'ຝຶກພົນທະນູ (ຕ້ອງອັບເກດຄ້າຍເປັນ Lv.2)'}
-            </button>
-          </div>
-        )}
-
-        {/* Campfire -> Town Hall */}
-        {building.type === 'campfire' && (
-          <div className="border-t border-slate-800 pt-3">
-            {building.hallProgress === undefined ? (
-              <>
-                <div className="text-xs text-amber-300 font-medium mb-2.5">
-                  ຄ່າໃຊ້ຈ່າຍ: {formatCost(CAMPFIRE_UPGRADE_COST)}
-                </div>
-                <button
-                  onClick={() => {
-                    const res = upgradeBuilding(building.id);
-                    if (res.ok) showNotification('ຊ່າງກໍ່ສ້າງຈະມາສ້າງສາງກາງ!');
-                    else if (res.reason) showNotification(res.reason);
-                  }}
-                  disabled={!canAfford(CAMPFIRE_UPGRADE_COST)}
-                  className={`w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer ${
-                    canAfford(CAMPFIRE_UPGRADE_COST)
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                >
-                  <ArrowUpCircle className="w-4 h-4" />
-                  ອັບເກດເປັນສາງກາງໝູ່ບ້ານ
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="text-xs text-amber-200 mb-2">
-                  ກຳລັງສ້າງສາງກາງ: <strong>{building.hallProgress}%</strong>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Upgrade Section */}
-        {building.isConstructed && building.type !== 'campfire' && (
-          <>
-            {nextLevelCfg ? (
-              <div className="border-t border-slate-800 pt-3 mb-3">
-                <div className="text-xs text-slate-400 mb-1.5">
-                  ອັບເກດເປັນ <strong className="text-amber-300">Lv.{nextLevelCfg.level}</strong>:
-                </div>
-                <p className="text-[11px] text-slate-300 mb-2">{nextLevelCfg.description}</p>
-                <div className="text-xs text-amber-300 font-medium mb-2.5">
-                  ຄ່າໃຊ້ຈ່າຍ: {formatCost(nextLevelCfg.cost)}
-                </div>
-                <button
-                  onClick={handleUpgrade}
-                  disabled={!canUpgrade}
-                  className={`w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer ${
-                    canUpgrade
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                >
-                  <ArrowUpCircle className="w-4 h-4" />
-                  ອັບເກດອາຄານ (Lv.{nextLevelCfg.level})
-                </button>
-              </div>
-            ) : (
-              <div className="text-center py-2 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium mb-3">
-                ✨ ອາຄານນີ້ອັບເກດເຖິງລະດັບສູງສຸດແລ້ວ
-              </div>
-            )}
-          </>
-        )}
-
-        {!isVillageCenter(building) && (
-          <button
-            onClick={handleDemolish}
-            className="w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 bg-rose-950/70 hover:bg-rose-900 border border-rose-700/60 text-rose-200 transition cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {building.isConstructed
-              ? 'ທຸບອາຄານຖິ້ມ (ຄືນຊັບພະຍາກອນ 50%)'
-              : 'ຍົກເລີກໄຊຕ໌ກໍ່ສ້າງ (ຄືນຊັບພະຍາກອນ 80%)'}
-          </button>
-        )}
-      </aside>
-    );
-  }
+  // 1. Building: workers, output and upgrades
+  if (building) return <BuildingPanel key={building.id} building={building} />;
 
   // 2. Villager Inspector
   if (villager) {
     const jobCfg = JOBS_CONFIG[villager.job];
 
     return (
-      <aside className="fixed right-4 top-20 z-20 w-80 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
+      <aside className="fixed right-32 top-[var(--hud-top,5rem)] max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto z-20 w-80 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
         <div className="flex items-start justify-between border-b border-slate-800 pb-3 mb-3">
           <div>
             <div className="flex items-center gap-2">
@@ -296,7 +60,8 @@ export const Inspector: React.FC = () => {
           </div>
           <button
             onClick={() => selectVillager(null)}
-            className="p-1 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
+            aria-label="ປິດ"
+            className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -418,7 +183,7 @@ export const Inspector: React.FC = () => {
   // 3. Enemy Inspector
   if (enemy) {
     return (
-      <aside className="fixed right-4 top-20 z-20 w-72 bg-slate-900/95 backdrop-blur-md border border-rose-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
+      <aside className="fixed right-32 top-[var(--hud-top,5rem)] max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto z-20 w-72 bg-slate-900/95 backdrop-blur-md border border-rose-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
         <div className="flex items-start justify-between border-b border-slate-800 pb-2.5 mb-3">
           <div>
             <h3 className="font-bold text-sm text-rose-400">{enemy.nameLao}</h3>
@@ -426,7 +191,8 @@ export const Inspector: React.FC = () => {
           </div>
           <button
             onClick={() => selectEnemy(null)}
-            className="p-1 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
+            aria-label="ປິດ"
+            className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -471,7 +237,7 @@ export const Inspector: React.FC = () => {
     }[natureNode.type];
 
     return (
-      <aside className="fixed right-4 top-20 z-20 w-72 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
+      <aside className="fixed right-32 top-[var(--hud-top,5rem)] max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto z-20 w-72 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
         <div className="flex items-start justify-between border-b border-slate-800 pb-2.5 mb-3">
           <div>
             <h3 className="font-bold text-sm text-emerald-300">{labels.title}</h3>
@@ -481,7 +247,8 @@ export const Inspector: React.FC = () => {
           </div>
           <button
             onClick={() => selectNature(null)}
-            className="p-1 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
+            aria-label="ປິດ"
+            className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

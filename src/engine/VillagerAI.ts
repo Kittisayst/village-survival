@@ -581,12 +581,16 @@ export class VillagerAIManager {
       }
     }
 
+    // The building this villager was hired at, if it is still standing
+    const workplace = state.buildings.find((b) => b.id === v.workplaceId && b.isConstructed);
+    const ownOrAny = (type: BuildingEntity['type']) =>
+      workplace?.type === type
+        ? [workplace]
+        : state.buildings.filter((b) => b.type === type && b.isConstructed);
+
     // 2. Lumberjack
     if (v.job === 'lumberjack') {
-      const woodcutter = this.findNearestBuilding(
-        v,
-        state.buildings.filter((b) => b.type === 'woodcutter' && b.isConstructed)
-      );
+      const woodcutter = this.findNearestBuilding(v, ownOrAny('woodcutter'));
       const wantFirewood =
         state.season === 'winter' || state.season === 'autumn'
           ? state.resources.wood >= 15 && state.resources.firewood < 250
@@ -597,7 +601,7 @@ export class VillagerAIManager {
         return;
       }
 
-      const tree = this.findNearestNature(v, state.natureNodes, ['tree']);
+      const tree = this.findNearestNature(v, state.natureNodes, ['tree'], workplace);
       if (tree) {
         this.navigateToNature(v, tree, 'ກຳລັງຍ່າງໄປຕັດຕົ້ນໄມ້');
         return;
@@ -620,10 +624,7 @@ export class VillagerAIManager {
         return;
       }
 
-      const farm = this.findNearestBuilding(
-        v,
-        state.buildings.filter((b) => b.type === 'farm' && b.isConstructed)
-      );
+      const farm = this.findNearestBuilding(v, ownOrAny('farm'));
       if (farm) {
         this.navigateToBuilding(v, farm, 'ກຳລັງຍ່າງໄປເຮັດນາ');
         return;
@@ -638,7 +639,12 @@ export class VillagerAIManager {
 
     // 4. Miner
     if (v.job === 'miner') {
-      const rockOrIron = this.findNearestNature(v, state.natureNodes, ['rock', 'iron_ore']);
+      const rockOrIron = this.findNearestNature(
+        v,
+        state.natureNodes,
+        ['rock', 'iron_ore'],
+        workplace
+      );
       if (rockOrIron) {
         this.navigateToNature(
           v,
@@ -813,8 +819,13 @@ export class VillagerAIManager {
   private findNearestNature(
     v: VillagerEntity,
     nodes: NatureNodeEntity[],
-    allowedTypes: Array<NatureNodeEntity['type']>
+    allowedTypes: Array<NatureNodeEntity['type']>,
+    /** Search outwards from this building instead of from the villager. */
+    around?: BuildingEntity
   ): NatureNodeEntity | null {
+    const [fromX, fromZ] = around
+      ? gridManager.gridToWorldCenter(around.gridX, around.gridZ, around.size[0], around.size[1])
+      : [v.x, v.z];
     const priorityIds = useGameStore.getState().priorityNatureIds;
     const reach = gridManager.getReachable(v.x, v.z);
     const filtered = nodes.filter(
@@ -829,7 +840,7 @@ export class VillagerAIManager {
     let bestDist = Infinity;
     for (const n of pool) {
       const [wx, wz] = gridManager.gridToWorldCenter(n.gridX, n.gridZ, 1, 1);
-      const d = Math.hypot(wx - v.x, wz - v.z);
+      const d = Math.hypot(wx - fromX, wz - fromZ);
       if (d < bestDist) {
         bestDist = d;
         best = n;

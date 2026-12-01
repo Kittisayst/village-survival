@@ -215,10 +215,12 @@ const EnemyMesh: React.FC<{
       {/* Overhead Enemy HP Bar */}
       <Html position={[0, 1.4, 0]} center distanceFactor={24}>
         <div className="flex flex-col items-center gap-0.5 pointer-events-none">
-          <span className="text-[10px] font-bold text-rose-300 bg-slate-950/85 px-1.5 py-0.2 rounded">
-            {enemy.nameLao}
-          </span>
-          <div className="w-14 h-1.5 bg-slate-950 border border-rose-900 rounded-full overflow-hidden">
+          {(isSelected || enemy.type === 'bandit_boss') && (
+            <span className="text-[10px] font-bold whitespace-nowrap text-rose-300 bg-slate-950/85 px-1.5 py-0.5 rounded">
+              {enemy.nameLao}
+            </span>
+          )}
+          <div className="w-10 h-1.5 bg-slate-950 border border-rose-900 rounded-full overflow-hidden">
             <div
               className="h-full bg-rose-500 transition-all duration-150"
               style={{ width: `${hpPercent}%` }}

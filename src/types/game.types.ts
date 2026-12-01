@@ -112,6 +112,7 @@ export interface VillagerEntity {
   id: string;
   name: string;
   job: JobType;
+  workplaceId?: string; // Building this villager is employed at
   x: number; // World X
   z: number; // World Z
   rotationY: number;

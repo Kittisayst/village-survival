@@ -183,7 +183,7 @@ export default function DebugPanel() {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 right-4 z-40 px-2.5 py-1.5 rounded-lg bg-fuchsia-700/90 text-white text-xs font-bold cursor-pointer"
+        className="fixed top-2 left-[22rem] z-40 px-2.5 py-1.5 rounded-lg bg-fuchsia-700/90 text-white text-xs font-bold cursor-pointer"
       >
         🛠 Debug (F2)
       </button>
@@ -196,7 +196,7 @@ export default function DebugPanel() {
   };
 
   return (
-    <aside className="fixed bottom-4 right-4 z-40 w-72 max-h-[70vh] overflow-y-auto bg-slate-900/95 border border-fuchsia-500/60 rounded-xl p-3 shadow-2xl space-y-2.5">
+    <aside className="fixed top-2 left-[22rem] z-40 w-72 max-h-[70vh] overflow-y-auto bg-slate-900/95 border border-fuchsia-500/60 rounded-xl p-3 shadow-2xl space-y-2.5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-fuchsia-200">🛠 Debug Panel (F2)</span>
         <Button onClick={() => setOpen(false)}>ປິດ</Button>

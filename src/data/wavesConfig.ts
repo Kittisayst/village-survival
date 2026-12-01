@@ -14,6 +14,9 @@ export interface EnemyStatsConfig {
   isBoss?: boolean;
 }
 
+/** A bandit wave arrives every this many days. */
+export const RAID_INTERVAL_DAYS = 7;
+
 export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   wolf: {
     type: 'wolf',

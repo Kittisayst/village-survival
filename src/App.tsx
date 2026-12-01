@@ -1,15 +1,15 @@
 import React, { lazy, Suspense, useEffect } from 'react';
 import { GameScene } from './components/canvas/GameScene';
-import { TopBar } from './components/ui/TopBar';
+import { Hud } from './components/ui/Hud';
 import { BuildMenu } from './components/ui/BuildMenu';
 import { Inspector } from './components/ui/Inspector';
 import { JobPanel } from './components/ui/JobPanel';
 import { GameOverModal } from './components/ui/GameOverModal';
 import { StartMenu } from './components/ui/StartMenu';
+import { Notifications } from './components/ui/Notifications';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
-import { useUIStore } from './store/useUIStore';
 
 // Left out of production builds entirely
 const DebugPanel = import.meta.env.DEV
@@ -18,7 +18,6 @@ const DebugPanel = import.meta.env.DEV
 
 export const App: React.FC = () => {
   const initNewGame = useGameStore((s) => s.initNewGame);
-  const notification = useUIStore((s) => s.notification);
 
   useEffect(() => {
     initNewGame();
@@ -46,15 +45,10 @@ export const App: React.FC = () => {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
-      {/* Top Resource & Season Bar */}
-      <TopBar />
+      {/* Resources, time and the main actions */}
+      <Hud />
 
-      {/* Center Toast Notification */}
-      {notification && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 border border-amber-400/70 text-amber-200 px-4 py-2 rounded-xl shadow-2xl text-xs font-medium animate-bounce">
-          {notification}
-        </div>
-      )}
+      <Notifications />
 
       {/* Left Villager Job Assignment & Live Roster Panel */}
       <JobPanel />

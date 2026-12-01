@@ -12,9 +12,10 @@ interface UIState {
   selectedEnemyId: string | null;
   isSettingRallyPoint: boolean;
   isJobPanelOpen: boolean;
+  isBuildOpen: boolean;
   showGridLines: boolean;
   cameraTargetResetCounter: number;
-  notification: string | null;
+  notifications: Notification[];
 
   setActiveBuildCategory: (cat: BuildingCategory | null) => void;
   selectBuildType: (type: BuildingType | null) => void;
@@ -26,12 +27,25 @@ interface UIState {
   selectEnemy: (id: string | null) => void;
   setSettingRallyPoint: (active: boolean) => void;
   toggleJobPanel: () => void;
+  toggleBuild: () => void;
   toggleGridLines: () => void;
   resetCamera: () => void;
   showNotification: (msg: string) => void;
+  dismissNotification: (id: number) => void;
 }
 
-export const useUIStore = create<UIState>((set) => ({
+export interface Notification {
+  id: number;
+  message: string;
+  danger: boolean;
+}
+
+const MAX_NOTIFICATIONS = 4;
+/** Messages starting with these report a threat or a loss. */
+const DANGER_PREFIXES = ['🎺', '🏴', '👑', '⚠️', '💀', '💥', '🐺'];
+let notificationId = 0;
+
+export const useUIStore = create<UIState>((set, get) => ({
   activeBuildCategory: 'housing',
   selectedBuildType: null,
   buildRotation: 0,
@@ -41,15 +55,14 @@ export const useUIStore = create<UIState>((set) => ({
   selectedVillagerId: null,
   selectedEnemyId: null,
   isSettingRallyPoint: false,
-  isJobPanelOpen: true,
+  isJobPanelOpen: false,
+  isBuildOpen: false,
   showGridLines: true,
   cameraTargetResetCounter: 0,
-  notification: null,
+  notifications: [],
 
   setActiveBuildCategory: (cat) =>
-    set((state) => ({
-      activeBuildCategory: state.activeBuildCategory === cat ? null : cat,
-    })),
+    set({ activeBuildCategory: cat }),
 
   selectBuildType: (type) =>
     set({
@@ -76,6 +89,7 @@ export const useUIStore = create<UIState>((set) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
+      ...(id ? { isBuildOpen: false } : {}),
     }),
 
   selectNature: (id) =>
@@ -86,6 +100,7 @@ export const useUIStore = create<UIState>((set) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
+      ...(id ? { isBuildOpen: false } : {}),
     }),
 
   selectVillager: (id) =>
@@ -96,6 +111,7 @@ export const useUIStore = create<UIState>((set) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
+      ...(id ? { isBuildOpen: false } : {}),
     }),
 
   selectEnemy: (id) =>
@@ -106,6 +122,7 @@ export const useUIStore = create<UIState>((set) => ({
       selectedVillagerId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
+      ...(id ? { isBuildOpen: false } : {}),
     }),
 
   setSettingRallyPoint: (active) =>
@@ -114,8 +131,28 @@ export const useUIStore = create<UIState>((set) => ({
       selectedBuildType: null,
     }),
 
+  // Only one of the job panel, build menu and inspector is open at a time
   toggleJobPanel: () =>
-    set((state) => ({ isJobPanelOpen: !state.isJobPanelOpen })),
+    set((state) =>
+      state.isJobPanelOpen
+        ? { isJobPanelOpen: false }
+        : { isJobPanelOpen: true, isBuildOpen: false, selectedBuildType: null }
+    ),
+
+  // Closing the build menu also drops whatever was being placed
+  toggleBuild: () =>
+    set((state) =>
+      state.isBuildOpen
+        ? { isBuildOpen: false, selectedBuildType: null }
+        : {
+            isBuildOpen: true,
+            isJobPanelOpen: false,
+            selectedBuildingId: null,
+            selectedNatureId: null,
+            selectedVillagerId: null,
+            selectedEnemyId: null,
+          }
+    ),
 
   toggleGridLines: () =>
     set((state) => ({ showGridLines: !state.showGridLines })),
@@ -125,10 +162,19 @@ export const useUIStore = create<UIState>((set) => ({
       cameraTargetResetCounter: state.cameraTargetResetCounter + 1,
     })),
 
-  showNotification: (msg) => {
-    set({ notification: msg });
-    setTimeout(() => {
-      set((state) => (state.notification === msg ? { notification: null } : state));
-    }, 3500);
+  showNotification: (message) => {
+    const id = ++notificationId;
+    const danger = DANGER_PREFIXES.some((prefix) => message.startsWith(prefix));
+    set((state) => ({
+      // A repeated message moves to the bottom instead of stacking twice
+      notifications: [
+        ...state.notifications.filter((n) => n.message !== message),
+        { id, message, danger },
+      ].slice(-MAX_NOTIFICATIONS),
+    }));
+    setTimeout(() => get().dismissNotification(id), danger ? 9000 : 3500);
   },
+
+  dismissNotification: (id) =>
+    set((state) => ({ notifications: state.notifications.filter((n) => n.id !== id) })),
 }));

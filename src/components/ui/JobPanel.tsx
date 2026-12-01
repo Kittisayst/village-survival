@@ -29,7 +29,7 @@ export const JobPanel: React.FC = () => {
   const laborerCount = villagers.filter((v) => v.job === 'laborer').length;
 
   return (
-    <aside className="fixed left-4 top-20 z-20 w-80 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100 max-h-[calc(100vh-12rem)] flex flex-col">
+    <aside className="fixed left-4 top-[var(--hud-top,5rem)] z-20 w-80 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100 max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
         <div className="flex items-center gap-2">
@@ -40,7 +40,8 @@ export const JobPanel: React.FC = () => {
         </div>
         <button
           onClick={toggleJobPanel}
-          className="p-1 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+          aria-label="ປິດ"
+            className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -53,7 +54,7 @@ export const JobPanel: React.FC = () => {
       </div>
 
       {/* Job Assignment Controls (+ / -) */}
-      <div className="space-y-2 overflow-y-auto pr-1">
+      <div className="space-y-2">
         {JOB_LIST.filter((j) => j.job !== 'laborer').map((jobCfg) => {
           const count = villagers.filter((v) => v.job === jobCfg.job).length;
           return (
@@ -71,7 +72,7 @@ export const JobPanel: React.FC = () => {
                   <div className="text-xs font-bold text-slate-100 truncate">
                     {jobCfg.nameLao}
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">
+                  <div className="text-xs text-slate-400 truncate">
                     {jobCfg.description}
                   </div>
                 </div>
@@ -84,7 +85,8 @@ export const JobPanel: React.FC = () => {
                     if (!res.ok && res.reason) showNotification(res.reason);
                   }}
                   disabled={count <= 0}
-                  className={`p-1 rounded-lg border transition cursor-pointer ${
+                  aria-label={`ຫຼຸດ ${jobCfg.nameLao}`}
+                  className={`w-8 h-8 flex items-center justify-center rounded-lg border transition cursor-pointer ${
                     count > 0
                       ? 'bg-slate-700 hover:bg-slate-600 border-slate-500 text-slate-100'
                       : 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed'
@@ -103,7 +105,8 @@ export const JobPanel: React.FC = () => {
                     if (!res.ok && res.reason) showNotification(res.reason);
                   }}
                   disabled={laborerCount <= 0}
-                  className={`p-1 rounded-lg border transition cursor-pointer ${
+                  aria-label={`ເພີ່ມ ${jobCfg.nameLao}`}
+                  className={`w-8 h-8 flex items-center justify-center rounded-lg border transition cursor-pointer ${
                     laborerCount > 0
                       ? 'bg-emerald-600/80 hover:bg-emerald-500 border-emerald-400/60 text-white'
                       : 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed'
@@ -135,10 +138,10 @@ export const JobPanel: React.FC = () => {
 
       {/* Live Villager Roster List */}
       <div className="mt-3 pt-2.5 border-t border-slate-800">
-        <div className="text-[11px] font-semibold text-slate-400 mb-1.5">
+        <div className="text-xs font-semibold text-slate-400 mb-1.5">
           ສະຖານະຊາວບ້ານປັດຈຸບັນ (ຄລິກເພື່ອເບິ່ງ):
         </div>
-        <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+        <div className="space-y-1">
           {villagers.map((v) => {
             const jCfg = JOB_LIST.find((j) => j.job === v.job)!;
             const isSelected = selectedVillagerId === v.id;
@@ -146,7 +149,7 @@ export const JobPanel: React.FC = () => {
               <button
                 key={v.id}
                 onClick={() => selectVillager(v.id)}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left text-xs transition cursor-pointer ${
                   isSelected
                     ? 'bg-amber-500/20 border border-amber-400/60'
                     : 'bg-slate-800/50 hover:bg-slate-800'
@@ -158,9 +161,9 @@ export const JobPanel: React.FC = () => {
                     style={{ backgroundColor: jCfg.color }}
                   />
                   <span className="font-semibold text-slate-200">{v.name}</span>
-                  <span className="text-[10px] text-slate-400">({jCfg.nameLao})</span>
+                  <span className="text-xs text-slate-400">({jCfg.nameLao})</span>
                 </div>
-                <span className="text-[10px] text-emerald-300 truncate max-w-[115px]">
+                <span className="text-xs text-emerald-300 truncate max-w-[115px]">
                   {v.statusText}
                 </span>
               </button>

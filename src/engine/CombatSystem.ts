@@ -1,6 +1,7 @@
 import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
+import { RAID_INTERVAL_DAYS } from '../data/wavesConfig';
 import {
   BuildingEntity,
   EnemyEntity,
@@ -47,14 +48,14 @@ export class CombatSystem {
     const totalDaysElapsed = (year - 1) * 20 + day;
 
     // 1. One-day advance raid warning (e.g., Day 7, 14, 19...)
-    if (totalDaysElapsed > 1 && (totalDaysElapsed + 1) % 7 === 0) {
+    if (totalDaysElapsed > 1 && (totalDaysElapsed + 1) % RAID_INTERVAL_DAYS === 0) {
       useUIStore
         .getState()
         .showNotification('🎺 ແຈ້ງເຕືອນໄພ: ພົບກຸ່ມໂຈນປ່າຕັ້ງຄ້າຍໃກ້ໝູ່ບ້ານ! ພວກມັນຈະບຸກມາໃນມື້ອື່ນ!');
     }
 
     // 2. Bandit Wave Raid every 7 days
-    if (totalDaysElapsed > 1 && totalDaysElapsed % 7 === 0) {
+    if (totalDaysElapsed > 1 && totalDaysElapsed % RAID_INTERVAL_DAYS === 0) {
       const includeBoss = year >= 3 || totalDaysElapsed >= 35;
       const dir = state.spawnBanditWave(undefined, includeBoss);
       useUIStore
