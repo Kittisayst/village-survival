@@ -128,7 +128,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload';
   // Set while fetching or carrying materials for a building site
   haulSiteId?: string;
   haulResource?: ResourceType;
@@ -137,6 +137,9 @@ export interface VillagerEntity {
   workDuration: number;
   carryingResource?: ResourceType;
   carryingAmount: number;
+  /** Material kept on their back for a building site; not part of the store. */
+  pouchResource?: ResourceType;
+  pouchAmount?: number;
   attackCooldown: number;
 }
 

@@ -1,3 +1,5 @@
+import { HAUL_LOAD } from '../../data/construction';
+import { RESOURCE_LABELS } from '../../utils/cost';
 import React from 'react';
 import {
   X,
@@ -135,6 +137,18 @@ export const Inspector: React.FC = () => {
               </span>
               <span className="font-bold text-amber-300">
                 +{villager.carryingAmount} ({villager.carryingResource})
+              </span>
+            </div>
+          )}
+
+          {(villager.pouchAmount ?? 0) > 0 && villager.pouchResource && (
+            <div className="flex items-center justify-between bg-sky-950/60 border border-sky-500/40 px-3 py-2 rounded-xl">
+              <span className="flex items-center gap-1.5 text-sky-200">
+                <Package className="w-3.5 h-3.5 text-sky-400" />
+                ຖົງຕິດຕົວ (ໄປໄຊຕ໌ກໍ່ສ້າງ):
+              </span>
+              <span className="font-bold text-sky-300 tabular-nums">
+                {RESOURCE_LABELS[villager.pouchResource].name} {villager.pouchAmount} / {HAUL_LOAD}
               </span>
             </div>
           )}

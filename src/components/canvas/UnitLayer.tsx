@@ -24,6 +24,7 @@ import {
 import { villagerAI } from '../../engine/VillagerAI';
 import { combatSystem } from '../../engine/CombatSystem';
 import { GatherPopup } from './GatherPopup';
+import { HAUL_LOAD } from '../../data/construction';
 import { updateDeer } from '../../engine/Wildlife';
 import { debugClock } from '../../engine/debugClock';
 
@@ -51,6 +52,7 @@ const VillagerMesh: React.FC<{
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('idle');
   const carryBundleRef = useRef<THREE.Mesh>(null);
+  const pouchRef = useRef<THREE.Mesh>(null);
 
   const jobCfg = JOBS_CONFIG[villager.job];
   const kind: CharacterKind =
@@ -92,6 +94,19 @@ const VillagerMesh: React.FC<{
     if (carryBundleRef.current) {
       carryBundleRef.current.visible = villager.carryingAmount > 0;
     }
+
+    // The pouch rides on the back and grows as it fills
+    const pouch = pouchRef.current;
+    if (pouch) {
+      const held = villager.pouchAmount ?? 0;
+      pouch.visible = held > 0;
+      if (held > 0 && villager.pouchResource) {
+        pouch.scale.y = 0.4 + 0.6 * Math.min(1, held / HAUL_LOAD);
+        (pouch.material as THREE.MeshStandardMaterial).color.set(
+          RESOURCE_BUNDLE_COLORS[villager.pouchResource]
+        );
+      }
+    }
   });
 
   const bundleColor = villager.carryingResource
@@ -131,6 +146,12 @@ const VillagerMesh: React.FC<{
       <mesh ref={carryBundleRef} position={[0, 0.5, 0.34]} visible={false} castShadow>
         <boxGeometry args={[0.2, 0.18, 0.2]} />
         <meshStandardMaterial color={bundleColor} roughness={0.8} />
+      </mesh>
+
+      {/* Pouch of building material */}
+      <mesh ref={pouchRef} position={[0, 0.56, -0.24]} visible={false} castShadow>
+        <boxGeometry args={[0.34, 0.28, 0.18]} />
+        <meshStandardMaterial roughness={0.8} />
       </mesh>
 
       {/* Floating HP Bar & Info Tag */}

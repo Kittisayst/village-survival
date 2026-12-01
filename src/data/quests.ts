@@ -107,7 +107,7 @@ export const QUESTS: Quest[] = [
   {
     id: 'town_hall',
     title: 'ອັບເກດເປັນສາງກາງ',
-    hint: 'ກົດໃສ່ກອງໄຟ > ເພີ່ມເຕີມ (ໄມ້ 60, ຫີນ 30)',
+    hint: 'ກົດໃສ່ກອງໄຟ > ເພີ່ມເຕີມ. ຕ້ອງມີໄມ້ 60, ຫີນ 30 ໃນສາງ (ຄົນຕັດໄມ້ ແລະ ຄົນຂຸດຂົນເຂົ້າສາງ)',
     goal: 1,
     progress: (s) => yes(s.buildings.some((b) => b.type === 'town_hall')),
   },

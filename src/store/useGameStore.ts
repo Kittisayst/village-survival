@@ -613,6 +613,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
     }
 
+    // A new job starts with empty hands: what was in the pouch goes to the store
+    const villager = state.villagers.find((v) => v.id === villagerId);
+    if (villager?.pouchResource && villager.pouchAmount) {
+      state.depositResource(villager.pouchResource, villager.pouchAmount);
+    }
+
     const isMilitary = job === 'soldier' || job === 'archer';
     set((s) => ({
       villagers: s.villagers.map((v) =>
@@ -624,6 +630,8 @@ export const useGameStore = create<GameState>((set, get) => ({
               haulSiteId: undefined,
               haulResource: undefined,
               haulAmount: undefined,
+              pouchResource: undefined,
+              pouchAmount: 0,
               maxHp: isMilitary ? 140 : 100,
               hp: isMilitary ? Math.max(v.hp, 125) : Math.min(v.hp, 100),
               state: 'IDLE',

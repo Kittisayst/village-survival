@@ -1,4 +1,11 @@
-import { BuildingEntity, BuildingType, ResourceType, Resources } from '../types/game.types';
+import {
+  BuildingEntity,
+  BuildingType,
+  JobType,
+  NatureNodeEntity,
+  ResourceType,
+  Resources,
+} from '../types/game.types';
 import { BUILDINGS_CONFIG, CAMPFIRE_BUILD_WOOD } from './buildingsConfig';
 
 /*
@@ -6,8 +13,22 @@ import { BUILDINGS_CONFIG, CAMPFIRE_BUILD_WOOD } from './buildingsConfig';
  * anyone can build it. Upgrades are different: they are paid from the store.
  */
 
-/** How much one villager carries to a site per trip. */
-export const HAUL_LOAD = 10;
+/** The most wood, stone or iron one villager carries at once. */
+export const HAUL_LOAD = 5;
+
+/** How long gathering one load of material takes, in game seconds. */
+export const MATERIAL_GATHER_SECONDS = 12;
+
+/** These jobs keep what they gather for building sites instead of storing it. */
+export const keepsPouch = (job: JobType): boolean => job === 'laborer' || job === 'builder';
+
+export const MATERIAL_NODE: Partial<Record<ResourceType, NatureNodeEntity['type']>> = {
+  wood: 'tree',
+  stone: 'rock',
+  iron: 'iron_ore',
+};
+
+export const isMaterialNode = (type: NatureNodeEntity['type']): boolean => type !== 'berry';
 
 export const materialsFor = (type: BuildingType): Partial<Resources> =>
   type === 'campfire' ? { wood: CAMPFIRE_BUILD_WOOD } : BUILDINGS_CONFIG[type].levels[0].cost;

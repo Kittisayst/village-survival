@@ -18,7 +18,15 @@ import {
 import { combatSystem } from './CombatSystem';
 import { PACE, WORK_PACE } from '../data/pace';
 import { MEAT_PER_DEER } from './Wildlife';
-import { HAUL_LOAD, materialLines, materialsComplete } from '../data/construction';
+import {
+  HAUL_LOAD,
+  MATERIAL_GATHER_SECONDS,
+  MATERIAL_NODE,
+  isMaterialNode,
+  keepsPouch,
+  materialLines,
+  materialsComplete,
+} from '../data/construction';
 import { gridManager } from './GridManager';
 
 /** Below this, laborers look for food before anything else. */
@@ -200,10 +208,11 @@ export class VillagerAIManager {
         v.workTimer = 0;
 
         if (v.carryingAmount > 0 && v.carryingResource) {
-          if (v.haulSiteId) this.carryToSite(v);
-          else this.sendToTownHall(v);
+          this.sendToTownHall(v);
           return;
         }
+        // Only some jobs keep a pouch; anyone else hands it in first
+        if ((v.pouchAmount ?? 0) > 0 && !this.usesPouch(v) && this.returnPouch(v)) return;
 
         this.assignTaskForJob(v);
         // Nothing to do: homeless villagers wait by the fire
@@ -222,7 +231,9 @@ export class VillagerAIManager {
           v.workTimer = 0;
           // Aiming at a deer stays quick; deer supply already limits hunting
           const paced = v.targetType === 'building' || v.targetType === 'nature';
-          v.workDuration = jobCfg.workDuration * (paced ? WORK_PACE : 1);
+          v.workDuration = this.isGatheringMaterial(v)
+            ? MATERIAL_GATHER_SECONDS
+            : jobCfg.workDuration * (paced ? WORK_PACE : 1);
           v.statusText = this.getWorkingLabel(v);
         }
         break;
@@ -250,6 +261,11 @@ export class VillagerAIManager {
         if (arrived) {
           if (v.targetType === 'deliver') {
             this.deliver(v);
+            break;
+          }
+          if (v.targetType === 'unload') {
+            this.emptyPouch(v);
+            this.resetToIdle(v, 'ເອົາຂອງໃນຖົງເຂົ້າສາງແລ້ວ');
             break;
           }
           if (v.carryingResource && v.carryingAmount > 0) {
@@ -303,7 +319,7 @@ export class VillagerAIManager {
     if (!path) return false;
 
     v.path = gridManager.isWalkableWorld(x, z) ? [...path, [x, z]] : path;
-    if (v.carryingAmount === 0) this.dropHaul(v);
+    this.dropHaul(v);
     v.state = 'GATHERING';
     v.targetEntityId = center.id;
     v.targetType = 'building';
@@ -592,12 +608,6 @@ export class VillagerAIManager {
         );
         return;
       }
-
-      const tree = this.findNearestNature(v, state.natureNodes, ['tree']);
-      if (tree) {
-        this.navigateToNature(v, tree, 'ຊ່ວຍຕັດໄມ້ (ບໍ່ມີໄຊຕ໌ກໍ່ສ້າງ)');
-        return;
-      }
     }
 
     // The building this villager was hired at, if it is still standing
@@ -699,17 +709,26 @@ export class VillagerAIManager {
     // 6. Laborer
     const hungry =
       state.resources.food < LOW_FOOD && state.natureNodes.some((n) => n.type === 'berry');
-    if (!hungry && this.workOnSites(v)) return;
+    if (!hungry && v.job !== 'builder' && this.workOnSites(v)) return;
+
+    // Material goes into the pouch only while there is room for that kind
+    let types: NatureNodeEntity['type'][] = ['berry', 'tree', 'rock'];
+    if (this.usesPouch(v)) {
+      const held = v.pouchAmount ?? 0;
+      const same = v.pouchResource && MATERIAL_NODE[v.pouchResource];
+      if (held >= HAUL_LOAD) types = ['berry'];
+      else if (held > 0 && same) types = ['berry', same];
+    }
 
     // Food first when the store is low, or the village starves while cutting wood
     const node =
       (state.resources.food < LOW_FOOD
         ? this.findNearestNature(v, state.natureNodes, ['berry'])
-        : null) ?? this.findNearestNature(v, state.natureNodes, ['berry', 'tree', 'rock']);
+        : null) ?? this.findNearestNature(v, state.natureNodes, types);
     if (node) {
       this.navigateToNature(v, node, 'ກຳລັງຍ່າງໄປຫາຊັບພະຍາກອນ');
     } else {
-      v.statusText = 'ພັກຜ່ອນຢູ່ໝູ່ບ້ານ';
+      v.statusText = types.length === 1 ? 'ຖົງເຕັມ ລໍໄຊຕ໌ກໍ່ສ້າງ' : 'ພັກຜ່ອນຢູ່ໝູ່ບ້ານ';
     }
   }
 
@@ -806,14 +825,36 @@ export class VillagerAIManager {
     return line.required - line.delivered - coming;
   }
 
-  /** Take one load towards the nearest site: from the store if it has some, else from the land. */
+  /**
+   * Take one load towards the nearest site: from the pouch if it already holds what is
+   * needed, else from the store if it has some, else from the land.
+   */
   private startHaul(v: VillagerEntity, sites: BuildingEntity[]): boolean {
     const state = useGameStore.getState();
+    const held = v.pouchAmount ?? 0;
+    const holding = held > 0 ? v.pouchResource : undefined;
+
+    if (holding) {
+      const site = this.findNearestBuilding(
+        v,
+        sites.filter((s) => this.unclaimed(s, holding, v) > 0)
+      );
+      if (site) {
+        v.haulSiteId = site.id;
+        v.haulResource = holding;
+        v.haulAmount = held;
+        this.carryToSite(v);
+        return true;
+      }
+    }
+
     const open = sites.filter((s) =>
       materialLines(s).some((l) => this.unclaimed(s, l.type, v) > 0)
     );
     const site = this.findNearestBuilding(v, open);
     if (!site) return false;
+    // One kind at a time: the other kind has to go into the store first
+    if (holding) return this.returnPouch(v);
 
     for (const { type } of materialLines(site)) {
       const amount = Math.min(HAUL_LOAD, this.unclaimed(site, type, v));
@@ -831,7 +872,8 @@ export class VillagerAIManager {
         }
       }
 
-      const nodeType = type === 'wood' ? 'tree' : type === 'stone' ? 'rock' : 'iron_ore';
+      const nodeType = MATERIAL_NODE[type];
+      if (!nodeType) continue;
       const node = this.findNearestNature(v, state.natureNodes, [nodeType], site);
       if (node) {
         this.navigateToNature(v, node, 'ກຳລັງໄປຫາວັດສະດຸ');
@@ -848,7 +890,7 @@ export class VillagerAIManager {
     v.haulAmount = undefined;
   }
 
-  /** Walk the load to its site. If the site is gone or paused, it goes to the store instead. */
+  /** Walk the pouch to its site. If the site is gone or paused, the pouch is kept. */
   private carryToSite(v: VillagerEntity): void {
     const site = useGameStore.getState().buildings.find((b) => b.id === v.haulSiteId);
     const wanted = site && !site.isConstructed && !site.constructionPaused;
@@ -856,43 +898,79 @@ export class VillagerAIManager {
       ? gridManager.findPathWorld(v.x, v.z, site.gridX, site.gridZ, site.size[0], site.size[1])
       : null;
     if (!site || !path) {
-      this.dropHaul(v);
-      this.sendToTownHall(v);
+      this.resetToIdle(v, 'ເກັບວັດສະດຸໄວ້ໃນຖົງ');
       return;
     }
     v.path = path;
     v.targetEntityId = site.id;
     v.targetType = 'deliver';
     v.state = 'RETURN_TO_STORAGE';
-    v.statusText = `ກຳລັງຂົນວັດສະດຸໄປໄຊຕ໌ (${v.carryingAmount})`;
+    v.statusText = `ກຳລັງຂົນວັດສະດຸໄປໄຊຕ໌ (${v.pouchAmount ?? 0})`;
   }
 
-  /** Put the load down on the site; anything it no longer needs stays in the store. */
+  /** Put down what the site still needs; the rest stays in the pouch. */
   private deliver(v: VillagerEntity): void {
-    const state = useGameStore.getState();
-    const site = state.buildings.find((b) => b.id === v.targetEntityId);
-    const resource = v.carryingResource;
-    if (resource && v.carryingAmount > 0) {
-      const line = site && materialLines(site).find((l) => l.type === resource);
-      const used =
-        line && !site.isConstructed
-          ? Math.min(v.carryingAmount, line.required - line.delivered)
-          : 0;
-      if (used > 0 && site) {
-        useGameStore.setState((s) => ({
-          buildings: s.buildings.map((b) =>
-            b.id === site.id
-              ? { ...b, delivered: { ...b.delivered, [resource]: line!.delivered + used } }
-              : b
-          ),
-        }));
-      }
-      if (v.carryingAmount > used) state.depositResource(resource, v.carryingAmount - used);
+    const site = useGameStore.getState().buildings.find((b) => b.id === v.targetEntityId);
+    const resource = v.pouchResource;
+    const held = v.pouchAmount ?? 0;
+    const line = site && materialLines(site).find((l) => l.type === resource);
+    const used =
+      line && site && !site.isConstructed ? Math.min(held, line.required - line.delivered) : 0;
+    if (used > 0 && site && line) {
+      useGameStore.setState((s) => ({
+        buildings: s.buildings.map((b) =>
+          b.id === site.id
+            ? { ...b, delivered: { ...b.delivered, [line.type]: line.delivered + used } }
+            : b
+        ),
+      }));
+      v.pouchAmount = held - used;
+      if (v.pouchAmount === 0) v.pouchResource = undefined;
     }
-    v.carryingResource = undefined;
-    v.carryingAmount = 0;
-    this.dropHaul(v);
     this.resetToIdle(v, 'ວາງວັດສະດຸແລ້ວ');
+  }
+
+  /** Whether material gathered now stays with this villager. Everyone's does before the first fire. */
+  private usesPouch(v: VillagerEntity): boolean {
+    return keepsPouch(v.job) || !isFounded(useGameStore.getState().buildings);
+  }
+
+  private emptyPouch(v: VillagerEntity): void {
+    if (v.pouchResource && v.pouchAmount) {
+      useGameStore.getState().depositResource(v.pouchResource, v.pouchAmount);
+    }
+    v.pouchResource = undefined;
+    v.pouchAmount = 0;
+  }
+
+  /** Walk the pouch to the store. False if there is no store to reach. */
+  private returnPouch(v: VillagerEntity): boolean {
+    const store = useGameStore
+      .getState()
+      .buildings.find((b) => isVillageCenter(b) && b.isConstructed);
+    if (!store) return false;
+    const path = gridManager.findPathWorld(
+      v.x,
+      v.z,
+      store.gridX,
+      store.gridZ,
+      store.size[0],
+      store.size[1]
+    );
+    if (!path) return false;
+    this.dropHaul(v);
+    v.path = path;
+    v.targetEntityId = store.id;
+    v.targetType = 'unload';
+    v.state = 'RETURN_TO_STORAGE';
+    v.statusText = `ກຳລັງເອົາຂອງໃນຖົງເຂົ້າສາງ (${v.pouchAmount ?? 0})`;
+    return true;
+  }
+
+  private isGatheringMaterial(v: VillagerEntity): boolean {
+    if (v.targetType !== 'nature') return false;
+    const node = useGameStore.getState().natureNodes.find((n) => n.id === v.targetEntityId);
+    return !!node && isMaterialNode(node.type);
   }
 
   private completeWorkCycle(v: VillagerEntity): void {
@@ -906,7 +984,11 @@ export class VillagerAIManager {
 
     if (v.haulSiteId && v.haulResource) {
       const resource = v.haulResource;
-      const wanted = v.haulAmount ?? HAUL_LOAD;
+      const held = v.pouchAmount ?? 0;
+      const room = HAUL_LOAD - held;
+      // From the store take only what is needed; from the land fill the pouch
+      const wanted =
+        v.targetType === 'withdraw' ? Math.min(room, v.haulAmount ?? room) : room;
       let got = 0;
       if (v.targetType === 'withdraw') {
         got = state.consumeResource(resource, wanted);
@@ -919,9 +1001,9 @@ export class VillagerAIManager {
         this.resetToIdle(v, 'ຫາວັດສະດຸບໍ່ໄດ້');
         return;
       }
-      v.carryingResource = resource;
-      v.carryingAmount = got;
-      v.haulAmount = got;
+      v.pouchResource = resource;
+      v.pouchAmount = held + got;
+      v.haulAmount = v.pouchAmount;
       this.carryToSite(v);
       return;
     }
@@ -983,7 +1065,21 @@ export class VillagerAIManager {
     }
 
     if (v.targetType === 'nature' && v.targetEntityId) {
-      const result = state.extractFromNatureNode(v.targetEntityId, jobCfg.harvestAmount || 12);
+      const material = this.isGatheringMaterial(v);
+      if (material && this.usesPouch(v)) {
+        const held = v.pouchAmount ?? 0;
+        const got = state.extractFromNatureNode(v.targetEntityId, HAUL_LOAD - held);
+        if (got && got.extracted > 0) {
+          v.pouchResource = got.resource;
+          v.pouchAmount = held + got.extracted;
+        }
+        this.resetToIdle(v, 'ເກັບໃສ່ຖົງແລ້ວ');
+        return;
+      }
+      const result = state.extractFromNatureNode(
+        v.targetEntityId,
+        material ? HAUL_LOAD : jobCfg.harvestAmount || 12
+      );
       if (result && result.extracted > 0) {
         v.carryingResource = result.resource;
         v.carryingAmount = result.extracted;
@@ -1148,8 +1244,8 @@ export class VillagerAIManager {
   }
 
   private resetToIdle(v: VillagerEntity, statusText: string): void {
-    // Nothing in hand yet, so free the load for someone else
-    if (v.carryingAmount === 0) this.dropHaul(v);
+    // Whatever is in the pouch stays there; only the claim on the site is freed
+    this.dropHaul(v);
     v.state = 'IDLE';
     v.path = [];
     v.targetEntityId = undefined;
