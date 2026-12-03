@@ -15,6 +15,7 @@ export const PlacementBar: React.FC = () => {
   const pinned = useUIStore((s) => s.pinnedCell);
   const rotation = useUIStore((s) => s.buildRotation);
   const rotate = useUIStore((s) => s.rotateBuildPreview);
+  const glow = useUIStore((s) => s.guide?.target === 'confirm');
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const canPlace = useGameStore((s) => s.canPlaceBuilding);
   useGameStore((s) => s.gridVersion);
@@ -56,7 +57,9 @@ export const PlacementBar: React.FC = () => {
         <button
           onClick={confirmPlacement}
           disabled={!valid}
-          className="pointer-events-auto hud-ink flex flex-col items-center text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className={`pointer-events-auto hud-ink flex flex-col items-center text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+            glow ? 'guide-glow' : ''
+          }`}
         >
           <BuildingThumb type={type} />
           <span className="text-sm">ວາງອາຄານ</span>

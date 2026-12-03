@@ -21,6 +21,13 @@ import { PACE, WORK_PACE } from '../data/pace';
 import { isSleepTime } from '../data/restPose';
 import { homeOf } from '../data/housing';
 import {
+  BERRY_PER_TRIP,
+  BERRY_SECONDS,
+  FARM_SECONDS,
+  foodForADay,
+  foodForAMeal,
+} from '../data/food';
+import {
   HUNGER_PER_FOOD,
   MEAL_FOOD,
   MEAL_SECONDS,
@@ -40,8 +47,6 @@ import {
 } from '../data/construction';
 import { gridManager } from './GridManager';
 
-/** Below this, laborers look for food before anything else. */
-const LOW_FOOD = 40;
 
 /**
  * Finite State Machine (FSM) for Villager AI + Survival Needs + Phase 4 Combat & Rally Points:
@@ -251,11 +256,12 @@ export class VillagerAIManager {
           // Aiming at a deer stays quick; deer supply already limits hunting
           const paced = v.targetType === 'building' || v.targetType === 'nature';
           const site = this.siteOf(v);
+          const ownTime = this.foodSeconds(v);
           v.workDuration = site
             ? buildSeconds(v.job, site)
             : this.isGatheringMaterial(v)
               ? MATERIAL_GATHER_SECONDS
-              : jobCfg.workDuration * (paced ? WORK_PACE : 1);
+              : ownTime ?? jobCfg.workDuration * (paced ? WORK_PACE : 1);
           v.statusText = this.getWorkingLabel(v);
         }
         break;
@@ -798,9 +804,7 @@ export class VillagerAIManager {
     }
 
     // 6. Laborer
-    const hungry =
-      state.resources.food < LOW_FOOD && state.natureNodes.some((n) => n.type === 'berry');
-    if (!hungry && v.job !== 'builder' && this.workOnSites(v)) return;
+    if (!this.shouldForage(v) && v.job !== 'builder' && this.workOnSites(v)) return;
 
     // Material goes into the pouch only while there is room for that kind
     let types: NatureNodeEntity['type'][] = ['berry', 'tree', 'rock'];
@@ -813,14 +817,36 @@ export class VillagerAIManager {
 
     // Food first when the store is low, or the village starves while cutting wood
     const node =
-      (state.resources.food < LOW_FOOD
+      (state.resources.food < foodForADay(state.villagers.length)
         ? this.findNearestNature(v, state.natureNodes, ['berry'])
         : null) ?? this.findNearestNature(v, state.natureNodes, types);
     if (node) {
-      this.navigateToNature(v, node, 'ກຳລັງຍ່າງໄປຫາຊັບພະຍາກອນ');
+      this.navigateToNature(
+        v,
+        node,
+        node.type === 'berry' ? 'ກຳລັງໄປເກັບໝາກໄມ້' : 'ກຳລັງຍ່າງໄປຫາຊັບພະຍາກອນ'
+      );
     } else {
       v.statusText = types.length === 1 ? 'ຖົງເຕັມ ລໍໄຊຕ໌ກໍ່ສ້າງ' : 'ພັກຜ່ອນຢູ່ໝູ່ບ້ານ';
     }
+  }
+
+  /**
+   * Whether this villager leaves building sites alone to look for food. When the
+   * store runs low the labourers split the work, so sites never stand empty.
+   */
+  private shouldForage(v: VillagerEntity): boolean {
+    const { resources, villagers, buildings, natureNodes } = useGameStore.getState();
+    // Less than a day's eating in store counts as low
+    if (resources.food >= foodForADay(villagers.length)) return false;
+    if (!natureNodes.some((n) => n.type === 'berry')) return false;
+    if (v.job !== 'laborer' || !buildings.some(isActiveSite)) return true;
+
+    const crew = villagers.filter((o) => o.job === 'laborer');
+    // Not even the next meal is in store: send more of them after food
+    const share = resources.food < foodForAMeal(villagers.length) ? 2 / 3 : 1 / 2;
+    const foragers = Math.min(Math.round(crew.length * share), crew.length - 1);
+    return crew.findIndex((o) => o.id === v.id) < foragers;
   }
 
   private stalkDeer(v: VillagerEntity, lodge: BuildingEntity): boolean {
@@ -877,9 +903,14 @@ export class VillagerAIManager {
   private workOnCampfire(v: VillagerEntity, campfire: BuildingEntity): void {
     if (materialsComplete(campfire)) {
       this.navigateToBuilding(v, campfire, 'ກຳລັງໄປສ້າງກອງໄຟ');
-    } else if (!this.startHaul(v, [campfire])) {
-      v.statusText = 'ລໍຖ້າໄມ້ມາຄົບ';
+      return;
     }
+    if (this.startHaul(v, [campfire])) return;
+
+    // Others are already bringing all the wood: pick berries meanwhile
+    const berry = this.findNearestNature(v, useGameStore.getState().natureNodes, ['berry']);
+    if (berry) this.navigateToNature(v, berry, 'ກຳລັງໄປເກັບໝາກໄມ້');
+    else v.statusText = 'ລໍຖ້າໄມ້ມາຄົບ';
   }
 
   /** Build the nearest ready site, or carry materials to one. False if there is neither. */
@@ -1065,6 +1096,17 @@ export class VillagerAIManager {
     return b && isBuildSite(b) ? b : undefined;
   }
 
+  /** How long picking berries or working a field takes, or null for other work. */
+  private foodSeconds(v: VillagerEntity): number | null {
+    const { natureNodes, buildings } = useGameStore.getState();
+    if (v.targetType === 'nature') {
+      const node = natureNodes.find((n) => n.id === v.targetEntityId);
+      return node?.type === 'berry' ? BERRY_SECONDS : null;
+    }
+    const b = v.targetType === 'building' && buildings.find((i) => i.id === v.targetEntityId);
+    return b && b.type === 'farm' && b.isConstructed ? FARM_SECONDS : null;
+  }
+
   private isGatheringMaterial(v: VillagerEntity): boolean {
     if (v.targetType !== 'nature') return false;
     const node = useGameStore.getState().natureNodes.find((n) => n.id === v.targetEntityId);
@@ -1200,7 +1242,7 @@ export class VillagerAIManager {
       }
       const result = state.extractFromNatureNode(
         v.targetEntityId,
-        material ? HAUL_LOAD : jobCfg.harvestAmount || 12
+        material ? HAUL_LOAD : BERRY_PER_TRIP
       );
       if (result && result.extracted > 0) {
         v.carryingResource = result.resource;

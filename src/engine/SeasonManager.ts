@@ -1,3 +1,5 @@
+import { isFounded } from '../data/buildingsConfig';
+import { isNight } from '../data/restPose';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { Season } from '../types/game.types';
@@ -66,6 +68,11 @@ export class SeasonManager {
       season: nextSeason,
       temperature: nextTemp,
     });
+
+    // Night falls on a village that has not yet met its first wolf
+    if (!state.firstWolfCame && isNight(nextTime) && isFounded(state.buildings)) {
+      combatSystem.sendFirstWolf();
+    }
 
     if (seasonChanged) {
       useUIStore

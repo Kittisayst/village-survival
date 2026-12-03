@@ -7,6 +7,8 @@ import { MenuButton } from './MenuButton';
 export const SettingsPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const showGridLines = useUIStore((s) => s.showGridLines);
   const toggleGridLines = useUIStore((s) => s.toggleGridLines);
+  const guideEnabled = useUIStore((s) => s.guideEnabled);
+  const setGuideEnabled = useUIStore((s) => s.setGuideEnabled);
 
   return (
     <div className="flex flex-col gap-4">
@@ -26,6 +28,16 @@ export const SettingsPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           className="w-5 h-5 accent-emerald-500 cursor-pointer"
         />
         ສະແດງເສັ້ນຕາຕະລາງ
+      </label>
+
+      <label className="flex items-center justify-center gap-3 min-h-10 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          checked={guideEnabled}
+          onChange={(e) => setGuideEnabled(e.target.checked)}
+          className="w-5 h-5 accent-emerald-500 cursor-pointer"
+        />
+        ແນະນຳຜູ້ຫຼິ້ນໃໝ່
       </label>
 
       <MenuButton autoFocus onClick={onBack}>

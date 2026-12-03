@@ -161,6 +161,7 @@ const WorkerPicker: React.FC<{
   const assignWorker = useGameStore((s) => s.assignWorker);
   const showNotification = useUIStore((s) => s.showNotification);
   const free = availableFor(villagers, buildings, job);
+  const glow = useUIStore((s) => s.guide?.target === 'candidate');
 
   useEffect(() => {
     // Capture first, or the game's own Escape would close the whole panel
@@ -184,7 +185,7 @@ const WorkerPicker: React.FC<{
           ບໍ່ມີຄົນວ່າງ. ຖອນຄົນອອກຈາກວຽກອື່ນກ່ອນ.
         </p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className={`space-y-1.5 ${glow ? 'guide-glow' : ''}`}>
           {free.map((v) => (
             <li key={v.id}>
               <button
@@ -257,6 +258,13 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const releaseWorker = useGameStore((s) => s.releaseWorker);
   const [picking, setPicking] = useState<JobType | null>(null);
   const stopPicking = useCallback(() => setPicking(null), []);
+  const target = useUIStore((s) => s.guide?.target);
+  const setPickingJob = useUIStore((s) => s.setPickingJob);
+  // The walkthrough needs to know which list is open
+  useEffect(() => {
+    setPickingJob(picking);
+    return () => setPickingJob(null);
+  }, [picking, setPickingJob]);
   const jobs = workplaceSlots(building);
 
   if (!building.isConstructed) {
@@ -304,7 +312,9 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
                   <li key={i}>
                     <button
                       onClick={() => setPicking(job)}
-                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-dashed border-white/30 bg-white/5 hover:bg-white/15 text-left cursor-pointer"
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-dashed border-white/30 bg-white/5 hover:bg-white/15 text-left cursor-pointer ${
+                        i === 0 && target === `slot:${job}` ? 'guide-glow' : ''
+                      }`}
                     >
                       <span className="w-7 h-7 rotate-45 border-2 border-white flex items-center justify-center">
                         <Plus className="w-4 h-4 -rotate-45" />

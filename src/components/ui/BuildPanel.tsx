@@ -21,6 +21,7 @@ export const BuildPanel: React.FC = () => {
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const buildings = useGameStore((s) => s.buildings);
   const questsDone = useGameStore((s) => s.questsDone);
+  const target = useUIStore((s) => s.guide?.target);
 
   // Before the village is founded the campfire is the only thing that can be built
   const founded = isFounded(buildings);
@@ -76,6 +77,8 @@ export const BuildPanel: React.FC = () => {
                 onClick={() => selectBuildType(selected ? null : b.type)}
                 aria-pressed={selected}
                 className={`w-full flex gap-3 p-2 rounded-lg text-left border transition cursor-pointer ${
+                  target === `card:${b.type}` ? 'guide-glow ' : ''
+                }${
                   selected
                     ? 'bg-white/25 border-white'
                     : 'bg-white/10 border-transparent hover:bg-white/20'

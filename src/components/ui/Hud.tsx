@@ -143,6 +143,7 @@ const Actions: React.FC = () => {
   const questsDone = useGameStore((s) => s.questsDone.length);
   const isBuildOpen = useUIStore((s) => s.isBuildOpen);
   const toggleBuild = useUIStore((s) => s.toggleBuild);
+  const buildGlow = useUIStore((s) => s.guide?.target === 'build-button');
   const isQuestOpen = useUIStore((s) => s.isQuestOpen);
   const toggleQuests = useUIStore((s) => s.toggleQuests);
   const isJobPanelOpen = useUIStore((s) => s.isJobPanelOpen);
@@ -170,9 +171,11 @@ const Actions: React.FC = () => {
       </button>
 
       <div className="pointer-events-auto hud-ink flex flex-col items-center text-white">
-        <Diamond label="ສ້າງອາຄານ" size="large" active={isBuildOpen || !founded} onClick={toggleBuild}>
-          <Hammer className="w-8 h-8" />
-        </Diamond>
+        <div className={buildGlow ? 'guide-glow !rounded-full' : ''}>
+          <Diamond label="ສ້າງອາຄານ" size="large" active={isBuildOpen || !founded} onClick={toggleBuild}>
+            <Hammer className="w-8 h-8" />
+          </Diamond>
+        </div>
         <span className="text-sm tracking-widest">ສ້າງ</span>
       </div>
 

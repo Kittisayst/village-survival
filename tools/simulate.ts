@@ -87,7 +87,8 @@ function act(strategy: Strategy, queue: BuildingType[]) {
     homeless.slice(0, room).forEach((v) => game().assignResident(home.id, v.id));
   }
   const center = game().buildings.find((b) => isVillageCenter(b) && b.isConstructed);
-  if (center && game().welcomed > 0 && workersAt(game().villagers, center.id, 'guard').length < 2) {
+  const guards = game().welcomed > 0 ? 2 : 1;
+  if (center && workersAt(game().villagers, center.id, 'guard').length < guards) {
     const free = availableFor(game().villagers, game().buildings, 'guard')[0];
     if (free) game().assignWorker(center.id, 'guard', free.id);
   }

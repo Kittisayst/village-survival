@@ -21,6 +21,7 @@ const WandererMesh: React.FC<{
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('walk');
   const showNotification = useUIStore((s) => s.showNotification);
+  const glow = useUIStore((s) => s.guide?.target === 'wanderer');
 
   useFrame(() => {
     if (!groupRef.current) return;
@@ -59,7 +60,12 @@ const WandererMesh: React.FC<{
                   <b>{wanderer.name}</b> ຂໍຢູ່ນຳໝູ່ບ້ານ
                 </p>
                 <div className="flex gap-2">
-                  <button onClick={accept} className={`${answer} bg-emerald-600 hover:bg-emerald-500`}>
+                  <button
+                    onClick={accept}
+                    className={`${answer} bg-emerald-600 hover:bg-emerald-500 ${
+                      glow ? 'guide-glow' : ''
+                    }`}
+                  >
                     ຮັບ
                   </button>
                   <button
@@ -75,7 +81,9 @@ const WandererMesh: React.FC<{
               onClick={onToggle}
               aria-label={`${wanderer.name} ຂໍຢູ່ນຳ`}
               aria-expanded={asking}
-              className="w-9 h-9 rounded-full bg-amber-400 border-2 border-white text-lg shadow-lg cursor-pointer animate-bounce"
+              className={`w-9 h-9 rounded-full bg-amber-400 border-2 border-white text-lg shadow-lg cursor-pointer ${
+                glow && !asking ? 'guide-glow !rounded-full' : 'animate-bounce'
+              }`}
             >
               🙋
             </button>

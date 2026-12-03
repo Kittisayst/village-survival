@@ -8,7 +8,7 @@ import { gridManager } from './GridManager';
  */
 
 export const MAX_DEER = 8;
-export const MEAT_PER_DEER = 25;
+export const MEAT_PER_DEER = 2;
 const SPEED = 0.7;
 const MIN_RADIUS = 9;
 const MAX_RADIUS = 19;

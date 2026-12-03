@@ -37,6 +37,13 @@ export const QUESTS: Quest[] = [
     progress: (s) => yes(isFounded(s.buildings)),
   },
   {
+    id: 'first_guard',
+    title: 'ຕັ້ງຍາມ 1 ຄົນ',
+    hint: 'ກົດໃສ່ກອງໄຟ ແລ້ວກົດ slot ຍາມ. ຄືນນີ້ອາດມີສັດຮ້າຍມາ',
+    goal: 1,
+    progress: (s) => hired(s, 'guard'),
+  },
+  {
     id: 'lodge',
     unlocks: ['hunting_lodge'],
     title: 'ສ້າງໂຮງລ່າສັດ',
@@ -53,9 +60,9 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'food',
-    title: 'ສະສົມອາຫານ 50',
+    title: 'ສະສົມອາຫານ 12',
     hint: 'ນາຍພານ ແລະ ແຮງງານທົ່ວໄປຫາອາຫານໃຫ້',
-    goal: 50,
+    goal: 12,
     progress: (s) => s.resources.food,
   },
   {
@@ -69,7 +76,7 @@ export const QUESTS: Quest[] = [
   {
     id: 'newcomer',
     title: 'ຮັບຄົນໃໝ່ຄົນທຳອິດ',
-    hint: 'ມີເຮືອນວ່າງ ແລະ ອາຫານ 30: ຕອນເຊົ້າຈະມີຄົນອອກຈາກປ່າ. ກົດ 🙋 ເທິງຫົວເຂົາ',
+    hint: 'ມີເຮືອນວ່າງ ແລະ ອາຫານພໍ 1 ມື້ (ຄົນລະ 2): ຕອນເຊົ້າຈະມີຄົນອອກຈາກປ່າ. ກົດ 🙋',
     goal: 1,
     progress: (s) => s.welcomed,
   },

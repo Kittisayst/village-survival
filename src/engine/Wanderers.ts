@@ -1,6 +1,7 @@
 import { isFounded, isVillageCenter } from '../data/buildingsConfig';
 import { homeCapacity, populationCap, residentsOf } from '../data/housing';
 import { FIRST_VISIT_DAY } from '../data/visits';
+import { foodForADay } from '../data/food';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { VillagerEntity, WandererEntity } from '../types/game.types';
@@ -11,8 +12,6 @@ import { gridManager } from './GridManager';
  * fire and ask to stay. The player takes them in or turns them away.
  */
 
-/** Strangers only approach a village that can feed them. */
-export const FOOD_TO_VISIT = 30;
 const DAYS_BETWEEN_VISITS = 2;
 const WINTER_DAYS_BETWEEN_VISITS = 4;
 const DAYS_PER_YEAR = 20;
@@ -105,7 +104,9 @@ const checkForVisit = () => {
   if (timeOfDay < MORNING || timeOfDay >= NOON || today < nextVisitDay) return;
 
   const room = populationCap(buildings) - villagers.length - wanderers.length;
-  if (!isFounded(buildings) || resources.food < FOOD_TO_VISIT || room <= 0) return;
+  // Strangers only approach a village with a day's food put by
+  const fed = resources.food >= foodForADay(villagers.length);
+  if (!isFounded(buildings) || !fed || room <= 0) return;
 
   // A spare bed makes the village inviting; the very first visit is certain
   const spareBed = buildings.some(

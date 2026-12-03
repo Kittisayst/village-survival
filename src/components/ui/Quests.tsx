@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { ScrollText, X } from 'lucide-react';
+import { pausesTime } from '../../data/guide';
 import { currentQuest, Quest, QUESTS } from '../../data/quests';
+import { GuideDirector } from './GuideDirector';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 
@@ -46,28 +48,76 @@ const Progress: React.FC<{ quest: Quest }> = ({ quest }) => {
 /** The next thing to do, always on screen so a new player is never lost. */
 const QuestTracker: React.FC = () => {
   const done = useGameStore((s) => s.questsDone);
+  const paused = useGameStore((s) => s.gameSpeed === 0);
   const toggleQuests = useUIStore((s) => s.toggleQuests);
-  const hidden = useUIStore(
-    (s) => s.isJobPanelOpen || s.isQuestOpen || s.selectedBuildType !== null
-  );
+  const guide = useUIStore((s) => s.guide);
+  const acknowledged = useUIStore((s) => s.acknowledgedQuest);
+  const acknowledge = useUIStore((s) => s.acknowledgeQuest);
+  const setGuideEnabled = useUIStore((s) => s.setGuideEnabled);
+  const hidden = useUIStore((s) => s.isJobPanelOpen || s.isQuestOpen);
   const quest = currentQuest(done);
   if (!quest || hidden) return null;
 
+  const steps = guide?.questId === quest.id ? guide : null;
+  const guided = !!steps && pausesTime(quest.id);
+  const mustRead = guided && !steps.action && steps.needsAck && acknowledged !== quest.id;
+
   return (
-    <button
-      onClick={toggleQuests}
+    <section
       aria-live="polite"
-      className="fixed left-4 top-4 z-10 w-72 text-left bg-slate-950/75 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white cursor-pointer hover:bg-slate-900/90"
+      className="fixed left-4 top-4 z-10 w-72 bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white space-y-1.5"
     >
-      <span className="block text-xs text-amber-300">
-        ພາລະກິດ {done.length + 1}/{QUESTS.length}
-      </span>
-      <span className="block text-sm font-semibold">
-        {quest.title}
-        <Progress quest={quest} />
-      </span>
-      <span className="block text-xs text-slate-300">{quest.hint}</span>
-    </button>
+      <button onClick={toggleQuests} className="block w-full text-left cursor-pointer">
+        <span className="block text-xs text-amber-300">
+          ພາລະກິດ {done.length + 1}/{QUESTS.length}
+          {guided && paused && ' • ⏸ ເວລາຢຸດລໍທ່ານ'}
+        </span>
+        <span className="block text-sm font-semibold">
+          {quest.title}
+          <Progress quest={quest} />
+        </span>
+        {!steps && <span className="block text-xs text-slate-300">{quest.hint}</span>}
+      </button>
+
+      {steps && (
+        <ol className="space-y-1">
+          {steps.steps.map((text, i) => (
+            <li
+              key={text}
+              aria-current={i === steps.current ? 'step' : undefined}
+              className={`flex gap-2 text-xs ${
+                i === steps.current
+                  ? 'text-amber-100 font-semibold'
+                  : i < steps.current
+                  ? 'text-slate-500 line-through'
+                  : 'text-slate-400'
+              }`}
+            >
+              <span className="tabular-nums">{i + 1}.</span>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {mustRead && (
+        <button
+          onClick={() => acknowledge(quest.id)}
+          className="guide-glow w-full min-h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-bold cursor-pointer"
+        >
+          ເຂົ້າໃຈແລ້ວ
+        </button>
+      )}
+
+      {guided && (
+        <button
+          onClick={() => setGuideEnabled(false)}
+          className="block ml-auto text-xs text-slate-400 underline hover:text-white cursor-pointer"
+        >
+          ຂ້າມການແນະນຳ
+        </button>
+      )}
+    </section>
   );
 };
 
@@ -137,6 +187,7 @@ export const Quests: React.FC = () => {
   useQuestTracking();
   return (
     <>
+      <GuideDirector />
       <QuestTracker />
       <QuestPanel />
     </>

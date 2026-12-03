@@ -162,15 +162,43 @@ const BuildingMesh: React.FC<{
   );
 };
 
+/** A bouncing pointer over the building the walkthrough wants clicked. */
+const GuideArrow: React.FC<{ building: BuildingEntity; onClick: () => void }> = ({
+  building,
+  onClick,
+}) => {
+  const [x, z] = gridManager.gridToWorldCenter(
+    building.gridX,
+    building.gridZ,
+    building.size[0],
+    building.size[1]
+  );
+  return (
+    <Html position={[x, 2.6, z]} center zIndexRange={[15, 0]}>
+      <button
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={onClick}
+        aria-label={`ກົດ ${BUILDINGS_CONFIG[building.type].nameLao}`}
+        className="guide-glow !rounded-full w-11 h-11 bg-amber-400 border-2 border-white text-xl cursor-pointer"
+      >
+        <span className="block animate-bounce">👇</span>
+      </button>
+    </Html>
+  );
+};
+
 export const BuildingLayer: React.FC = () => {
   const buildings = useGameStore((s) => s.buildings);
   const season = useGameStore((s) => s.season);
   const selectedBuildingId = useUIStore((s) => s.selectedBuildingId);
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
+  const target = useUIStore((s) => s.guide?.target);
+  const pointed = buildings.find((b) => target === `building:${b.id}`);
 
   return (
     <group>
+      {pointed && <GuideArrow building={pointed} onClick={() => selectBuilding(pointed.id)} />}
       {buildings.map((b) => (
         <BuildingMesh
           key={b.id}

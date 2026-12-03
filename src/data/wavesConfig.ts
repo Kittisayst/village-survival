@@ -32,7 +32,7 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     moveSpeed: 3.8,
     color: '#64748b',
     scale: 0.9,
-    rewardFood: 20, // GDD 6.1: Wild animal drops meat (Food)
+    rewardFood: 2, // GDD 6.1: Wild animal drops meat (Food)
   },
   bear: {
     type: 'bear',
@@ -43,7 +43,7 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     moveSpeed: 2.8,
     color: '#451a03',
     scale: 1.25,
-    rewardFood: 45,
+    rewardFood: 4,
   },
   bandit: {
     type: 'bandit',
@@ -66,7 +66,7 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     color: '#7f1d1d',
     scale: 1.55,
     rewardIron: 40,
-    rewardFood: 50,
+    rewardFood: 5,
     isBoss: true,
   },
 };

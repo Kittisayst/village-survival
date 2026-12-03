@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { BuildingCategory, BuildingType } from '../types/game.types';
+import type { GuideView } from '../data/guide';
+import { BuildingCategory, BuildingType, JobType } from '../types/game.types';
 
 interface UIState {
   activeBuildCategory: BuildingCategory | null;
@@ -20,6 +21,16 @@ interface UIState {
   showGridLines: boolean;
   cameraTargetResetCounter: number;
   notifications: Notification[];
+  /** The new-player walkthrough: on or off, and where it has got to. */
+  guideEnabled: boolean;
+  guide: GuideView | null;
+  acknowledgedQuest: string | null;
+  /** The job whose list of candidates is open in a building panel. */
+  pickingJob: JobType | null;
+  setGuideEnabled: (enabled: boolean) => void;
+  setGuide: (guide: GuideView | null) => void;
+  acknowledgeQuest: (questId: string) => void;
+  setPickingJob: (job: JobType | null) => void;
 
   setActiveBuildCategory: (cat: BuildingCategory | null) => void;
   selectBuildType: (type: BuildingType | null) => void;
@@ -50,6 +61,16 @@ export interface Notification {
   danger: boolean;
 }
 
+const GUIDE_KEY = 'village-survival-guide';
+
+const loadGuideEnabled = (): boolean => {
+  try {
+    return localStorage.getItem(GUIDE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
 const MAX_NOTIFICATIONS = 4;
 /** Messages starting with these report a threat or a loss. */
 const DANGER_PREFIXES = ['🎺', '🏴', '👑', '⚠️', '💀', '💥', '🐺'];
@@ -68,6 +89,21 @@ export const useUIStore = create<UIState>((set, get) => ({
   isJobPanelOpen: false,
   isBuildOpen: false,
   isQuestOpen: false,
+  guideEnabled: loadGuideEnabled(),
+  guide: null,
+  acknowledgedQuest: null,
+  pickingJob: null,
+  setGuideEnabled: (enabled) => {
+    try {
+      localStorage.setItem(GUIDE_KEY, enabled ? 'on' : 'off');
+    } catch {
+      // The choice still holds for this session
+    }
+    set({ guideEnabled: enabled });
+  },
+  setGuide: (guide) => set({ guide }),
+  acknowledgeQuest: (questId) => set({ acknowledgedQuest: questId }),
+  setPickingJob: (job) => set({ pickingJob: job }),
   toggleQuests: () =>
     set((state) =>
       state.isQuestOpen
@@ -100,6 +136,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       isSettingRallyPoint: false,
       notifications: [],
+      guide: null,
+      acknowledgedQuest: null,
+      pickingJob: null,
     }),
   setMenu: (menu) => set({ menu }),
   showGridLines: true,

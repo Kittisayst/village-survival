@@ -43,6 +43,14 @@ export class CombatSystem {
    * - Wild animals (Wolves/Bears) spawn at forest edge during Winter or night
    * - Bandits attack in waves every 7-8 days (with 1-day advance warning)
    */
+  /** The first night's visitor: one wolf, so a new village learns what nights bring. */
+  public sendFirstWolf(): void {
+    const angle = Math.random() * Math.PI * 2;
+    useGameStore.getState().spawnEnemy('wolf', Math.cos(angle) * 21, Math.sin(angle) * 21);
+    useGameStore.setState({ firstWolfCame: true });
+    useUIStore.getState().showNotification('🐺 ຄືນທຳອິດ: ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
+  }
+
   public onNewDay(year: number, day: number, season: string): void {
     const state = useGameStore.getState();
     const totalDaysElapsed = (year - 1) * 20 + day;
@@ -319,7 +327,7 @@ export class CombatSystem {
       if (wasBoss) {
         useUIStore
           .getState()
-          .showNotification('🏆 ປາບຫົວໜ້າໂຈນປ່າສຳເລັດແລ້ວ! (+50 ອາຫານ, +40 ເຫຼັກ)');
+          .showNotification('🏆 ປາບຫົວໜ້າໂຈນປ່າສຳເລັດແລ້ວ! (+5 ອາຫານ, +40 ເຫຼັກ)');
       } else if (enemy.rewardFood) {
         useUIStore
           .getState()

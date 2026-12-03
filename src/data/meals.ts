@@ -8,9 +8,9 @@ const MEALS = [
   { id: 'evening', from: 17, to: 19 },
 ] as const;
 
-export const MEAL_FOOD = 2;
-/** Two meals of two give 70 hunger, a little more than a day uses up. */
-export const HUNGER_PER_FOOD = 17.5;
+export const MEAL_FOOD = 1;
+/** Two meals give 70 hunger, a little more than a day uses up. */
+export const HUNGER_PER_FOOD = 35;
 /** How long a villager sits eating, in game seconds. */
 export const MEAL_SECONDS = 5;
 /** Only this hungry does anyone eat outside a meal. */

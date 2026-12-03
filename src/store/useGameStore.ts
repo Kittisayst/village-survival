@@ -58,6 +58,8 @@ export interface GameState {
   nextVisitDay: number;
   /** How many strangers have been taken in. */
   welcomed: number;
+  /** Whether the lone wolf of the first night has turned up. */
+  firstWolfCame: boolean;
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -159,6 +161,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   wanderers: [],
   nextVisitDay: FIRST_VISIT_DAY,
   welcomed: 0,
+  firstWolfCame: false,
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -227,6 +230,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       wanderers: [],
       nextVisitDay: FIRST_VISIT_DAY,
       welcomed: 0,
+      firstWolfCame: false,
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
