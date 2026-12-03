@@ -9,8 +9,13 @@ export interface EnemyStatsConfig {
   moveSpeed: number;
   color: string;
   scale: number;
+  /** Multiplier against walls & buildings (Bandit Raider = 2×). */
+  buildingDamageMultiplier?: number;
+  /** True for ranged enemies (Bandit Archer) that shoot over walls. */
+  isRanged?: boolean;
   rewardFood?: number;
   rewardIron?: number;
+  rewardCoal?: number;
   isBoss?: boolean;
 }
 
@@ -25,8 +30,8 @@ export const isRaidDay = (day: number): boolean =>
 /** Wild animals come out late at night; bandits still arrive as a day begins. */
 export const ANIMAL_HOUR = 23;
 
-/** One bear comes on this night, counted from the village's first day. */
-export const FIRST_BEAR_DAY = 3;
+/** One bear comes on this night, counted from the village's first day (Day 5 for balanced early defense). */
+export const FIRST_BEAR_DAY = 5;
 
 export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   wolf: {
@@ -38,7 +43,7 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     moveSpeed: 3.8,
     color: '#64748b',
     scale: 0.9,
-    rewardFood: 2, // GDD 6.1: Wild animal drops meat (Food)
+    rewardFood: 2,
   },
   bear: {
     type: 'bear',
@@ -51,28 +56,65 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     scale: 1.25,
     rewardFood: 4,
   },
+  alpha_wolf: {
+    type: 'alpha_wolf',
+    nameLao: '🐺 ຈ່າຝູງໝາປ່າ',
+    maxHp: 240,
+    damage: 22,
+    attackRange: 1.5,
+    moveSpeed: 4.2,
+    color: '#1e293b',
+    scale: 1.2,
+    rewardFood: 4,
+  },
   bandit: {
     type: 'bandit',
-    nameLao: '🏴‍☠️ ໂຈນປ່າ',
+    nameLao: '🏴‍☠️ ໂຈນດາບ',
     maxHp: 120,
     damage: 12,
     attackRange: 1.5,
     moveSpeed: 3.2,
     color: '#991b1b',
     scale: 1.0,
+    rewardIron: 6,
+  },
+  bandit_archer: {
+    type: 'bandit_archer',
+    nameLao: '🏹 ໂຈນທະນູ',
+    maxHp: 90,
+    damage: 14,
+    attackRange: 6.0,
+    moveSpeed: 3.3,
+    color: '#7f1d1d',
+    scale: 0.98,
+    isRanged: true,
     rewardIron: 8,
+  },
+  bandit_raider: {
+    type: 'bandit_raider',
+    nameLao: '🪓 ໂຈນທຳລາຍກຳແພງ',
+    maxHp: 240,
+    damage: 20,
+    attackRange: 1.6,
+    moveSpeed: 2.7,
+    color: '#450a0a',
+    scale: 1.18,
+    buildingDamageMultiplier: 2,
+    rewardIron: 12,
   },
   bandit_boss: {
     type: 'bandit_boss',
     nameLao: '👑 ຫົວໜ້າໂຈນປ່າທັງໝົດ',
-    maxHp: 550,
+    maxHp: 750,
     damage: 32,
     attackRange: 1.9,
     moveSpeed: 2.9,
     color: '#7f1d1d',
     scale: 1.55,
+    buildingDamageMultiplier: 1.5,
     rewardIron: 40,
-    rewardFood: 5,
+    rewardCoal: 20,
+    rewardFood: 10,
     isBoss: true,
   },
 };

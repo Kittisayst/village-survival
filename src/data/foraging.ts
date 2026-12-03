@@ -1,0 +1,188 @@
+import { BuildingEntity, NatureNodeEntity, ResourceType, Season } from '../types/game.types';
+import { BUILDINGS_CONFIG } from './buildingsConfig';
+import { GRID_SIZE, gridManager } from '../engine/GridManager';
+import { useGameStore } from '../store/useGameStore';
+
+/*
+ * Wild plants gathered by foragers. Adding new plants (mushrooms, herbs, etc.)
+ * only requires adding an entry to FORAGE_CONFIG and spawning its NatureNode.
+ */
+
+export interface ForagePlantConfig {
+  nodeType: NatureNodeEntity['type'];
+  resource: ResourceType;
+  baseYield: number;
+  gatherSeconds: number;
+  /** Seasons when this plant bears fruit and can be gathered. */
+  seasons: Season[];
+  /** If true, only a dedicated forager can gather this plant (laborers cannot). */
+  foragerOnly?: boolean;
+}
+
+export const FORAGE_CONFIG: Partial<Record<NatureNodeEntity['type'], ForagePlantConfig>> = {
+  berry: {
+    nodeType: 'berry',
+    resource: 'food',
+    baseYield: 2,
+    gatherSeconds: 8,
+    seasons: ['spring', 'summer', 'autumn'],
+    foragerOnly: false,
+  },
+  mushroom: {
+    nodeType: 'mushroom',
+    resource: 'food',
+    baseYield: 3,
+    gatherSeconds: 9,
+    seasons: ['autumn'],
+    foragerOnly: true,
+  },
+  herb: {
+    nodeType: 'herb',
+    resource: 'herb',
+    baseYield: 2,
+    gatherSeconds: 10,
+    seasons: ['spring', 'summer'],
+    foragerOnly: true,
+  },
+};
+
+export const FORAGE_NODE_TYPES = Object.keys(FORAGE_CONFIG) as NatureNodeEntity['type'][];
+
+export const isForageableInSeason = (
+  nodeType: NatureNodeEntity['type'],
+  season: Season
+): boolean => {
+  const cfg = FORAGE_CONFIG[nodeType];
+  return !!cfg && cfg.seasons.includes(season);
+};
+
+export const foragerSeconds = (nodeType: NatureNodeEntity['type']): number =>
+  FORAGE_CONFIG[nodeType]?.gatherSeconds ?? 8;
+
+export const foragerYield = (
+  nodeType: NatureNodeEntity['type'],
+  hut?: BuildingEntity
+): number => {
+  const base = FORAGE_CONFIG[nodeType]?.baseYield ?? 2;
+  const bonus =
+    BUILDINGS_CONFIG.forager_hut.levels.find((l) => l.level === hut?.level)
+      ?.productionBonus ?? 1;
+  return Math.round(base * bonus);
+};
+
+/** Maximum wild plants maintained in the forest. */
+const MAX_BERRY_BUSHES = 28;
+const MAX_HERB_BUSHES = 16;
+const MAX_MUSHROOMS = 18;
+
+const spawnForageType = (
+  type: 'berry' | 'herb' | 'mushroom',
+  maxCount: number,
+  countToAdd: number,
+  amount: number
+): NatureNodeEntity[] => {
+  const state = useGameStore.getState();
+  const currentCount = state.natureNodes.filter((n) => n.type === type).length;
+  if (currentCount >= maxCount) return [];
+
+  const toAdd = Math.min(maxCount - currentCount, countToAdd);
+  const center = Math.floor(GRID_SIZE / 2);
+  const added: NatureNodeEntity[] = [];
+
+  for (let i = 0; i < toAdd; i++) {
+    for (let tries = 0; tries < 25; tries++) {
+      const x = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
+      const z = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
+      const dist = Math.hypot(x - center, z - center);
+      if (dist < 6 || dist > 20) continue;
+      if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
+
+      const id = `${type}_${x}_${z}_${Date.now()}_${i}`;
+      gridManager.occupyRect(x, z, 1, 1, type, id, true);
+      added.push({
+        id,
+        type,
+        gridX: x,
+        gridZ: z,
+        amount,
+        maxAmount: amount,
+        scale: 0.9 + Math.random() * 0.25,
+        rotation: Math.random() * Math.PI * 2,
+      });
+      break;
+    }
+  }
+  return added;
+};
+
+/**
+ * Each season morning, wild berries, herbs (Spring/Summer), and mushrooms (Autumn)
+ * sprout in open forest tiles so forager huts stay useful across years.
+ */
+export function replenishForageNodes(season: Season): void {
+  const added: NatureNodeEntity[] = [];
+  if (season === 'spring' || season === 'summer') {
+    added.push(...spawnForageType('berry', MAX_BERRY_BUSHES, season === 'spring' ? 3 : 2, 50));
+    added.push(...spawnForageType('herb', MAX_HERB_BUSHES, 2, 30));
+  } else if (season === 'autumn') {
+    added.push(...spawnForageType('mushroom', MAX_MUSHROOMS, 4, 40));
+  }
+
+  if (added.length > 0) {
+    useGameStore.setState((s) => ({
+      natureNodes: [...s.natureNodes, ...added],
+      gridVersion: s.gridVersion + 1,
+    }));
+  }
+}
+
+const MAX_FOREST_TREES = 180;
+const TREES_PER_SPRING_DAY = 3;
+const TREES_PER_SUMMER_DAY = 2;
+
+/** Natural forest regrowth in Spring and Summer on open outer tiles so wood never runs out. */
+export function replenishTrees(season: Season): void {
+  if (season !== 'spring' && season !== 'summer') return;
+  const state = useGameStore.getState();
+  const currentCount = state.natureNodes.filter((n) => n.type === 'tree').length;
+  if (currentCount >= MAX_FOREST_TREES) return;
+
+  const toAdd = Math.min(
+    MAX_FOREST_TREES - currentCount,
+    season === 'spring' ? TREES_PER_SPRING_DAY : TREES_PER_SUMMER_DAY
+  );
+
+  const center = Math.floor(GRID_SIZE / 2);
+  const added: NatureNodeEntity[] = [];
+
+  for (let i = 0; i < toAdd; i++) {
+    for (let tries = 0; tries < 25; tries++) {
+      const x = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
+      const z = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
+      const dist = Math.hypot(x - center, z - center);
+      if (dist < 10 || dist > 23) continue;
+      if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
+
+      const id = `tree_${x}_${z}_${Date.now()}_${i}`;
+      gridManager.occupyRect(x, z, 1, 1, 'tree', id, false);
+      added.push({
+        id,
+        type: 'tree',
+        gridX: x,
+        gridZ: z,
+        amount: 60,
+        maxAmount: 60,
+        scale: 0.85 + Math.random() * 0.45,
+        rotation: Math.random() * Math.PI * 2,
+      });
+      break;
+    }
+  }
+
+  if (added.length > 0) {
+    useGameStore.setState((s) => ({
+      natureNodes: [...s.natureNodes, ...added],
+      gridVersion: s.gridVersion + 1,
+    }));
+  }
+}

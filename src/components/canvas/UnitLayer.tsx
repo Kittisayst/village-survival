@@ -1,3 +1,5 @@
+import { bodyTunicColor, hasCart } from '../../data/equipment';
+import { modelUrl, useModelClone } from './GltfModel';
 import { COAT_COLOUR } from '../../data/hides';
 import React, { Suspense, useRef } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
@@ -25,6 +27,7 @@ import {
 import { villagerAI } from '../../engine/VillagerAI';
 import { combatSystem } from '../../engine/CombatSystem';
 import { GatherPopup } from './GatherPopup';
+import { VillagerPortrait } from '../ui/VillagerPortrait';
 import { HAUL_LOAD } from '../../data/construction';
 import { updateDeer } from '../../engine/Wildlife';
 import { updateWanderers } from '../../engine/Wanderers';
@@ -41,10 +44,13 @@ const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   firewood: '#ea580c',
   iron: '#38bdf8',
   hide: COAT_COLOUR,
+  herb: '#10b981',
+  coal: '#1e293b',
 };
 
 const JOB_TOOLS: Partial<Record<JobType, string>> = {
   builder: 'hammer',
+  toolsmith: 'hammer',
   lumberjack: 'axe',
   farmer: 'hoe',
   miner: 'pickaxe',
@@ -57,6 +63,11 @@ const isAtFire = (v: VillagerEntity) =>
 
 /** Sat down with a meal. */
 const isEating = (v: VillagerEntity) => v.state === 'SEEKING_FOOD' && v.path.length === 0;
+
+const HandcartMesh: React.FC = () => {
+  const model = useModelClone(modelUrl('characters/handcart.glb'));
+  return <primitive object={model} position={[0, 0, 0.72]} scale={0.9} />;
+};
 
 /** The torch a guard carries on their rounds. */
 const Torch: React.FC<{ villager: VillagerEntity }> = ({ villager }) => {
@@ -111,7 +122,13 @@ const VillagerMesh: React.FC<{
 
   const jobCfg = JOBS_CONFIG[villager.job];
   const kind: CharacterKind =
-    villager.job === 'soldier' || villager.job === 'archer' ? villager.job : 'villager';
+    villager.job === 'soldier' ||
+    villager.job === 'shieldbearer' ||
+    villager.job === 'archer'
+      ? villager.job
+      : villager.gender === 'female'
+      ? 'villager_female'
+      : 'villager';
   const sleeping =
     isAtFire(villager) &&
     restPoseFor(villager.job, useGameStore.getState().timeOfDay) === 'sleep';
@@ -142,13 +159,21 @@ const VillagerMesh: React.FC<{
     }
 
     poseRef.current = isEating(villager)
-      ? 'sit'
+      ? 'eat'
       : isAtFire(villager)
       ? restPoseFor(villager.job, useGameStore.getState().timeOfDay)
       : villager.state === 'COMBAT'
-      ? 'attack'
+      ? villager.job === 'shieldbearer'
+        ? 'shield'
+        : 'attack'
+      : villager.state === 'WORK' && villager.targetType === 'heal'
+      ? 'heal'
+      : villager.state === 'WORK' && villager.job === 'healer'
+      ? 'heal'
       : villager.state === 'WORK' && villager.targetEntityId !== 'patrol'
       ? 'work'
+      : isMoving && hasCart(villager)
+      ? 'push_cart'
       : villager.carryingAmount > 0
       ? 'carry'
       : isMoving
@@ -209,16 +234,19 @@ const VillagerMesh: React.FC<{
       <Suspense fallback={null}>
         <CharacterModel
           kind={kind}
-          // Soldiers and archers keep their own colours
-          tints={
-            kind === 'villager'
-              ? { Tunic: villager.hasCoat ? COAT_COLOUR : jobCfg.color }
-              : undefined
-          }
+          // Soldiers and archers keep their own colours unless wearing a coat or armor
+          tints={(() => {
+            const gearColor = bodyTunicColor(villager);
+            if (gearColor) return { Tunic: gearColor };
+            return kind === 'villager' || kind === 'villager_female'
+              ? { Tunic: jobCfg.color }
+              : undefined;
+          })()}
           job={villager.job}
           tool={JOB_TOOLS[villager.job]}
           getPose={() => poseRef.current}
           phase={index * 1.3}
+          hp={villager.hp}
         />
       </Suspense>
 
@@ -226,6 +254,21 @@ const VillagerMesh: React.FC<{
         <Html position={[0, 0.7, -0.9]} center distanceFactor={22}>
           <div className="text-[13px] font-bold text-sky-200 pointer-events-none animate-pulse">
             💤
+          </div>
+        </Html>
+      )}
+
+      {/* Bonfire-style 3D Speech Bubble with mini portrait */}
+      {villager.speech && villager.speech.until > Date.now() && (
+        <Html position={[0.45, 1.85, 0]} center distanceFactor={22}>
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-stone-200/95 border border-stone-500/80 text-slate-900 shadow-xl pointer-events-none whitespace-nowrap">
+            <VillagerPortrait job={villager.job} gender={villager.gender} className="!w-8 !h-8 !rounded" />
+            <div className="leading-tight">
+              <div className="text-[10px] font-bold text-slate-700">{villager.name}</div>
+              <div className="text-[11px] font-semibold text-slate-950">
+                {villager.speech.text}
+              </div>
+            </div>
           </div>
         </Html>
       )}
@@ -239,6 +282,13 @@ const VillagerMesh: React.FC<{
       )}
 
       <GatherPopup villager={villager} />
+
+      {/* 3D Handcart pushed in front of villager when equipped */}
+      {hasCart(villager) && (
+        <Suspense fallback={null}>
+          <HandcartMesh />
+        </Suspense>
+      )}
 
       {/* Carried Resource Bundle */}
       <mesh ref={carryBundleRef} position={[0, 0.5, 0.34]} visible={false} castShadow>
@@ -284,7 +334,8 @@ const EnemyMesh: React.FC<{
 }> = ({ enemy, isSelected, onSelect }) => {
   const groupRef = useRef<THREE.Group>(null);
   const cfg = ENEMY_CONFIG[enemy.type];
-  const isAnimal = enemy.type === 'wolf' || enemy.type === 'bear';
+  const isAnimal =
+    enemy.type === 'wolf' || enemy.type === 'bear' || enemy.type === 'alpha_wolf';
   const poseRef = useRef<Pose>('idle');
   const last = useRef({ x: enemy.x, z: enemy.z });
 
@@ -301,7 +352,9 @@ const EnemyMesh: React.FC<{
     // so standing still while it runs means fighting.
     const moved = Math.hypot(enemy.x - last.current.x, enemy.z - last.current.z) > 0.001;
     last.current = { x: enemy.x, z: enemy.z };
-    poseRef.current = moved ? 'walk' : enemy.attackCooldown > 0 ? 'attack' : 'idle';
+    const attackPose: Pose =
+      enemy.type === 'bandit_raider' || enemy.type === 'bandit_boss' ? 'heavy_attack' : 'attack';
+    poseRef.current = moved ? 'walk' : enemy.attackCooldown > 0 ? attackPose : 'idle';
 
     if (gameSpeed > 0) {
       groupRef.current.position.y = Math.abs(Math.sin(t * 11)) * 0.08;
@@ -333,6 +386,7 @@ const EnemyMesh: React.FC<{
           <CharacterModel
             kind={enemy.type as CharacterKind}
             getPose={() => poseRef.current}
+            hp={enemy.hp}
           />
         </Suspense>
       )}
@@ -371,7 +425,7 @@ const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
   return (
     <group ref={groupRef} position={[deer.x, 0, deer.z]}>
       <Suspense fallback={null}>
-        <AnimalModel kind="deer" getPose={() => poseRef.current} />
+        <AnimalModel kind={deer.kind === 'boar' ? 'boar' : 'deer'} getPose={() => poseRef.current} />
       </Suspense>
     </group>
   );
@@ -401,6 +455,31 @@ const ProjectileMesh: React.FC<{ projectile: ProjectileEntity }> = ({ projectile
   );
 };
 
+const VillagerGuideArrow: React.FC<{ villager: VillagerEntity; onClick: () => void }> = ({
+  villager,
+  onClick,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (!groupRef.current) return;
+    groupRef.current.position.set(villager.x, 1.9, villager.z);
+  });
+  return (
+    <group ref={groupRef} position={[villager.x, 1.9, villager.z]}>
+      <Html center zIndexRange={[15, 0]}>
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onClick}
+          aria-label={`ກົດ ${villager.name}`}
+          className="guide-glow !rounded-full w-11 h-11 bg-amber-400 border-2 border-white text-xl cursor-pointer"
+        >
+          <span className="block animate-bounce">👇</span>
+        </button>
+      </Html>
+    </group>
+  );
+};
+
 export const UnitLayer: React.FC = () => {
   const villagers = useGameStore((s) => s.villagers);
   const enemies = useGameStore((s) => s.enemies);
@@ -414,6 +493,8 @@ export const UnitLayer: React.FC = () => {
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectVillager = useUIStore((s) => s.selectVillager);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
+  const guideTarget = useUIStore((s) => s.guide?.target);
+  const pointedVillager = villagers.find((v) => guideTarget === `villager:${v.id}`);
 
   // Run both VillagerAI and CombatSystem in the 60fps loop
   useFrame((_, delta) => {
@@ -427,6 +508,12 @@ export const UnitLayer: React.FC = () => {
 
   return (
     <group>
+      {pointedVillager && (
+        <VillagerGuideArrow
+          villager={pointedVillager}
+          onClick={() => selectVillager(pointedVillager.id)}
+        />
+      )}
       {/* Rally Point 3D Flag Marker */}
       {rallyPoint && (
         <group position={[rallyPoint[0], 0, rallyPoint[1]]}>

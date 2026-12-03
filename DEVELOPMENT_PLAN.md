@@ -203,5 +203,46 @@ village-survival-3d/
 
 ### Phase 6: ທົດສອບ, ປັບສົມດຸນ ແລະ ປ່ອຍໃຫ້ຫຼິ້ນ (Testing & Deployment)
 - [x] **6.1 Performance Optimization:** ກວດສອບ FPS, ໃຊ້ InstancedMesh ໃຫ້ຄຸ້ມຄ່າ, ຫຼຸດຂະໜາດ Texture/Model.
-- [ ] **6.2 Balancing:** ປັບລາຄາອາຄານ, ຄວາມໄວໃນການຫາອາຫານ, ແລະ ຄວາມແຂງແກ່ນຂອງໂຈນປ່າໃຫ້ຫຼິ້ນມ່ວນພໍດີ.
+- [x] **6.2 Initial Core Systems:** ກອງໄຟ, ຄົນພະເນຈອນ, ອຸປະກອນຂັ້ນ 1, RPG Stats, Bonfire 2 UI, ແຫຼ່ງຫີນ/ເຫຼັກ 2×2.
 - [ ] **6.3 Build & Deploy:** `npm run build` ແລະ Deploy ຂຶ້ນ Vercel, Netlify, ຫຼື GitHub Pages.
+
+---
+
+## 7. ແຜນການປັບປຸງສົມດຸນ ແລະ ຂະຫຍາຍລະບົບ v2.0 (ອີງຕາມ GDD v2.0)
+
+ແບ່ງອອກເປັນ **7 ຂັ້ນຕອນຍ່ອຍ (Phase 7.1 – 7.7)** ເພື່ອພັດທະນາ ແລະ ກວດສອບ build ໃຫ້ສະຖຽນທີລະຂັ້ນ:
+
+### Phase 7.1: Building Caps, Multi-Prerequisites & Storage Roles
+- [x] ເພີ່ມ `maxCount` (ຂີດຈຳກັດຈຳນວນສູງສຸດ) ແລະ `requiresBuildings?: BuildingType[]` (ຫຼາຍເງື່ອນໄຂພ້ອມກັນ + `upgradeRequires` ສຳລັບ Lv.2/Lv.3) ໃນ `buildingsConfig.ts` & `useGameStore.ts`.
+- [x] ສະແດງປ້າຍຈຳນວນ (`1/2`) ແລະ ເງື່ອນໄຂທີ່ຍັງຂາດໃນ `BuildPanel.tsx` & `BuildingPanel.tsx`.
+- [x] ເພີ່ມຄວາມຈຸອາຫານ `+50/+100` ໃຫ້ `ໂຮງເກັບຂອງປ່າ`, ຈຸດສົ່ງໄມ້ໃຫ້ `ໂຮງຕັດຟືນ`, ແລະ ຄວາມຈຸສາງກາງ `250 / 500 / 900 / 1,500`.
+- [x] ເພີ່ມລະບົບ **ຕົ້ນໄມ້ເກີດໃໝ່ຕາມທຳມະຊາດ** ໃນລະດູໃບໄມ້ປົ່ງ/ຮ້ອນ (`SeasonManager.ts`).
+
+### Phase 7.2: ພືດປ່າຕາມລະດູ (`🍄 ເຫັດປ່າ`, `🌿 ສະໝຸນໄພ`) & ໂຮງຢາສະໝຸນໄພ (`apothecary` + `healer`)
+- [x] ເພີ່ມຊັບພະຍາກອນ `herb` (`🌿 ສະໝຸນໄພ`) + Nature nodes `mushroom` (ໃບໄມ້ຫຼົ່ນ) & `herb` (ໃບໄມ້ປົ່ງ/ຮ້ອນ) + ໂມເດວ 3D ດ້ວຍ Blender (`mushroom.glb`, `herb_bush.glb`, `apothecary_lv1/2.glb` + thumbnails + portrait `healer.png`).
+- [x] ເພີ່ມອາຄານ `apothecary` (`ໂຮງຢາສະໝຸນໄພ`, ສູງສຸດ 1 ຫຼັງ, ຕ້ອງມີ `ໂຮງເກັບຂອງປ່າ`) ແລະ ອາຊີບ `healer` (`ໝໍຢາ`).
+- [x] ປັບ `VillagerAI.ts`: ຊາວບ້ານ/ທະຫານທີ່ບາດເຈັບ (`HP < 60%`, ນອກການຕໍ່ສູ້) ຍ່າງມາ `ໂຮງຢາ` ເພື່ອໃຫ້ `ໝໍຢາ` ປິ່ນປົວດ້ວຍ `🌿 ສະໝຸນໄພ 1` (+50/+75 HP).
+
+### Phase 7.3: ຖ່ານຫີນ (`coal`), ເໝືອງຖ່ານຫີນ (`coal_mine`) & ອຸປະກອນຂັ້ນ 1–2 ຄົບທຸກສາຍ
+- [x] ເພີ່ມຊັບພະຍາກອນ `coal` (`⬛ ຖ່ານຫີນ`), ແຫຼ່ງຖ່ານຫີນ 2×2 (2 ຈຸດເທິງແຜນທີ່), ແລະ ອາຄານ `coal_mine` (`ເໝືອງຖ່ານຫີນ`, ຕ້ອງມີ `ສາງກາງ` + `ສາງເກັບເຄື່ອງ` + ໃກ້ແຫຼ່ງຖ່ານຫີນ ≤5 ຊ່ອງ) + ໂມເດວ 3D (`coal_deposit.glb`, `coal_mine_lv1/2.glb` + thumbnails).
+- [x] ໃຫ້ `ຖ່ານຫີນ` ເປັນເຊື້ອໄຟສຳຮອງກອງໄຟອັດຕະໂນມັດ (`1 ຖ່ານຫີນ = 3 ຟືນ`) ເມື່ອຟືນບໍ່ພໍ.
+- [x] ແຍກອາວຸດ & ເພີ່ມອຸປະກອນຂັ້ນ 2 (`14 ຊິ້ນ` ໃນ `equipment.ts`): `ເສື້ອໜັງ/ຂົນສັດໜາ`, `ເກາະເຫຼັກ/ເຫຼັກກ້າ`, `ດາບເຫຼັກ/ເຫຼັກກ້າ`, `ທະນູເຫຼັກ/ເຫຼັກກ້າ`, `ໂລ່ເຫຼັກ/ເຫຼັກກ້າ`, `ເຄື່ອງມືເຫຼັກ/ເຫຼັກກ້າ`, ແລະ **`🛒 ລໍ້ຍູ້ໄມ້ / ລໍ້ຍູ້ເຫຼັກກ້າ`** (ເພີ່ມຄວາມຈຸຂົນສົ່ງ 2× / 3× ພ້ອມໂມເດວ `handcart.glb` & ທ່າ `push_cart`) + `ໂຮງຫຍິບ Lv.2` + ແຖບ Tier 1 / Tier 2 ໃນ UI `ໂຮງສ້າງເຄື່ອງມື`.
+
+### Phase 7.4: ຊາວບ້ານ — `10 Traits`, ປ້າຍ `⭐ ເໝາະສົມ` & `🛡️ ທະຫານໂລ່ (shieldbearer)`
+- [x] ເພີ່ມ 4 ນິໄສໃໝ່ (`keen`, `brawny`, `gentle`, `clever`) ໃນ `villagerStats.ts` + ເຊື່ອມຜົນໃນ `VillagerAI.ts`.
+- [x] ເພີ່ມລະບົບຄິດໄລ່ຄວາມເໝາະສົມ (`jobAffinityScore`) ແລະ ຈັດລຽງພ້ອມປ້າຍ `⭐ ເໝາະສົມ` ໃນ `WorkerPicker` (`BuildingPanel.tsx`).
+- [x] ເພີ່ມອາຊີບ `shieldbearer` (`🛡️ ທະຫານໂລ່`, Base HP 220, ກັນ DMG -30%, `ຄ້າຍທະຫານ Lv.2`) + ປັບ `archer` Base HP ເປັນ 115 + ຮູບ portrait `shieldbearer.png`.
+
+### Phase 7.5: ສັດປ່າ & ໂຈນປ່າ 4 ປະເພດ (`boar`, `alpha_wolf`, `bandit_archer`, `bandit_raider`)
+- [x] ເພີ່ມ `🐗 ໝູປ່າ` (ສັດລ່າທີ່ສູ້ກັບຄືນໄດ້) & `🐺 ຈ່າຝູງໝາປ່າ` (ລະດູໜາວປີທີ 2+) + ເລື່ອນໝີຕົວທຳອິດຈາກຄືນ 3 → ຄືນ 5.
+- [x] ເພີ່ມ `🏹 ໂຈນທະນູ` (ຍິງຂ້າມກຳແພງໄດ້, ປີ 2+) & `🪓 ໂຈນທຳລາຍກຳແພງ` (ຕີອາຄານ/ກຳແພງແຮງ 2×, ປີ 2–3+) + ປັບບອສ `HP 750` ພ້ອມລາງວັນ `ຖ່ານຫີນ`.
+
+### Phase 7.6: ພາລະກິດ 4 ບົດ (29 Quests) & Save Migration
+- [x] ອັບເດດ `quests.ts` & `guide.ts` ເປັນ 29 ພາລະກິດຕາມ GDD v2.0 (ລວມພາລະກິດຂະຫຍາຍທີ່ພັກ, ໂຮງຢາ, ເໝືອງເຫຼັກ, ເໝືອງຖ່ານຫີນ, ອຸປະກອນເຫຼັກກ້າ, ທະຫານໂລ່ & ພົນທະນູ).
+- [x] ອັບເດດ `SaveSystem.ts` ໃຫ້ Migrate ເຊຟເກົ່າໄດ້ຢ່າງປອດໄພ (ເຕີມ `coal: 0`, `herb: 0`, `gender`, ອຸປະກອນໃໝ່ `0`, ແປງ `iron_weapon` → `iron_sword`).
+
+### Phase 7.7: ລະບົບເພດ ຊາຍ/ຍິງ (`villager_female.glb` + Portraits) & ປັບປຸງ Animations
+- [x] ເພີ່ມ `gender: 'male' | 'female'` ໃນ `VillagerEntity` (ກົງກັບຄຳນຳໜ້າ `ທ້າວ` / `ນາງ` ແລະ Migrate ເຊຟເກົ່າອັດຕະໂນມັດ).
+- [x] ສ້າງ `villager_female.glb` (ມວຍຜົມລາວ + ສິ້ນ, ຮອງຮັບ `Hat_*`/`Gear_*`/`Tool_*`) ແລະ Render ຮູບໂປຣໄຟລ໌ແຍກຊາຍ/ຍິງ (`<job>_m.png` / `<job>_f.png`) ຄົບທັງ 14 ອາຊີບ.
+- [x] ປັບປຸງ `CharacterModel.tsx` & `UnitLayer.tsx`: ເພີ່ມ `Walk Bounce`, `Shield Brace`, `Heavy Attack`, `Eat`, `Heal`, `Push Cart`, ແລະ `Hit Flash / Recoil`.
+- [x] ກວດສອບ `npm run build` ແລະ ທົດສອບ Game Loop ຕັ້ງແຕ່ມື້ທີ 1 → ປີທີ 3.

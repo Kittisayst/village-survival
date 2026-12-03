@@ -7,6 +7,8 @@ export const RESOURCE_LABELS: Record<ResourceType, { icon: string; name: string 
   firewood: { icon: '🔥', name: 'ຟືນ' },
   iron: { icon: '⚔️', name: 'ເຫຼັກ' },
   hide: { icon: '🟫', name: 'ໜັງສັດ' },
+  herb: { icon: '🌿', name: 'ສະໝຸນໄພ' },
+  coal: { icon: '⬛', name: 'ຖ່ານຫີນ' },
 };
 
 /** The resources a cost actually asks for. */

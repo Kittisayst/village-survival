@@ -1,4 +1,4 @@
-import { EnemyType, JobType, VillagerEntity } from '../types/game.types';
+import { BuildingEntity, EnemyType, JobType, VillagerEntity } from '../types/game.types';
 import { isFighter } from './jobsConfig';
 
 /*
@@ -8,7 +8,11 @@ import { isFighter } from './jobsConfig';
 
 export const DEER_HIDES = 1;
 /** Beasts leave a carcass to be fetched; bandits do not. */
-export const CARCASS_HIDES: Partial<Record<EnemyType, number>> = { wolf: 1, bear: 2 };
+export const CARCASS_HIDES: Partial<Record<EnemyType, number>> = {
+  wolf: 2,
+  bear: 3,
+  alpha_wolf: 4,
+};
 /** How long a carcass stays on the ground, in days. */
 export const CARCASS_DAYS = 1;
 export const SKINNING_SECONDS = 3;
@@ -22,6 +26,10 @@ export const COAT_DAMAGE = 0.75;
 export const COAT_COLOUR = '#6b4423';
 
 const priority = (job: JobType) => (isFighter(job) ? 0 : job === 'hunter' ? 1 : 2);
+
+/** Hides can only be skinned and collected once a Hunting Lodge has been built. */
+export const canCollectHides = (buildings: BuildingEntity[]): boolean =>
+  buildings.some((b) => b.type === 'hunting_lodge' && b.isConstructed);
 
 /** Who the next coat is for: fighters first, then hunters, then everyone else. */
 export const nextForCoat = (villagers: VillagerEntity[]): VillagerEntity | undefined =>

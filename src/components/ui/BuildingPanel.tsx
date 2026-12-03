@@ -1,19 +1,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowUpCircle, Flag, Menu, Package, Plus, Trash2, User, X } from 'lucide-react';
+import { ArrowUpCircle, Flag, Menu, Minus, Package, Plus, Trash2, User, X } from 'lucide-react';
 import {
   BUILDINGS_CONFIG,
   CAMPFIRE_UPGRADE_COST,
+  CAMPFIRE_UPGRADE_REQUIRES,
   isVillageCenter,
+  missingBuildings,
 } from '../../data/buildingsConfig';
+import {
+  EQUIPMENT_LIST,
+  gearCapacity,
+  itemsForBuilding,
+  mineralCapacity,
+  totalGearCount,
+} from '../../data/equipment';
 import { JOBS_CONFIG } from '../../data/jobsConfig';
-import { homeCapacity, homeOf, residentsOf } from '../../data/housing';
+import { homeCapacity, homeOf, needsHouse, residentsOf } from '../../data/housing';
 import { availableFor, workersAt, workplaceSlots } from '../../data/workplaces';
+import { isWellSuitedForJob, jobAffinityScore, TRAITS_CONFIG } from '../../data/villagerStats';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity, JobType, VillagerEntity } from '../../types/game.types';
 import { formatCost } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
 import { ConstructionPanel } from './ConstructionPanel';
+import { VillagerPortrait } from './VillagerPortrait';
 
 type Tab = 'workers' | 'resources' | 'more';
 
@@ -25,24 +36,30 @@ const WorkerRow: React.FC<{ villager: VillagerEntity; onRemove: () => void }> = 
   onRemove,
 }) => {
   const job = JOBS_CONFIG[villager.job];
+  const selectVillager = useUIStore((s) => s.selectVillager);
   return (
     <li className="flex items-stretch bg-white/10 rounded-lg overflow-hidden">
-      <span className="w-14 flex items-center justify-center bg-white/10">
-        <User className="w-8 h-8" style={{ color: job.color }} />
-      </span>
-      <span className="flex-1 min-w-0 px-2 py-1.5">
-        <span className="block text-sm">{villager.name}</span>
-        <span className="block text-xs text-slate-300 truncate">{villager.statusText}</span>
-        <span className="block text-xs text-slate-400">
-          {job.nameLao} • HP {Math.round(villager.hp)} • ອີ່ມ {Math.round(villager.hunger)} • ອຸ່ນ{' '}
-          {Math.round(villager.warmth)}
+      <button
+        type="button"
+        onClick={() => selectVillager(villager.id)}
+        title={`ເບິ່ງລາຍລະອຽດ ${villager.name}`}
+        className="flex-1 min-w-0 flex items-center gap-2.5 p-1.5 text-left hover:bg-white/10 transition cursor-pointer"
+      >
+        <VillagerPortrait job={villager.job} />
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-medium truncate">{villager.name}</span>
+          <span className="block text-xs text-slate-300 truncate">{villager.statusText}</span>
+          <span className="block text-xs text-slate-400">
+            {job.nameLao} • HP {Math.round(villager.hp)} • ອີ່ມ {Math.round(villager.hunger)} • ອຸ່ນ{' '}
+            {Math.round(villager.warmth)}
+          </span>
         </span>
-      </span>
+      </button>
       <button
         onClick={onRemove}
         aria-label={`ຖອນ ${villager.name} ອອກຈາກວຽກ`}
         title="ຖອນອອກຈາກວຽກ"
-        className="w-10 flex items-center justify-center bg-rose-500/60 hover:bg-rose-500 cursor-pointer"
+        className="w-10 flex items-center justify-center bg-rose-500/60 hover:bg-rose-500 cursor-pointer shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
@@ -61,13 +78,14 @@ const Residents: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const villagers = useGameStore((s) => s.villagers);
   const assignResident = useGameStore((s) => s.assignResident);
   const removeResident = useGameStore((s) => s.removeResident);
+  const selectVillager = useUIStore((s) => s.selectVillager);
   const showNotification = useUIStore((s) => s.showNotification);
   const buildings = useGameStore((s) => s.buildings);
   const [picking, setPicking] = useState(false);
 
   const capacity = homeCapacity(building);
   const residents = residentsOf(villagers, building.id);
-  const homeless = villagers.filter((v) => !homeOf(v, buildings));
+  const homeless = villagers.filter((v) => !homeOf(v, buildings) && needsHouse(v.job));
 
   useEffect(() => {
     if (!picking) return;
@@ -92,16 +110,26 @@ const Residents: React.FC<{ building: BuildingEntity }> = ({ building }) => {
 
       <ul className="space-y-1.5">
         {residents.map((v) => (
-          <li key={v.id} className="flex items-center bg-white/10 rounded-lg overflow-hidden">
-            <span className="flex-1 min-w-0 px-3 py-2">
-              <span className="block text-sm">{v.name}</span>
-              <span className="block text-xs text-slate-400">{JOBS_CONFIG[v.job].nameLao}</span>
-            </span>
+          <li key={v.id} className="flex items-stretch bg-white/10 rounded-lg overflow-hidden">
+            <button
+              type="button"
+              onClick={() => selectVillager(v.id)}
+              title={`ເບິ່ງລາຍລະອຽດ ${v.name}`}
+              className="flex-1 min-w-0 flex items-center gap-2.5 p-1.5 text-left hover:bg-white/10 transition cursor-pointer"
+            >
+              <VillagerPortrait job={v.job} gender={v.gender} />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-medium truncate">{v.name}</span>
+                <span className="block text-xs text-slate-300 truncate">
+                  {JOBS_CONFIG[v.job].nameLao} • HP {Math.round(v.hp)}
+                </span>
+              </span>
+            </button>
             <button
               onClick={() => removeResident(v.id)}
               aria-label={`ໃຫ້ ${v.name} ຍ້າຍອອກ`}
               title="ໃຫ້ຍ້າຍອອກ"
-              className="self-stretch w-10 flex items-center justify-center bg-rose-500/60 hover:bg-rose-500 cursor-pointer"
+              className="self-stretch w-10 flex items-center justify-center bg-rose-500/60 hover:bg-rose-500 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -133,10 +161,15 @@ const Residents: React.FC<{ building: BuildingEntity }> = ({ building }) => {
                     if (!res.ok && res.reason) showNotification(res.reason);
                     setPicking(false);
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-white/10 hover:bg-white/25 text-left cursor-pointer"
+                  className="w-full flex items-center gap-2.5 p-1.5 rounded-lg bg-white/10 hover:bg-white/25 text-left cursor-pointer transition"
                 >
-                  <span className="block text-sm">{v.name}</span>
-                  <span className="block text-xs text-slate-400">{JOBS_CONFIG[v.job].nameLao}</span>
+                  <VillagerPortrait job={v.job} gender={v.gender} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium truncate">{v.name}</span>
+                    <span className="block text-xs text-slate-300 truncate">
+                      {JOBS_CONFIG[v.job].nameLao}
+                    </span>
+                  </span>
                 </button>
               </li>
             ))}
@@ -160,7 +193,9 @@ const WorkerPicker: React.FC<{
   const buildings = useGameStore((s) => s.buildings);
   const assignWorker = useGameStore((s) => s.assignWorker);
   const showNotification = useUIStore((s) => s.showNotification);
-  const free = availableFor(villagers, buildings, job);
+  const free = [...availableFor(villagers, buildings, job)].sort(
+    (a, b) => jobAffinityScore(b, job) - jobAffinityScore(a, job)
+  );
   const glow = useUIStore((s) => s.guide?.target === 'candidate');
 
   useEffect(() => {
@@ -199,13 +234,19 @@ const WorkerPicker: React.FC<{
                 <span className="w-14 flex items-center justify-center bg-white/10">
                   <User className="w-8 h-8" style={{ color: JOBS_CONFIG[v.job].color }} />
                 </span>
-                <span className="flex-1 min-w-0 px-2 py-1.5">
-                  <span className="block text-sm">{v.name}</span>
-                  <span className="block text-xs text-slate-300 truncate">{v.statusText}</span>
-                  <span className="block text-xs text-slate-400">
-                    {JOBS_CONFIG[v.job].nameLao}
+                  <span className="flex-1 min-w-0 px-2 py-1.5">
+                    <span className="flex items-center gap-1.5 text-sm">
+                      <span className="truncate">{v.name}</span>
+                      {isWellSuitedForJob(v, job) && (
+                        <span className="px-1 py-0.5 rounded bg-amber-400/20 border border-amber-300/60 text-amber-200 text-[10px] font-semibold shrink-0">
+                          ⭐ ເໝາະສົມ
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-[11px] text-slate-300 truncate">
+                      {TRAITS_CONFIG[v.trait]?.icon} {TRAITS_CONFIG[v.trait]?.nameLao} • ກຳລັງ {v.str} / ວ່ອງໄວ {v.agi} / ປັນຍາ {v.int}
+                    </span>
                   </span>
-                </span>
                 <span className="px-2 py-1.5 text-right text-xs">
                   <Meter label="HP" value={v.hp} />
                   <Meter label="ອີ່ມ" value={v.hunger} />
@@ -252,6 +293,161 @@ const RallyControl: React.FC = () => {
   );
 };
 
+const GearStoreView: React.FC = () => {
+  const gear = useGameStore((s) => s.gear);
+  const resources = useGameStore((s) => s.resources);
+  const buildings = useGameStore((s) => s.buildings);
+  const used = totalGearCount(gear);
+  const cap = gearCapacity(buildings);
+  const mCap = mineralCapacity(buildings);
+
+  return (
+    <div className="space-y-2.5 text-xs">
+      {/* Mineral stockpile section */}
+      <div className="bg-white/10 px-3 py-2 rounded-lg space-y-1.5">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-slate-200">🪨 ຫີນ & ແຮ່ທາດ</span>
+          <span className="text-[11px] text-slate-400">ຄວາມຈຸຊະນິດລະ {mCap}</span>
+        </div>
+        <div className="flex items-center justify-between text-slate-300">
+          <span>🪨 ກ້ອນຫີນ (Stone)</span>
+          <span className="font-bold text-slate-100 tabular-nums">
+            {resources.stone} / {mCap}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-slate-300">
+          <span>⚔️ ເຫຼັກ (Iron)</span>
+          <span className="font-bold text-sky-300 tabular-nums">
+            {resources.iron} / {mCap}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-slate-300">
+          <span>⬛ ຖ່ານຫີນ (Coal)</span>
+          <span className="font-bold text-amber-300 tabular-nums">
+            {resources.coal} / {mCap}
+          </span>
+        </div>
+      </div>
+
+      {/* Crafted equipment section */}
+      <div className="flex items-center justify-between bg-white/10 px-3 py-2 rounded-lg">
+        <span className="text-slate-300">🎒 ອຸປະກອນໃນສາງ</span>
+        <span className="font-bold text-amber-300 tabular-nums">
+          {used} / {cap}
+        </span>
+      </div>
+      <ul className="space-y-1.5">
+        {EQUIPMENT_LIST.map((item) => (
+          <li
+            key={item.id}
+            className="flex items-center justify-between bg-white/5 px-3 py-2 rounded-lg"
+          >
+            <div className="min-w-0 pr-2">
+              <div className="font-semibold text-slate-100">{item.nameLao}</div>
+              <div className="text-[11px] text-slate-400 truncate">{item.summary}</div>
+            </div>
+            <span className="font-bold text-sm text-emerald-300 tabular-nums shrink-0">
+              ×{gear[item.id] ?? 0}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] text-slate-400 leading-relaxed">
+        💡 ກົດໃສ່ຊາວບ້ານເທິງແຜນທີ່ ເພື່ອຕິດຕັ້ງ ຫຼື ຖອດອຸປະກອນອອກ.
+      </p>
+    </div>
+  );
+};
+
+const CraftQueueSection: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+  const gear = useGameStore((s) => s.gear);
+  const queueCraft = useGameStore((s) => s.queueCraft);
+  const target = useUIStore((s) => s.guide?.target);
+  const [tierTab, setTierTab] = useState<1 | 2>(1);
+  const allItems = itemsForBuilding(building.type, building.level);
+  if (allItems.length === 0) return null;
+
+  const hasTier2 = building.type === 'toolsmith' && building.level >= 2;
+  const items = hasTier2 ? allItems.filter((it) => it.tier === tierTab) : allItems;
+
+  return (
+    <section className="space-y-1.5 pt-2 border-t border-white/15">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold text-amber-200">ຄິວສັ່ງຜະລິດ (ເຂົ້າສາງເກັບເຄື່ອງ)</h4>
+      </div>
+      {hasTier2 && (
+        <div className="grid grid-cols-2 gap-1 text-[11px]">
+          <button
+            onClick={() => setTierTab(1)}
+            className={`py-1 rounded font-semibold cursor-pointer transition ${
+              tierTab === 1
+                ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
+                : 'bg-white/5 text-slate-400 hover:text-white'
+            }`}
+          >
+            ຂັ້ນ 1: ເຫຼັກ
+          </button>
+          <button
+            onClick={() => setTierTab(2)}
+            className={`py-1 rounded font-semibold cursor-pointer transition ${
+              tierTab === 2
+                ? 'bg-sky-500/25 text-sky-200 border border-sky-400/60'
+                : 'bg-white/5 text-slate-400 hover:text-white'
+            }`}
+          >
+            ຂັ້ນ 2: ເຫຼັກກ້າ
+          </button>
+        </div>
+      )}
+      <ul className="space-y-1.5">
+        {items.map((item) => {
+          const queued = building.craftQueue?.[item.id] ?? 0;
+          const inStock = gear[item.id] ?? 0;
+          return (
+            <li
+              key={item.id}
+              className="bg-white/10 rounded-lg p-2 space-y-1 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-100">{item.nameLao}</div>
+                  <div className="text-[11px] text-amber-200">{formatCost(item.cost)}</div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => queueCraft(building.id, item.id, -1)}
+                    disabled={queued <= 0}
+                    aria-label={`ຫຼຸດຄິວ ${item.nameLao}`}
+                    className="w-7 h-7 flex items-center justify-center rounded bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="w-7 text-center font-bold tabular-nums text-amber-300">
+                    {queued}
+                  </span>
+                  <button
+                    onClick={() => queueCraft(building.id, item.id, 1)}
+                    aria-label={`ເພີ່ມຄິວ ${item.nameLao}`}
+                    className={`w-7 h-7 flex items-center justify-center rounded bg-emerald-600/80 hover:bg-emerald-500 cursor-pointer ${
+                      target === `craft:${item.id}` ? 'guide-glow' : ''
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <span className="truncate pr-2">{item.summary}</span>
+                <span className="shrink-0 text-slate-300">ໃນສາງ: {inStock}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+};
+
 const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
@@ -272,6 +468,7 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   }
   const isHome = homeCapacity(building) > 0;
   if (jobs.length === 0) {
+    if (building.type === 'gear_store') return <GearStoreView />;
     if (isHome) return <Residents building={building} />;
     return <p className="text-xs text-slate-300">ອາຄານນີ້ບໍ່ຕ້ອງໃຊ້ຄົນເຮັດວຽກ.</p>;
   }
@@ -284,6 +481,9 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
     <div className="space-y-3">
       {isHome && <Residents building={building} />}
       {building.type === 'barracks' && <RallyControl />}
+      {(building.type === 'tailor' || building.type === 'toolsmith') && (
+        <CraftQueueSection building={building} />
+      )}
       <p className="text-xs text-slate-300">ແຮງງານວ່າງ: {idle} ຄົນ</p>
       {jobs.map(({ job, slots }) => {
         const config = JOBS_CONFIG[job];
@@ -400,18 +600,30 @@ const More: React.FC<{ building: BuildingEntity }> = ({ building }) => {
       {building.hallProgress !== undefined ? (
         <p className="text-amber-200">ກຳລັງສ້າງສາງກາງ: {building.hallProgress}%</p>
       ) : cost && building.isConstructed ? (
-        <div className="space-y-1.5">
-          {next && <p className="text-slate-300">{next.description}</p>}
-          <p className="text-amber-200">ຄ່າໃຊ້ຈ່າຍ: {formatCost(cost)}</p>
-          <button
-            onClick={upgrade}
-            disabled={!canAfford(cost)}
-            className={`${wide} bg-emerald-600 hover:bg-emerald-500`}
-          >
-            <ArrowUpCircle className="w-4 h-4" />
-            {campfire ? 'ອັບເກດເປັນສາງກາງໝູ່ບ້ານ' : `ອັບເກດເປັນ Lv.${next?.level}`}
-          </button>
-        </div>
+        (() => {
+          const allBuildings = useGameStore.getState().buildings;
+          const missingUp = campfire
+            ? missingBuildings(CAMPFIRE_UPGRADE_REQUIRES, allBuildings)
+            : missingBuildings(next?.requiresBuildings, allBuildings, next?.requiresLevel);
+          const lockedUp = missingUp.length > 0;
+          return (
+            <div className="space-y-1.5">
+              {next && <p className="text-slate-300">{next.description}</p>}
+              <p className="text-amber-200">ຄ່າໃຊ້ຈ່າຍ: {formatCost(cost)}</p>
+              {lockedUp && (
+                <p className="text-rose-300">🔒 ຕ້ອງມີ {missingUp.join(' + ')} ກ່ອນ</p>
+              )}
+              <button
+                onClick={upgrade}
+                disabled={lockedUp || !canAfford(cost)}
+                className={`${wide} bg-emerald-600 hover:bg-emerald-500`}
+              >
+                <ArrowUpCircle className="w-4 h-4" />
+                {campfire ? 'ອັບເກດເປັນສາງກາງໝູ່ບ້ານ' : `ອັບເກດເປັນ Lv.${next?.level}`}
+              </button>
+            </div>
+          );
+        })()
       ) : (
         building.isConstructed && <p className="text-amber-200">ອັບເກດເຖິງລະດັບສູງສຸດແລ້ວ</p>
       )}

@@ -1,4 +1,12 @@
-export type ResourceType = 'wood' | 'stone' | 'food' | 'firewood' | 'iron' | 'hide';
+export type ResourceType =
+  | 'wood'
+  | 'stone'
+  | 'food'
+  | 'firewood'
+  | 'iron'
+  | 'hide'
+  | 'herb'
+  | 'coal';
 
 export type Resources = Record<ResourceType, number>;
 
@@ -10,10 +18,16 @@ export type BuildingType =
   | 'house'
   | 'farm'
   | 'woodcutter'
+  | 'forager_hut'
   | 'hunting_lodge'
   | 'workshop'
   | 'quarry'
+  | 'iron_mine'
+  | 'coal_mine'
+  | 'apothecary'
+  | 'gear_store'
   | 'tailor'
+  | 'toolsmith'
   | 'barracks'
   | 'watchtower'
   | 'wall';
@@ -26,10 +40,14 @@ export type JobType =
   | 'lumberjack'
   | 'farmer'
   | 'miner'
+  | 'forager'
   | 'hunter'
   | 'guard'
   | 'tailor'
+  | 'toolsmith'
+  | 'healer'
   | 'soldier'
+  | 'shieldbearer'
   | 'archer';
 
 export type VillagerState =
@@ -42,7 +60,46 @@ export type VillagerState =
   | 'GATHERING'
   | 'COMBAT';
 
-export type EnemyType = 'wolf' | 'bear' | 'bandit' | 'bandit_boss';
+export type EquipmentId =
+  | 'leather_coat'
+  | 'fur_coat'
+  | 'iron_armor'
+  | 'steel_armor'
+  | 'iron_sword'
+  | 'steel_sword'
+  | 'iron_bow'
+  | 'steel_bow'
+  | 'iron_shield'
+  | 'steel_shield'
+  | 'iron_tool'
+  | 'steel_tool'
+  | 'wooden_cart'
+  | 'steel_cart';
+
+export type EquipmentSlot = 'body' | 'hand';
+
+export type GearStock = Record<EquipmentId, number>;
+
+export type VillagerTrait =
+  | 'brave'
+  | 'diligent'
+  | 'hardy'
+  | 'swift'
+  | 'crafty'
+  | 'sturdy'
+  | 'keen'
+  | 'brawny'
+  | 'gentle'
+  | 'clever';
+
+export type EnemyType =
+  | 'wolf'
+  | 'bear'
+  | 'alpha_wolf'
+  | 'bandit'
+  | 'bandit_archer'
+  | 'bandit_raider'
+  | 'bandit_boss';
 
 export type GameStatus = 'playing' | 'victory' | 'gameover' | 'endless';
 
@@ -52,7 +109,10 @@ export type CellOccupantType =
   | 'tree'
   | 'rock'
   | 'iron_ore'
+  | 'coal_ore'
   | 'berry'
+  | 'mushroom'
+  | 'herb'
   | 'water';
 
 export interface GridCell {
@@ -68,6 +128,10 @@ export interface BuildingLevelConfig {
   maxHp: number;
   cost: Partial<Resources>;
   description: string;
+  /** Constructed buildings required to upgrade to this level. */
+  requiresBuildings?: BuildingType[];
+  /** Minimum level of specific buildings required to upgrade to this level. */
+  requiresLevel?: Partial<Record<BuildingType, number>>;
   housingCapacity?: number;
   firewoodSaving?: number; // 0.2 = burns 20% less
   storageBonus?: number;
@@ -85,6 +149,12 @@ export interface BuildingConfig {
   color: string;
   accentColor: string;
   height: number;
+  /** Maximum number of this building type allowed in the village. */
+  maxCount?: number;
+  /** Building type that must be constructed before this one can be placed (legacy single). */
+  requiresBuilding?: BuildingType;
+  /** All building types that must be constructed before this one can be placed. */
+  requiresBuildings?: BuildingType[];
   levels: BuildingLevelConfig[];
 }
 
@@ -104,13 +174,19 @@ export interface BuildingEntity {
   delivered?: Partial<Resources>; // Materials that have reached the site
   attackCooldown?: number;
   hallProgress?: number; // Campfire only: set while it is being built into the Town Hall
+  /** Items queued to be crafted at this workshop (tailor / toolsmith). */
+  craftQueue?: Partial<Record<EquipmentId, number>>;
 }
 
 export interface NatureNodeEntity {
   id: string;
-  type: 'tree' | 'rock' | 'iron_ore' | 'berry';
+  type: 'tree' | 'rock' | 'iron_ore' | 'coal_ore' | 'berry' | 'mushroom' | 'herb';
   gridX: number;
   gridZ: number;
+  /** Footprint in grid cells (defaults to [1, 1]; large mineral deposits use [2, 2]). */
+  size?: [number, number];
+  /** True for permanent mineral deposits that never deplete. */
+  infinite?: boolean;
   amount: number;
   maxAmount: number;
   scale: number;
@@ -146,6 +222,7 @@ export interface CarcassEntity {
 export interface VillagerEntity {
   id: string;
   name: string;
+  gender: 'male' | 'female';
   job: JobType;
   workplaceId?: string; // Building this villager is employed at
   x: number; // World X
@@ -159,7 +236,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass' | 'heal';
   // Set while fetching or carrying materials for a building site
   haulSiteId?: string;
   haulResource?: ResourceType;
@@ -175,7 +252,21 @@ export interface VillagerEntity {
   homeId?: string;
   /** The last meal this villager sat down to. */
   lastMeal?: string;
+  /** Legacy save field migrated to equippedBody. */
   hasCoat?: boolean;
+  equippedBody?: EquipmentId;
+  equippedHand?: EquipmentId;
+  /** Item currently being crafted at tailor/toolsmith. */
+  craftingItemId?: EquipmentId;
+  /** RPG progression & attributes. */
+  level: number;
+  xp: number;
+  str: number;
+  agi: number;
+  int: number;
+  trait: VillagerTrait;
+  /** Short-lived 3D speech bubble shown above the villager. */
+  speech?: { text: string; until: number };
   /** Hides carried home along with the meat. */
   carryingHide?: number;
   /** What was last stored without being carried, so it can be announced. */
@@ -200,6 +291,7 @@ export interface EnemyEntity {
   attackCooldown: number;
   rewardFood?: number;
   rewardIron?: number;
+  rewardCoal?: number;
   targetId?: string;
   targetKind?: 'villager' | 'building';
   isBoss?: boolean;
@@ -208,6 +300,8 @@ export interface EnemyEntity {
 /** A game animal that hunters bring home as food. */
 export interface DeerEntity {
   id: string;
+  /** Defaults to 'deer'; 'boar' fights back when hunted and drops extra meat + hides. */
+  kind?: 'deer' | 'boar';
   x: number;
   z: number;
   rotationY: number;

@@ -27,8 +27,10 @@ const randomSpot = (): [number, number] => {
 export const makeDeer = (count: number): DeerEntity[] =>
   Array.from({ length: count }, () => {
     const [x, z] = randomSpot();
+    const isBoar = Math.random() < 0.3;
     return {
-      id: `deer_${Math.floor(Math.random() * 1e9)}`,
+      id: `${isBoar ? 'boar' : 'deer'}_${Math.floor(Math.random() * 1e9)}`,
+      kind: isBoar ? 'boar' : 'deer',
       x,
       z,
       rotationY: Math.random() * Math.PI * 2,

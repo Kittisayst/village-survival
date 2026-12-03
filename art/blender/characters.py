@@ -198,13 +198,54 @@ def character(name, kind):
             box(a, "cloak", (0.3, 0.035, 0.3), (0, 0.15, 0.4), green, (0.1, 0, 0))
             box(a, "bandolier", (0.05, 0.31, 0.05), (0, 0, 0.44), leather, (0, 0.7, 0))
 
+        def hat_tailor():
+            # Soft cloth beret tilted slightly
+            plum = mat("TailorPlum", "7c2d5e")
+            cylinder(a, "beretBand", (0, 0, 0.755), (0, 0, 0.785), 0.145, plum, 9)
+            cylinder(a, "beretTop", (0.02, 0.01, 0.785), (0.02, 0.01, 0.845), 0.175, plum, 9, 0.12)
+
+        def gear_tailor():
+            # Cloth apron + golden measuring tape draped around the neck
+            box(a, "tailorApron", (0.2, 0.025, 0.25), (0, -0.138, 0.36), mat("ApronCream", "e7dcc8"))
+            for sx in (-0.07, 0.07):
+                box(a, "tape", (0.022, 0.022, 0.22), (sx, -0.142, 0.46), gold)
+
+        def hat_forager():
+            # Soft leaf-green kerchief / bandana tied on the head
+            leaf_green = mat("ForagerGreen", "4d7c0f")
+            cylinder(a, "kerchief", (0, 0.01, 0.75), (0, 0.02, 0.835), 0.146, leaf_green, 8, 0.1)
+            box(a, "knot", (0.05, 0.07, 0.045), (0, 0.145, 0.77), leaf_green)
+
+        def gear_forager():
+            # Woven wicker basket on the back filled with red berries
+            wicker = mat("Wicker", "b88c4a")
+            berry = mat("BerryRed", "d12c42")
+            cylinder(a, "basket", (0, 0.185, 0.31), (0, 0.195, 0.56), 0.105, wicker, 8, 0.13)
+            rock(a, "berries", (0, 0.195, 0.575), (0.105, 0.105, 0.055), berry)
+            for sx in (-0.075, 0.075):
+                box(a, "strap", (0.025, 0.24, 0.025), (sx, 0.04, 0.52), leather)
+
+        def hat_toolsmith():
+            # Dark forge headband
+            band = mat("SmithBand", "27272a")
+            cylinder(a, "headband", (0, 0, 0.745), (0, 0, 0.785), 0.138, band, 9)
+
+        def gear_toolsmith():
+            # Heavy dark leather blacksmith apron
+            apron = mat("SmithApron", "3f2a1d")
+            box(a, "smithApron", (0.22, 0.03, 0.3), (0, -0.142, 0.36), apron)
+            box(a, "smithStrap", (0.16, 0.025, 0.04), (0, -0.138, 0.52), leather)
+
         for job, hat, gear in (
             ("laborer", hat_laborer, None),
             ("farmer", hat_farmer, None),
             ("builder", hat_builder, gear_builder),
             ("lumberjack", hat_lumberjack, gear_lumberjack),
             ("miner", hat_miner, gear_miner),
+            ("forager", hat_forager, gear_forager),
             ("hunter", hat_hunter, gear_hunter),
+            ("tailor", hat_tailor, gear_tailor),
+            ("toolsmith", hat_toolsmith, gear_toolsmith),
         ):
             outfit("Hat", job, hat)
             if gear:

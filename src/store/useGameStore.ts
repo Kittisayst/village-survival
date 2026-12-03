@@ -1,5 +1,11 @@
 import { firewoodCapacity } from '../data/firewood';
-import { homeCapacity, populationCap, residentsOf } from '../data/housing';
+import {
+  homeCapacity,
+  needsHouse,
+  populationCap,
+  residentsOf,
+  sleepsAtWorkplace,
+} from '../data/housing';
 import { FIRST_VISIT_DAY } from '../data/visits';
 import { isFighter } from '../data/jobsConfig';
 import { create } from 'zustand';
@@ -19,14 +25,37 @@ import {
   VillagerEntity,
   WandererEntity,
   CarcassEntity,
+  EquipmentId,
+  EquipmentSlot,
+  GearStock,
 } from '../types/game.types';
+import {
+  canEquipItem,
+  EMPTY_GEAR,
+  EQUIPMENT_CONFIG,
+  gearCapacity,
+  isMineralResource,
+  mineralCapacity,
+  totalGearCount,
+} from '../data/equipment';
 import {
   BUILDINGS_CONFIG,
   CAMPFIRE_UPGRADE_COST,
+  CAMPFIRE_UPGRADE_REQUIRES,
+  foodStorageCapacity,
+  generalStorageCapacity,
   isFounded,
   isBuildSite,
   isVillageCenter,
+  missingBuildings,
 } from '../data/buildingsConfig';
+import { computeMaxHp, rollVillagerStats } from '../data/villagerStats';
+import {
+  depositNameLao,
+  isNearMatchingDeposit,
+  MINING_PROXIMITY_RADIUS,
+  REQUIRED_DEPOSIT_FOR_BUILDING,
+} from '../data/deposits';
 import { availableFor, workersAt, workplaceSlots } from '../data/workplaces';
 import { makeDeer, MAX_DEER } from '../engine/Wildlife';
 import { materialsComplete } from '../data/construction';
@@ -65,6 +94,7 @@ export interface GameState {
   /** Whether the village fire had wood enough for the last night. */
   fireLit: boolean;
   carcasses: CarcassEntity[];
+  gear: GearStock;
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -109,6 +139,12 @@ export interface GameState {
   /** A villager name nobody in `used` has. */
   freeName: (used: string[]) => string;
   removeDeadVillager: (villagerId: string) => void;
+  queueCraft: (buildingId: string, itemId: EquipmentId, delta: 1 | -1) => void;
+  completeCraft: (buildingId: string, itemId: EquipmentId) => boolean;
+  equipItem: (villagerId: string, itemId: EquipmentId) => { ok: boolean; reason?: string };
+  unequipSlot: (villagerId: string, slot: EquipmentSlot) => void;
+  renameVillager: (villagerId: string, name: string) => void;
+  sayVillager: (villagerId: string, text: string) => void;
   spawnEnemy: (type: EnemyType, worldX: number, worldZ: number) => EnemyEntity;
   spawnBanditWave: (customCount?: number, includeBoss?: boolean) => string;
   checkVictoryOrDefeat: () => void;
@@ -122,6 +158,8 @@ const INITIAL_RESOURCES: Resources = {
   firewood: 0,
   iron: 0,
   hide: 0,
+  herb: 0,
+  coal: 0,
 };
 
 const LAO_NAMES = [
@@ -170,6 +208,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   firstWolfCame: false,
   fireLit: true,
   carcasses: [],
+  gear: { ...EMPTY_GEAR },
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -185,25 +224,31 @@ export const useGameStore = create<GameState>((set, get) => ({
       job: JobType,
       x: number,
       z: number
-    ): VillagerEntity => ({
-      id,
-      name,
-      job,
-      x,
-      z,
-      rotationY: 0,
-      hp: 100,
-      maxHp: 100,
-      hunger: 100,
-      warmth: 95,
-      state: 'IDLE',
-      statusText: 'ລໍຖ້າຄຳສັ່ງ',
-      path: [],
-      workTimer: 0,
-      workDuration: 2,
-      carryingAmount: 0,
-      attackCooldown: 0,
-    });
+    ): VillagerEntity => {
+      const stats = rollVillagerStats(id);
+      const maxHp = computeMaxHp(job, stats.level, stats.str, stats.trait);
+      return {
+        id,
+        name,
+        gender: name.startsWith('ນາງ') ? ('female' as const) : ('male' as const),
+        job,
+        x,
+        z,
+        rotationY: 0,
+        hp: maxHp,
+        maxHp,
+        hunger: 100,
+        warmth: 95,
+        state: 'IDLE',
+        statusText: 'ລໍຖ້າຄຳສັ່ງ',
+        path: [],
+        workTimer: 0,
+        workDuration: 2,
+        carryingAmount: 0,
+        attackCooldown: 0,
+        ...stats,
+      };
+    };
 
     const initialVillagers: VillagerEntity[] = [
       makeVillager('v_1', 'ທ້າວ ຄຳ', 'laborer', -1.5, 3.2),
@@ -241,6 +286,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       firstWolfCame: false,
       fireLit: true,
       carcasses: [],
+      gear: { ...EMPTY_GEAR },
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
@@ -285,8 +331,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   canPlaceBuilding: (type, gridX, gridZ, rotation = 0) => {
-    const [w, d] = get().getEffectiveSize(type, rotation);
-    return gridManager.canPlaceRect(gridX, gridZ, w, d);
+    const state = get();
+    const [w, d] = state.getEffectiveSize(type, rotation);
+    if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) return false;
+    return isNearMatchingDeposit(type, gridX, gridZ, w, d, state.natureNodes);
   },
 
   placeBuilding: (type, gridX, gridZ, rotation = 0) => {
@@ -307,10 +355,34 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (type === 'campfire' && hasCentre) {
       return { ok: false, reason: 'ກອງໄຟ/ສາງກາງ ມີໄດ້ພຽງ 1 ບ່ອນເທົ່ານັ້ນ!' };
     }
+    if (config.maxCount !== undefined) {
+      const currentCount = state.buildings.filter((b) => b.type === type).length;
+      if (currentCount >= config.maxCount) {
+        return {
+          ok: false,
+          reason: `ສ້າງ ${config.nameLao} ໄດ້ສູງສຸດ ${config.maxCount} ຫຼັງເທົ່ານັ້ນ!`,
+        };
+      }
+    }
+    const reqList = config.requiresBuildings ?? (config.requiresBuilding ? [config.requiresBuilding] : []);
+    const missing = missingBuildings(reqList, state.buildings);
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        reason: `ຕ້ອງສ້າງ ${missing.join(' + ')} ໃຫ້ສຳເລັດກ່ອນ!`,
+      };
+    }
 
     const [w, d] = state.getEffectiveSize(type, rotation);
     if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) {
       return { ok: false, reason: 'ພື້ນທີ່ນີ້ບໍ່ວ່າງ ຫຼື ຕິດສິ່ງກີດຂວາງ!' };
+    }
+    const reqDeposit = REQUIRED_DEPOSIT_FOR_BUILDING[type];
+    if (reqDeposit && !isNearMatchingDeposit(type, gridX, gridZ, w, d, state.natureNodes)) {
+      return {
+        ok: false,
+        reason: `ຕ້ອງວາງໃກ້ ${depositNameLao(reqDeposit)} (ພາຍໃນ ${MINING_PROXIMITY_RADIUS} ຊ່ອງ)!`,
+      };
     }
 
     // Nothing is paid now: villagers carry the materials to the site
@@ -415,6 +487,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       if (building.hallProgress !== undefined) {
         return { ok: false, reason: 'ກຳລັງສ້າງສາງກາງຢູ່ແລ້ວ!' };
       }
+      const missingHall = missingBuildings(CAMPFIRE_UPGRADE_REQUIRES, state.buildings);
+      if (missingHall.length > 0) {
+        return { ok: false, reason: `ຕ້ອງສ້າງ ${missingHall.join(' + ')} ກ່ອນ!` };
+      }
       if (!state.canAfford(CAMPFIRE_UPGRADE_COST)) {
         return { ok: false, reason: 'ຊັບພະຍາກອນບໍ່ພຽງພໍສຳລັບການອັບເກດ!' };
       }
@@ -435,6 +511,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     const nextLevelConfig = config.levels.find((l) => l.level === building.level + 1);
     if (!nextLevelConfig) {
       return { ok: false, reason: 'ອາຄານນີ້ຢູ່ໃນລະດັບສູງສຸດແລ້ວ!' };
+    }
+    const missingUp = missingBuildings(
+      nextLevelConfig.requiresBuildings,
+      state.buildings,
+      nextLevelConfig.requiresLevel
+    );
+    if (missingUp.length > 0) {
+      return { ok: false, reason: `ຕ້ອງມີ ${missingUp.join(' + ')} ກ່ອນຈຶ່ງອັບເກດໄດ້!` };
     }
 
     if (!state.canAfford(nextLevelConfig.cost)) {
@@ -511,17 +595,24 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!node) return;
 
     const newResources = { ...state.resources };
+    const mCap = mineralCapacity(state.buildings);
     if (node.type === 'tree') {
       newResources.wood = Math.min(state.storageCapacity, newResources.wood + 20);
     } else if (node.type === 'rock') {
-      newResources.stone = Math.min(state.storageCapacity, newResources.stone + 20);
+      newResources.stone = Math.min(Math.max(newResources.stone, mCap), newResources.stone + 20);
     } else if (node.type === 'iron_ore') {
-      newResources.iron = Math.min(state.storageCapacity, newResources.iron + 15);
+      newResources.iron = Math.min(Math.max(newResources.iron, mCap), newResources.iron + 15);
     } else if (node.type === 'berry') {
       newResources.food = Math.min(state.storageCapacity, newResources.food + 15);
     }
 
-    gridManager.clearRect(node.gridX, node.gridZ, 1, 1);
+    if (node.infinite) {
+      set({ resources: newResources });
+      return;
+    }
+
+    const [nw, nd] = node.size ?? [1, 1];
+    gridManager.clearRect(node.gridX, node.gridZ, nw, nd);
 
     set({
       resources: newResources,
@@ -540,14 +631,22 @@ export const useGameStore = create<GameState>((set, get) => ({
       tree: 'wood',
       rock: 'stone',
       iron_ore: 'iron',
+      coal_ore: 'coal',
       berry: 'food',
+      mushroom: 'food',
+      herb: 'herb',
     };
+
+    if (node.infinite) {
+      return { resource: resourceMap[node.type], extracted: amount };
+    }
 
     const extracted = Math.min(node.amount, amount);
     const remaining = node.amount - extracted;
 
     if (remaining <= 0) {
-      gridManager.clearRect(node.gridX, node.gridZ, 1, 1);
+      const [nw, nd] = node.size ?? [1, 1];
+      gridManager.clearRect(node.gridX, node.gridZ, nw, nd);
       set({
         natureNodes: state.natureNodes.filter((n) => n.id !== nodeId),
         priorityNatureIds: state.priorityNatureIds.filter((id) => id !== nodeId),
@@ -571,11 +670,15 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       resources: {
         ...state.resources,
-        // Firewood only fits where there is somewhere dry to stack it
+        // Firewood needs a dry stack; stone/iron/minerals need a Gear Store (ສາງເກັບເຄື່ອງ)
         [resource]: Math.min(
           resource === 'firewood'
             ? Math.max(current, firewoodCapacity(state.buildings))
-            : state.storageCapacity,
+            : isMineralResource(resource)
+            ? Math.max(current, mineralCapacity(state.buildings))
+            : resource === 'food'
+            ? Math.max(current, foodStorageCapacity(state.buildings))
+            : Math.max(current, generalStorageCapacity(state.buildings)),
           current + amount
         ),
       },
@@ -622,30 +725,61 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     const isMilitary = isFighter(job);
     const toughness = job === 'guard' ? 120 : 140;
-    set((s) => ({
-      villagers: s.villagers.map((v) =>
-        v.id === villagerId
-          ? {
-              ...v,
-              job,
-              workplaceId: undefined,
-              haulSiteId: undefined,
-              haulResource: undefined,
-              haulAmount: undefined,
-              pouchResource: undefined,
-              pouchAmount: 0,
-              maxHp: isMilitary ? toughness : 100,
-              hp: isMilitary ? Math.max(v.hp, toughness - 15) : Math.min(v.hp, 100),
-              state: 'IDLE',
-              path: [],
-              targetEntityId: undefined,
-              targetType: undefined,
-              workTimer: 0,
-              statusText: 'ປ່ຽນໜ້າທີ່ໃໝ່...',
-            }
-          : v
-      ),
-    }));
+
+    // Return any equipped gear that the new job cannot wear back to the gear store
+    const returned: Partial<GearStock> = {};
+    let nextBody = villager?.equippedBody;
+    let nextHand = villager?.equippedHand;
+    if (nextBody && !canEquipItem(job, nextBody)) {
+      returned[nextBody] = (returned[nextBody] ?? 0) + 1;
+      nextBody = undefined;
+    }
+    if (nextHand && !canEquipItem(job, nextHand)) {
+      returned[nextHand] = (returned[nextHand] ?? 0) + 1;
+      nextHand = undefined;
+    }
+
+    set((s) => {
+      const nextGear = { ...s.gear };
+      for (const [id, count] of Object.entries(returned)) {
+        nextGear[id as EquipmentId] = (nextGear[id as EquipmentId] ?? 0) + (count ?? 0);
+      }
+      return {
+        gear: nextGear,
+        villagers: s.villagers.map((v) =>
+          v.id === villagerId
+            ? {
+                ...v,
+                job,
+                // Workshop workers sleep in their own building, freeing their house bed
+                homeId: sleepsAtWorkplace(job) ? undefined : v.homeId,
+                equippedBody: nextBody,
+                equippedHand: nextHand,
+                craftingItemId: undefined,
+                workplaceId: undefined,
+                haulSiteId: undefined,
+                haulResource: undefined,
+                haulAmount: undefined,
+                pouchResource: undefined,
+                pouchAmount: 0,
+                maxHp: computeMaxHp(job, v.level, v.str, v.trait),
+                hp: Math.min(
+                  computeMaxHp(job, v.level, v.str, v.trait),
+                  isMilitary
+                    ? Math.max(v.hp, computeMaxHp(job, v.level, v.str, v.trait) - 15)
+                    : v.hp
+                ),
+                state: 'IDLE',
+                path: [],
+                targetEntityId: undefined,
+                targetType: undefined,
+                workTimer: 0,
+                statusText: 'ປ່ຽນໜ້າທີ່ໃໝ່...',
+              }
+            : v
+        ),
+      };
+    });
     return { ok: true };
   },
 
@@ -653,6 +787,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     const building = state.buildings.find((b) => b.id === buildingId);
     if (!building) return { ok: false, reason: 'ບໍ່ພົບອາຄານນີ້' };
+    const villager = state.villagers.find((v) => v.id === villagerId);
+    if (villager && !needsHouse(villager.job)) {
+      return { ok: false, reason: 'ອາຊີບນີ້ມີບ່ອນນອນໃນອາຄານເຮັດວຽກຂອງຕົວເອງແລ້ວ!' };
+    }
     if (residentsOf(state.villagers, buildingId).length >= homeCapacity(building)) {
       return { ok: false, reason: 'ເຮືອນນີ້ເຕັມແລ້ວ!' };
     }
@@ -725,6 +863,141 @@ export const useGameStore = create<GameState>((set, get) => ({
     get().checkVictoryOrDefeat();
   },
 
+  queueCraft: (buildingId, itemId, delta) => {
+    set((s) => ({
+      buildings: s.buildings.map((b) => {
+        if (b.id !== buildingId) return b;
+        const current = b.craftQueue?.[itemId] ?? 0;
+        const next = Math.max(0, current + delta);
+        return {
+          ...b,
+          craftQueue: {
+            ...(b.craftQueue ?? {}),
+            [itemId]: next,
+          },
+        };
+      }),
+    }));
+  },
+
+  completeCraft: (buildingId, itemId) => {
+    const state = get();
+    const building = state.buildings.find((b) => b.id === buildingId);
+    if (!building) return false;
+    const queued = building.craftQueue?.[itemId] ?? 0;
+    if (queued <= 0) return false;
+
+    const cfg = EQUIPMENT_CONFIG[itemId];
+    if (!state.canAfford(cfg.cost)) return false;
+
+    const cap = gearCapacity(state.buildings);
+    if (totalGearCount(state.gear) >= cap) return false;
+
+    const nextResources = { ...state.resources };
+    for (const [res, amt] of Object.entries(cfg.cost)) {
+      nextResources[res as ResourceType] = Math.max(
+        0,
+        (nextResources[res as ResourceType] ?? 0) - (amt ?? 0)
+      );
+    }
+
+    set((s) => ({
+      resources: nextResources,
+      gear: {
+        ...s.gear,
+        [itemId]: (s.gear[itemId] ?? 0) + 1,
+      },
+      buildings: s.buildings.map((b) =>
+        b.id === buildingId
+          ? {
+              ...b,
+              craftQueue: {
+                ...(b.craftQueue ?? {}),
+                [itemId]: Math.max(0, (b.craftQueue?.[itemId] ?? 1) - 1),
+              },
+            }
+          : b
+      ),
+    }));
+    return true;
+  },
+
+  equipItem: (villagerId, itemId) => {
+    const state = get();
+    const villager = state.villagers.find((v) => v.id === villagerId);
+    if (!villager) return { ok: false, reason: 'ບໍ່ພົບຊາວບ້ານ' };
+    if (!canEquipItem(villager.job, itemId)) {
+      return { ok: false, reason: 'ອາຊີບນີ້ບໍ່ສາມາດໃສ່ອຸປະກອນຊະນິດນີ້ໄດ້!' };
+    }
+    if ((state.gear[itemId] ?? 0) <= 0) {
+      return { ok: false, reason: 'ບໍ່ມີອຸປະກອນນີ້ໃນສາງເກັບເຄື່ອງ!' };
+    }
+
+    const slot = EQUIPMENT_CONFIG[itemId].slot;
+    const prev = slot === 'body' ? villager.equippedBody : villager.equippedHand;
+    if (prev === itemId) return { ok: true };
+
+    set((s) => {
+      const nextGear = { ...s.gear, [itemId]: s.gear[itemId] - 1 };
+      if (prev) nextGear[prev] = (nextGear[prev] ?? 0) + 1;
+      return {
+        gear: nextGear,
+        villagers: s.villagers.map((v) =>
+          v.id === villagerId
+            ? slot === 'body'
+              ? { ...v, equippedBody: itemId }
+              : { ...v, equippedHand: itemId }
+            : v
+        ),
+      };
+    });
+    return { ok: true };
+  },
+
+  unequipSlot: (villagerId, slot) => {
+    const state = get();
+    const villager = state.villagers.find((v) => v.id === villagerId);
+    if (!villager) return;
+    const current = slot === 'body' ? villager.equippedBody : villager.equippedHand;
+    if (!current) return;
+
+    set((s) => ({
+      gear: {
+        ...s.gear,
+        [current]: (s.gear[current] ?? 0) + 1,
+      },
+      villagers: s.villagers.map((v) =>
+        v.id === villagerId
+          ? slot === 'body'
+            ? { ...v, equippedBody: undefined }
+            : { ...v, equippedHand: undefined }
+          : v
+      ),
+    }));
+  },
+
+  renameVillager: (villagerId, name) => {
+    const clean = name.trim().slice(0, 24);
+    if (!clean) return;
+    set((s) => ({
+      villagers: s.villagers.map((v) => (v.id === villagerId ? { ...v, name: clean } : v)),
+    }));
+  },
+
+  sayVillager: (villagerId, text) => {
+    const now = Date.now();
+    const state = get();
+    // Cap simultaneous speech bubbles to 2 so the screen stays readable
+    const activeOthers = state.villagers.filter(
+      (v) => v.id !== villagerId && v.speech && v.speech.until > now
+    ).length;
+    if (activeOthers >= 2) return;
+    const target = state.villagers.find((v) => v.id === villagerId);
+    if (target) {
+      target.speech = { text, until: now + 3500 };
+    }
+  },
+
   spawnEnemy: (type, worldX, worldZ) => {
     const cfg = ENEMY_CONFIG[type];
     const state = get();
@@ -746,6 +1019,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       attackCooldown: 0,
       rewardFood: cfg.rewardFood,
       rewardIron: cfg.rewardIron,
+      rewardCoal: cfg.rewardCoal,
       isBoss: cfg.isBoss,
     };
 
@@ -767,7 +1041,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     for (let i = 0; i < count; i++) {
       const offsetX = (Math.random() - 0.5) * 6;
       const offsetZ = (Math.random() - 0.5) * 6;
-      get().spawnEnemy('bandit', side.x + offsetX, side.z + offsetZ);
+      let kind: EnemyType = 'bandit';
+      if (state.year >= 2) {
+        const roll = Math.random();
+        if (roll < 0.3) kind = 'bandit_archer';
+        else if (roll < 0.55) kind = 'bandit_raider';
+      }
+      get().spawnEnemy(kind, side.x + offsetX, side.z + offsetZ);
     }
 
     if (includeBoss) {

@@ -8,11 +8,16 @@ interface UIState {
   buildRotation: number; // 0 or 90
   hoveredGridCell: [number, number] | null;
   selectedBuildingId: string | null;
+  /** Remembered when drilling from a building into a villager, so Back returns there. */
+  previousBuildingId: string | null;
+  /** Remembered when drilling from the villager roster into a villager, so Back returns there. */
+  returnToJobPanel: boolean;
   selectedNatureId: string | null;
   selectedVillagerId: string | null;
   selectedEnemyId: string | null;
   isSettingRallyPoint: boolean;
   isJobPanelOpen: boolean;
+  isBuildingsPanelOpen: boolean;
   isBuildOpen: boolean;
   isQuestOpen: boolean;
   screen: 'title' | 'slots' | 'game';
@@ -27,10 +32,13 @@ interface UIState {
   acknowledgedQuest: string | null;
   /** The job whose list of candidates is open in a building panel. */
   pickingJob: JobType | null;
+  /** Which equipment slot tray is open in the villager inspector. */
+  activeEquipSlot: 'hand' | 'body' | null;
   setGuideEnabled: (enabled: boolean) => void;
   setGuide: (guide: GuideView | null) => void;
   acknowledgeQuest: (questId: string) => void;
   setPickingJob: (job: JobType | null) => void;
+  setActiveEquipSlot: (slot: 'hand' | 'body' | null) => void;
 
   setActiveBuildCategory: (cat: BuildingCategory | null) => void;
   selectBuildType: (type: BuildingType | null) => void;
@@ -45,6 +53,7 @@ interface UIState {
   selectEnemy: (id: string | null) => void;
   setSettingRallyPoint: (active: boolean) => void;
   toggleJobPanel: () => void;
+  toggleBuildingsPanel: () => void;
   toggleBuild: () => void;
   toggleQuests: () => void;
   setScreen: (screen: UIState['screen']) => void;
@@ -82,17 +91,21 @@ export const useUIStore = create<UIState>((set, get) => ({
   buildRotation: 0,
   hoveredGridCell: null,
   selectedBuildingId: null,
+  previousBuildingId: null,
+  returnToJobPanel: false,
   selectedNatureId: null,
   selectedVillagerId: null,
   selectedEnemyId: null,
   isSettingRallyPoint: false,
   isJobPanelOpen: false,
+  isBuildingsPanelOpen: false,
   isBuildOpen: false,
   isQuestOpen: false,
   guideEnabled: loadGuideEnabled(),
   guide: null,
   acknowledgedQuest: null,
   pickingJob: null,
+  activeEquipSlot: null,
   setGuideEnabled: (enabled) => {
     try {
       localStorage.setItem(GUIDE_KEY, enabled ? 'on' : 'off');
@@ -104,20 +117,22 @@ export const useUIStore = create<UIState>((set, get) => ({
   setGuide: (guide) => set({ guide }),
   acknowledgeQuest: (questId) => set({ acknowledgedQuest: questId }),
   setPickingJob: (job) => set({ pickingJob: job }),
+  setActiveEquipSlot: (slot) => set({ activeEquipSlot: slot }),
   toggleQuests: () =>
     set((state) =>
       state.isQuestOpen
         ? { isQuestOpen: false }
         : {
-            isQuestOpen: true,
-            isBuildOpen: false,
-            isJobPanelOpen: false,
-            selectedBuildType: null,
-            selectedBuildingId: null,
-            selectedNatureId: null,
-            selectedVillagerId: null,
-            selectedEnemyId: null,
-          }
+          isQuestOpen: true,
+          isBuildOpen: false,
+          isJobPanelOpen: false,
+          isBuildingsPanelOpen: false,
+          selectedBuildType: null,
+          selectedBuildingId: null,
+          selectedNatureId: null,
+          selectedVillagerId: null,
+          selectedEnemyId: null,
+        }
     ),
   screen: 'title',
   menu: null,
@@ -128,6 +143,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       isBuildOpen: false,
       isQuestOpen: false,
       isJobPanelOpen: false,
+      isBuildingsPanelOpen: false,
       selectedBuildType: null,
       pinnedCell: null,
       selectedBuildingId: null,
@@ -171,45 +187,53 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectBuilding: (id) =>
     set({
       selectedBuildingId: id,
+      previousBuildingId: null,
+      returnToJobPanel: false,
       selectedNatureId: null,
       selectedVillagerId: null,
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
     }),
 
   selectNature: (id) =>
     set({
       selectedNatureId: id,
       selectedBuildingId: null,
+      previousBuildingId: null,
+      returnToJobPanel: false,
       selectedVillagerId: null,
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
     }),
 
   selectVillager: (id) =>
-    set({
+    set((state) => ({
       selectedVillagerId: id,
+      previousBuildingId: id ? state.selectedBuildingId : null,
+      returnToJobPanel: id ? state.isJobPanelOpen : false,
       selectedBuildingId: null,
       selectedNatureId: null,
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
-    }),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
+    })),
 
   selectEnemy: (id) =>
     set({
       selectedEnemyId: id,
       selectedBuildingId: null,
+      previousBuildingId: null,
+      returnToJobPanel: false,
       selectedNatureId: null,
       selectedVillagerId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
     }),
 
   setSettingRallyPoint: (active) =>
@@ -224,11 +248,37 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isJobPanelOpen
         ? { isJobPanelOpen: false }
         : {
-            isJobPanelOpen: true,
-            isBuildOpen: false,
-            isQuestOpen: false,
-            selectedBuildType: null,
-          }
+          isJobPanelOpen: true,
+          isBuildingsPanelOpen: false,
+          isBuildOpen: false,
+          isQuestOpen: false,
+          selectedBuildType: null,
+          selectedBuildingId: null,
+          previousBuildingId: null,
+          returnToJobPanel: false,
+          selectedNatureId: null,
+          selectedVillagerId: null,
+          selectedEnemyId: null,
+        }
+    ),
+
+  toggleBuildingsPanel: () =>
+    set((state) =>
+      state.isBuildingsPanelOpen
+        ? { isBuildingsPanelOpen: false }
+        : {
+          isBuildingsPanelOpen: true,
+          isJobPanelOpen: false,
+          isBuildOpen: false,
+          isQuestOpen: false,
+          selectedBuildType: null,
+          selectedBuildingId: null,
+          previousBuildingId: null,
+          returnToJobPanel: false,
+          selectedNatureId: null,
+          selectedVillagerId: null,
+          selectedEnemyId: null,
+        }
     ),
 
   // Closing the build menu also drops whatever was being placed
@@ -237,14 +287,15 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isBuildOpen
         ? { isBuildOpen: false, selectedBuildType: null }
         : {
-            isBuildOpen: true,
-            isQuestOpen: false,
-            isJobPanelOpen: false,
-            selectedBuildingId: null,
-            selectedNatureId: null,
-            selectedVillagerId: null,
-            selectedEnemyId: null,
-          }
+          isBuildOpen: true,
+          isQuestOpen: false,
+          isJobPanelOpen: false,
+          isBuildingsPanelOpen: false,
+          selectedBuildingId: null,
+          selectedNatureId: null,
+          selectedVillagerId: null,
+          selectedEnemyId: null,
+        }
     ),
 
   toggleGridLines: () =>

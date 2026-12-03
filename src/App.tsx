@@ -4,6 +4,7 @@ import { Hud } from './components/ui/Hud';
 import { BuildMenu } from './components/ui/BuildMenu';
 import { Inspector } from './components/ui/Inspector';
 import { JobPanel } from './components/ui/JobPanel';
+import { BuildingsPanel } from './components/ui/BuildingsPanel';
 import { GameOverModal } from './components/ui/GameOverModal';
 import { TitleScreen } from './components/ui/menu/TitleScreen';
 import { PauseMenu } from './components/ui/menu/PauseMenu';
@@ -60,6 +61,9 @@ export const App: React.FC = () => {
 
           {/* Left Villager Job Assignment & Live Roster Panel */}
           <JobPanel />
+
+          {/* Quick-Select Buildings List Panel */}
+          <BuildingsPanel />
 
           {/* Right Building/Nature/Villager Inspector */}
           <Inspector />

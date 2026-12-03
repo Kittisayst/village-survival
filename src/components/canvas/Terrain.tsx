@@ -5,6 +5,10 @@ import { GRID_SIZE, gridManager } from '../../engine/GridManager';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
+import {
+  MINING_PROXIMITY_RADIUS,
+  REQUIRED_DEPOSIT_FOR_BUILDING,
+} from '../../data/deposits';
 import { Season } from '../../types/game.types';
 import { buildingUrl, useModelClone } from './GltfModel';
 import { confirmPlacement } from '../ui/confirmPlacement';
@@ -136,6 +140,22 @@ export const Terrain: React.FC = () => {
     return [wx, wz] as [number, number];
   }, [selectedBuildType, hoveredGridCell]);
 
+  const natureNodes = useGameStore((s) => s.natureNodes);
+  const depositRings = useMemo(() => {
+    if (!selectedBuildType) return [];
+    const req = REQUIRED_DEPOSIT_FOR_BUILDING[selectedBuildType];
+    if (!req) return [];
+    const color =
+      req === 'iron_ore' ? '#38bdf8' : req === 'coal_ore' ? '#f97316' : '#34d399';
+    return natureNodes
+      .filter((n) => n.type === req)
+      .map((n) => {
+        const [w, d] = n.size ?? [1, 1];
+        const [wx, wz] = gridManager.gridToWorldCenter(n.gridX, n.gridZ, w, d);
+        return { id: n.id, wx, wz, color };
+      });
+  }, [selectedBuildType, natureNodes]);
+
   const groundColor = SEASON_GROUND_COLORS[season];
 
   return (
@@ -189,6 +209,32 @@ export const Terrain: React.FC = () => {
           />
         </mesh>
       )}
+
+      {/* Deposit Proximity Rings when placing Quarry / Iron Mine */}
+      {depositRings.map((ring) => (
+        <group key={ring.id} position={[ring.wx, 0.03, ring.wz]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry
+              args={[MINING_PROXIMITY_RADIUS - 0.18, MINING_PROXIMITY_RADIUS + 0.08, 40]}
+            />
+            <meshBasicMaterial
+              color={ring.color}
+              transparent
+              opacity={0.75}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]}>
+            <circleGeometry args={[MINING_PROXIMITY_RADIUS - 0.18, 40]} />
+            <meshBasicMaterial
+              color={ring.color}
+              transparent
+              opacity={0.12}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        </group>
+      ))}
 
       {/* Building Ghost Preview */}
       {ghostData && (

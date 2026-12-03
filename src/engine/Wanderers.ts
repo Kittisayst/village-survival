@@ -1,7 +1,8 @@
 import { isFounded, isVillageCenter } from '../data/buildingsConfig';
-import { homeCapacity, populationCap, residentsOf } from '../data/housing';
-import { FIRST_VISIT_DAY } from '../data/visits';
-import { foodForADay } from '../data/food';
+import { populationCap } from '../data/housing';
+import { foodForADay, foodForAMeal } from '../data/food';
+import { currentQuest } from '../data/quests';
+import { computeMaxHp, rollVillagerStats } from '../data/villagerStats';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { VillagerEntity, WandererEntity } from '../types/game.types';
@@ -12,14 +13,14 @@ import { gridManager } from './GridManager';
  * fire and ask to stay. The player takes them in or turns them away.
  */
 
-const DAYS_BETWEEN_VISITS = 2;
-const WINTER_DAYS_BETWEEN_VISITS = 4;
+const DAYS_BETWEEN_VISITS = 1;
+const WINTER_DAYS_BETWEEN_VISITS = 2;
 const DAYS_PER_YEAR = 20;
 const SPEED = 2.4;
 const FOREST_RADIUS = 20;
 
 const MORNING = 6 / 24;
-const NOON = 12 / 24;
+const AFTERNOON = 16 / 24;
 const NIGHTFALL = 19 / 24;
 
 const absoluteDay = () => {
@@ -99,42 +100,58 @@ const arrive = (count: number) => {
 /** Each morning a visit is due, decide whether anyone comes. */
 const checkForVisit = () => {
   const state = useGameStore.getState();
-  const { timeOfDay, buildings, villagers, wanderers, resources, season, nextVisitDay } = state;
+  const { timeOfDay, buildings, villagers, wanderers, resources, season, nextVisitDay, questsDone } =
+    state;
   const today = absoluteDay();
-  if (timeOfDay < MORNING || timeOfDay >= NOON || today < nextVisitDay) return;
-
   const room = populationCap(buildings) - villagers.length - wanderers.length;
-  // Strangers only approach a village with a day's food put by
-  const fed = resources.food >= foodForADay(villagers.length);
-  if (!isFounded(buildings) || !fed || room <= 0) return;
 
-  // A spare bed makes the village inviting; the very first visit is certain
-  const spareBed = buildings.some(
-    (b) => residentsOf(villagers, b.id).length < homeCapacity(b)
-  );
-  if (nextVisitDay > FIRST_VISIT_DAY && !spareBed && Math.random() > 0.7) {
-    useGameStore.setState({ nextVisitDay: today + 1 });
+  // On the "welcome first newcomer" quest, send a wanderer immediately so the player never waits
+  if (
+    currentQuest(questsDone)?.id === 'newcomer' &&
+    isFounded(buildings) &&
+    room > 0 &&
+    wanderers.length === 0
+  ) {
+    const gap = season === 'winter' ? WINTER_DAYS_BETWEEN_VISITS : DAYS_BETWEEN_VISITS;
+    useGameStore.setState({ nextVisitDay: Math.max(nextVisitDay, today + gap) });
+    arrive(1);
     return;
   }
 
+  if (timeOfDay < MORNING || timeOfDay >= AFTERNOON || today < nextVisitDay) return;
+
+  // Strangers approach when the village has at least 1 meal's worth of food stocked
+  const fed = resources.food >= foodForAMeal(villagers.length);
+  if (!isFounded(buildings) || !fed || room <= 0) return;
+
   const gap = season === 'winter' ? WINTER_DAYS_BETWEEN_VISITS : DAYS_BETWEEN_VISITS;
   useGameStore.setState({ nextVisitDay: today + gap });
-  arrive(Math.min(room, Math.random() < 0.4 ? 2 : 1));
+
+  // Send 2 newcomers when there is plenty of room and food so housing fills smoothly
+  const wellFed = resources.food >= foodForADay(villagers.length + 2);
+  const group =
+    room >= 3 && wellFed
+      ? 2
+      : room >= 2 && (wellFed || Math.random() < 0.6)
+      ? 2
+      : 1;
+  arrive(Math.min(room, group));
 };
 
 export const updateWanderers = (delta: number): void => {
   if (useGameStore.getState().gameSpeed === 0) return;
   checkForVisit();
 
-  const { wanderers, gameSpeed, timeOfDay } = useGameStore.getState();
+  const { wanderers, gameSpeed, timeOfDay, questsDone } = useGameStore.getState();
   if (wanderers.length === 0) return;
   const dt = Math.min(delta, 0.1) * gameSpeed;
   let changed = false;
   const gone = new Set<string>();
+  const isNewcomerQuest = currentQuest(questsDone)?.id === 'newcomer';
 
   for (const w of wanderers) {
-    // Unanswered by nightfall: back into the forest
-    if (w.status !== 'leaving' && timeOfDay >= NIGHTFALL) {
+    // Unanswered by nightfall: back into the forest (except the first quest newcomer)
+    if (!isNewcomerQuest && w.status !== 'leaving' && timeOfDay >= NIGHTFALL) {
       sendAway(w);
       changed = true;
     }
@@ -182,15 +199,19 @@ export const acceptWanderer = (id: string): { ok: boolean; reason?: string } => 
     return { ok: false, reason: 'ບໍ່ມີທີ່ພຽງພໍ! ສ້າງ ຫຼື ອັບເກດເຮືອນກ່ອນ.' };
   }
 
+  const newId = `v_${Date.now()}_${state.villagers.length}_${Math.floor(Math.random() * 1000)}`;
+  const stats = rollVillagerStats(newId);
+  const maxHp = computeMaxHp('laborer', stats.level, stats.str, stats.trait);
   const villager: VillagerEntity = {
-    id: `v_${Date.now()}_${state.villagers.length}_${Math.floor(Math.random() * 1000)}`,
+    id: newId,
     name: w.name,
+    gender: w.name.startsWith('ນາງ') ? 'female' : 'male',
     job: 'laborer',
     x: w.x,
     z: w.z,
     rotationY: w.rotationY,
-    hp: 100,
-    maxHp: 100,
+    hp: maxHp,
+    maxHp,
     hunger: 100,
     warmth: 100,
     state: 'IDLE',
@@ -200,6 +221,7 @@ export const acceptWanderer = (id: string): { ok: boolean; reason?: string } => 
     workDuration: 2,
     carryingAmount: 0,
     attackCooldown: 0,
+    ...stats,
   };
   useGameStore.setState({
     villagers: [...state.villagers, villager],

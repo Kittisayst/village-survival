@@ -1,13 +1,26 @@
 import {
-  COAT_COLD,
-  COAT_HEALING,
-  COAT_HIDES,
+  attackDamageMultiplier,
+  cartMoveMultiplier,
+  coldMultiplier,
+  damageTakenMultiplier,
+  EQUIPMENT_CONFIG,
+  gatherAmountMultiplier,
+  gearCapacity,
+  haulLoadFor,
+  healingMultiplier,
+  huntMeatBonus,
+  itemsForBuilding,
+  mineralCapacity,
+  totalGearCount,
+  workSpeedMultiplier,
+} from '../data/equipment';
+import {
+  canCollectHides,
   DEER_HIDES,
-  SEWING_SECONDS,
   SKINNING_SECONDS,
-  nextForCoat,
 } from '../data/hides';
 import { employerOf } from '../data/workplaces';
+import { depositsNearWorkplace } from '../data/deposits';
 import {
   BUILDINGS_CONFIG,
   isActiveSite,
@@ -40,7 +53,28 @@ import {
   nightBurn,
   splitYield,
 } from '../data/firewood';
-import { isIndoors, bedOf } from '../data/housing';
+import {
+  FORAGE_NODE_TYPES,
+  foragerSeconds,
+  foragerYield,
+  isForageableInSeason,
+} from '../data/foraging';
+import {
+  agiMoveMultiplier,
+  COMBAT_HIT_XP,
+  COMBAT_KILL_XP,
+  craftBuildSpeedMultiplier,
+  gatherSpeedMultiplier,
+  grantVillagerXp,
+  PATROL_STOP_XP,
+  strDamageBonus,
+  traitColdMultiplier,
+  traitDamageMultiplier,
+  traitYieldMultiplier,
+  xpForBuildSeconds,
+  xpForWorkSeconds,
+} from '../data/villagerStats';
+import { isIndoors, bedOf, restHealMultiplier, sleepsAtWorkplace } from '../data/housing';
 import {
   BERRY_PER_TRIP,
   BERRY_SECONDS,
@@ -127,14 +161,14 @@ export class VillagerAIManager {
     // Sleeping round a fire that has gone out
     const coldCamp = !fireLit && isNight(timeOfDay) && v.state === 'GATHERING' && !isIndoors(v);
 
-    const cold = v.hasCoat ? COAT_COLD : 1;
+    const cold = coldMultiplier(v) * traitColdMultiplier(v);
 
     if (season === 'winter') {
       v.warmth = Math.max(0, v.warmth - (2.2 / PACE) * cold * dt);
     } else if (coldCamp) {
       v.warmth = Math.max(30, v.warmth - (3 / PACE) * cold * dt);
     } else if (season === 'autumn') {
-      v.warmth = Math.max(40, v.warmth - (0.4 / PACE) * dt);
+      v.warmth = Math.max(40, v.warmth - (0.4 / PACE) * cold * dt);
     } else {
       v.warmth = Math.min(100, v.warmth + (4.0 / PACE) * dt);
     }
@@ -143,7 +177,8 @@ export class VillagerAIManager {
       const dmgRate = (v.hunger <= 0 ? 3.5 : 0) + (v.warmth <= 0 ? 4.0 : 0);
       v.hp = Math.max(0, v.hp - (dmgRate / PACE) * dt);
     } else if (!coldCamp && v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
-      const healing = v.hasCoat ? COAT_HEALING : 1;
+      const restBonus = restHealMultiplier(v, useGameStore.getState().buildings, fireLit);
+      const healing = healingMultiplier(v) * restBonus;
       v.hp = Math.min(v.maxHp, v.hp + (2.5 / PACE) * healing * dt);
     }
 
@@ -163,6 +198,14 @@ export class VillagerAIManager {
     if (v.state !== 'SEEKING_FOOD' && v.state !== 'SEEKING_WARMTH' && v.state !== 'COMBAT') {
       if (v.warmth < 28 && season === 'winter') {
         this.sendToWarmShelter(v);
+      } else if (
+        v.hp < v.maxHp * 0.6 &&
+        v.targetType !== 'heal' &&
+        !hasEnemies
+      ) {
+        if (!this.sendToApothecary(v)) {
+          this.checkForMeal(v);
+        }
       } else {
         this.checkForMeal(v);
       }
@@ -175,7 +218,8 @@ export class VillagerAIManager {
     const state = useGameStore.getState();
     const jobCfg = JOBS_CONFIG[v.job];
     const winterMultiplier = state.season === 'winter' ? 0.85 : 1.0;
-    const effectiveSpeed = jobCfg.moveSpeed * winterMultiplier;
+    const effectiveSpeed =
+      jobCfg.moveSpeed * winterMultiplier * agiMoveMultiplier(v) * cartMoveMultiplier(v);
 
     // Self-defense check for non-military villagers if an enemy gets very close (< 3.5 units)
     if (v.state !== 'COMBAT' && state.enemies.length > 0) {
@@ -193,7 +237,10 @@ export class VillagerAIManager {
       v.state === 'IDLE' || v.state === 'MOVE_TO_TARGET' || v.state === 'WORK';
     // Bed time: home if they have one, else the fire. Fighters keep the opposite hours.
     if (sleepTime && canBeCalled && v.carryingAmount === 0) {
-      if (this.sendToBed(v, index)) return;
+      if (this.sendToBed(v, index)) {
+        state.sayVillager(v.id, 'ຮອດເວລານອນແລ້ວ');
+        return;
+      }
     }
 
     switch (v.state) {
@@ -201,7 +248,7 @@ export class VillagerAIManager {
         const bed = bedOf(v, state.buildings);
         const inside =
           v.targetEntityId === v.homeId ||
-          (v.job === 'hunter' && v.targetEntityId === v.workplaceId);
+          (sleepsAtWorkplace(v.job) && v.targetEntityId === v.workplaceId);
         const atHome = !!v.targetEntityId && inside;
         if (atHome && bed?.id !== v.targetEntityId) {
           this.resetToIdle(v, 'ບ່ອນນອນບໍ່ມີແລ້ວ');
@@ -210,7 +257,9 @@ export class VillagerAIManager {
         if (!this.moveAlongPath(v, effectiveSpeed, dt)) break;
         if (atHome) {
           v.statusText =
-            bed?.type === 'hunting_lodge' ? '😴 ນອນຫຼັບຢູ່ໂຮງລ່າສັດ' : '😴 ນອນຫຼັບຢູ່ເຮືອນ';
+            bed && bed.type !== 'house'
+              ? `😴 ນອນຫຼັບຢູ່${BUILDINGS_CONFIG[bed.type].nameLao}`
+              : '😴 ນອນຫຼັບຢູ່ເຮືອນ';
         } else {
           this.faceCenter(v);
           v.statusText = sleepTime ? '😴 ນອນຫຼັບຢູ່ກອງໄຟ' : '🔥 ນັ່ງອ້ອມກອງໄຟ';
@@ -312,12 +361,22 @@ export class VillagerAIManager {
 
         const summerBoost =
           state.season === 'summer' && v.job === 'farmer' ? 1.2 : 1.0;
+        const isCraftOrBuild =
+          v.job === 'builder' ||
+          v.job === 'tailor' ||
+          v.job === 'toolsmith' ||
+          v.constructing;
+        const statSpeed = isCraftOrBuild
+          ? craftBuildSpeedMultiplier(v)
+          : gatherSpeedMultiplier(v);
 
         const before = v.workTimer;
-        v.workTimer += dt * summerBoost;
+        v.workTimer += dt * summerBoost * workSpeedMultiplier(v) * statSpeed;
         if (this.buildProgress(v, before)) break;
         if (v.workTimer >= v.workDuration) {
           v.workTimer = 0;
+          const isPatrol = v.targetEntityId === 'patrol' || v.targetEntityId === 'rally';
+          this.rewardXp(v, isPatrol ? PATROL_STOP_XP : xpForWorkSeconds(v.workDuration));
           this.completeWorkCycle(v);
         }
         break;
@@ -372,7 +431,10 @@ export class VillagerAIManager {
     v.targetEntityId = home.id;
     v.targetType = 'building';
     v.workTimer = 0;
-    v.statusText = '🏠 ກຳລັງກັບເຮືອນ';
+    v.statusText =
+      home.type === 'house'
+        ? '🏠 ກຳລັງກັບເຮືອນ'
+        : `🏠 ກຳລັງໄປນອນຢູ່${BUILDINGS_CONFIG[home.type].nameLao}`;
     return true;
   }
 
@@ -491,7 +553,12 @@ export class VillagerAIManager {
     const barracksBonus =
       isMilitary && v.job !== 'guard' && state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
     const attackRange = jobCfg.attackRange ?? 1.5;
-    const attackDamage = Math.round((jobCfg.attackDamage ?? 8) * barracksBonus);
+    const attackDamage = Math.round(
+      ((jobCfg.attackDamage ?? 8) + strDamageBonus(v)) *
+        barracksBonus *
+        attackDamageMultiplier(v) *
+        traitDamageMultiplier(v)
+    );
 
     const dx = enemy.x - v.x;
     const dz = enemy.z - v.z;
@@ -515,7 +582,9 @@ export class VillagerAIManager {
             '#f472b6'
           );
         }
+        const hpBefore = enemy.hp;
         combatSystem.damageEnemy(enemy.id, attackDamage);
+        this.rewardXp(v, hpBefore <= attackDamage ? COMBAT_KILL_XP : COMBAT_HIT_XP);
       }
     } else {
       // Chase enemy directly
@@ -600,6 +669,31 @@ export class VillagerAIManager {
     v.targetType = 'storage';
     v.workTimer = 0;
     v.statusText = '🍲 ກຳລັງໄປກິນເຂົ້າ';
+    if (v.hunger < 45) {
+      state.sayVillager(v.id, 'ຫິວເຂົ້າແລ້ວ!');
+    }
+  }
+
+  private sendToApothecary(v: VillagerEntity): boolean {
+    const state = useGameStore.getState();
+    const staffedApos = state.buildings.filter(
+      (b) =>
+        b.type === 'apothecary' &&
+        b.isConstructed &&
+        state.villagers.some((h) => h.job === 'healer' && h.workplaceId === b.id)
+    );
+    const apo = this.findNearestBuilding(v, staffedApos);
+    if (!apo) return false;
+    const path = gridManager.findPathWorld(v.x, v.z, apo.gridX, apo.gridZ, apo.size[0], apo.size[1]);
+    if (!path) return false;
+    v.path = path;
+    this.dropHaul(v);
+    v.state = 'MOVE_TO_TARGET';
+    v.targetEntityId = apo.id;
+    v.targetType = 'heal';
+    v.workTimer = 0;
+    v.statusText = '🩹 ບາດເຈັບ! ກຳລັງຍ່າງໄປໂຮງຢາ';
+    return true;
   }
 
   private sendToWarmShelter(v: VillagerEntity): void {
@@ -633,6 +727,7 @@ export class VillagerAIManager {
     v.state = 'SEEKING_WARMTH';
     v.workTimer = 0;
     v.statusText = '❄️ ໜາວຫຼາຍ! ກຳລັງກັບເຮືອນໄປຜີງໄຟ...';
+    state.sayVillager(v.id, 'ໜາວຫຼາຍ!');
   }
 
   private moveAlongPath(v: VillagerEntity, speed: number, dt: number): boolean {
@@ -751,8 +846,8 @@ export class VillagerAIManager {
         ? [workplace]
         : state.buildings.filter((b) => b.type === type && b.isConstructed);
 
-    if (v.job === 'tailor') {
-      if (workplace) this.tailorWork(v, workplace);
+    if (v.job === 'tailor' || v.job === 'toolsmith') {
+      if (workplace) this.craftWork(v, workplace);
       return;
     }
 
@@ -808,12 +903,74 @@ export class VillagerAIManager {
       }
     }
 
-    // 4. Miner
+    // 4. Miner: works at the nearby deposit matching their workplace (Quarry → stone, Iron Mine → iron)
     if (v.job === 'miner') {
+      const mCap = mineralCapacity(state.buildings);
+      if (mCap <= 0) {
+        v.statusText = 'ຕ້ອງມີສາງເກັບເຄື່ອງກ່ອນຈຶ່ງເກັບຫີນ/ແຮ່ໄດ້';
+        return;
+      }
+
+      if (workplace?.type === 'quarry') {
+        if (state.resources.stone >= mCap) {
+          v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ຫີນ ${mCap})`;
+          return;
+        }
+        const nearby = depositsNearWorkplace(workplace, state.natureNodes);
+        const pool = nearby.length > 0 ? nearby : state.natureNodes;
+        const deposit = this.findNearestNature(v, pool, ['rock'], workplace);
+        if (deposit) {
+          this.navigateToNature(v, deposit, '⛏️ ກຳລັງໄປຂຸດຫີນຢູ່ແຫຼ່ງຫີນໃຫຍ່');
+          return;
+        }
+        v.statusText = 'ບໍ່ພົບແຫຼ່ງຫີນໃຫຍ່ໃກ້ໂຮງຂຸດ';
+        return;
+      }
+
+      if (workplace?.type === 'iron_mine') {
+        if (state.resources.iron >= mCap) {
+          v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ເຫຼັກ ${mCap})`;
+          return;
+        }
+        const nearby = depositsNearWorkplace(workplace, state.natureNodes);
+        const pool = nearby.length > 0 ? nearby : state.natureNodes;
+        const deposit = this.findNearestNature(v, pool, ['iron_ore'], workplace);
+        if (deposit) {
+          this.navigateToNature(v, deposit, '⛏️ ກຳລັງໄປຂຸດແຮ່ເຫຼັກຢູ່ແຫຼ່ງແຮ່');
+          return;
+        }
+        v.statusText = 'ບໍ່ພົບແຫຼ່ງແຮ່ເຫຼັກໃກ້ເໝືອງ';
+        return;
+      }
+
+      if (workplace?.type === 'coal_mine') {
+        if (state.resources.coal >= mCap) {
+          v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ຖ່ານຫີນ ${mCap})`;
+          return;
+        }
+        const nearby = depositsNearWorkplace(workplace, state.natureNodes);
+        const pool = nearby.length > 0 ? nearby : state.natureNodes;
+        const deposit = this.findNearestNature(v, pool, ['coal_ore'], workplace);
+        if (deposit) {
+          this.navigateToNature(v, deposit, '⛏️ ກຳລັງໄປຂຸດຖ່ານຫີນຢູ່ແຫຼ່ງຖ່ານຫີນ');
+          return;
+        }
+        v.statusText = 'ບໍ່ພົບແຫຼ່ງຖ່ານຫີນໃກ້ເໝືອງ';
+        return;
+      }
+
+      // Fallback for unassigned miners
+      const wantedMinerals: Array<'rock' | 'iron_ore'> = [];
+      if (state.resources.stone < mCap) wantedMinerals.push('rock');
+      if (state.resources.iron < mCap) wantedMinerals.push('iron_ore');
+      if (wantedMinerals.length === 0) {
+        v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ຫີນ/ແຮ່ ${mCap})`;
+        return;
+      }
       const rockOrIron = this.findNearestNature(
         v,
         state.natureNodes,
-        ['rock', 'iron_ore'],
+        wantedMinerals,
         workplace
       );
       if (rockOrIron) {
@@ -824,6 +981,68 @@ export class VillagerAIManager {
         );
         return;
       }
+    }
+
+    const HERB_STOCK_TARGET = 30;
+
+    if (v.job === 'healer') {
+      const hasPatient = state.villagers.some(
+        (other) => other.id !== v.id && other.targetType === 'heal'
+      );
+      if (hasPatient && workplace) {
+        this.navigateToBuilding(v, workplace, '🌿 ກຳລັງໄປປິ່ນປົວຄົນເຈັບຢູ່ໂຮງຢາ');
+        return;
+      }
+      if (isForageableInSeason('herb', state.season) && state.resources.herb < HERB_STOCK_TARGET) {
+        const herb = this.findNearestNature(v, state.natureNodes, ['herb'], workplace);
+        if (herb) {
+          this.navigateToNature(v, herb, '🌿 ກຳລັງໄປເກັບສະໝຸນໄພ');
+          return;
+        }
+      }
+      if (workplace) {
+        this.navigateToBuilding(v, workplace, '🌿 ກຳລັງກຽມຢາຢູ່ໂຮງຢາ');
+        return;
+      }
+    }
+
+    // 4b. Forager: gather wild plants nearest the forager hut; in winter help with firewood/trees
+    if (v.job === 'forager') {
+      const seasonalPlants = FORAGE_NODE_TYPES.filter(
+        (t) =>
+          isForageableInSeason(t, state.season) &&
+          (t !== 'herb' || state.resources.herb < HERB_STOCK_TARGET)
+      );
+      if (seasonalPlants.length > 0) {
+        const plant = this.findNearestNature(v, state.natureNodes, seasonalPlants, workplace);
+        if (plant) {
+          const label =
+            plant.type === 'herb'
+              ? '🌿 ກຳລັງໄປເກັບສະໝຸນໄພ'
+              : plant.type === 'mushroom'
+              ? '🍄 ກຳລັງໄປເກັບເຫັດປ່າ'
+              : '🫐 ກຳລັງໄປເກັບຂອງປ່າ';
+          this.navigateToNature(v, plant, label);
+          return;
+        }
+      }
+      // Winter or no plants left: help gather sticks/wood
+      const tree = this.findNearestNature(v, state.natureNodes, ['tree'], workplace);
+      if (tree) {
+        this.navigateToNature(
+          v,
+          tree,
+          state.season === 'winter'
+            ? '❄️ ລະດູໜາວບໍ່ມີຂອງປ່າ (ຊ່ວຍຫາຟືນ)'
+            : 'ຊ່ວຍຕັດໄມ້ (ບໍ່ພົບຂອງປ່າ)'
+        );
+        if (state.season === 'winter' && (v.state as string) === 'MOVE_TO_TARGET') {
+          v.targetType = 'sticks';
+        }
+        return;
+      }
+      v.statusText = '❄️ ລະດູໜາວບໍ່ມີຂອງປ່າ';
+      return;
     }
 
     // 5. Hunter: stalk the deer nearest the lodge, or wait there for more
@@ -853,7 +1072,10 @@ export class VillagerAIManager {
     if (!this.shouldForage(v) && v.job !== 'builder' && this.workOnSites(v)) return;
 
     // Material goes into the pouch only while there is room for that kind
-    let types: NatureNodeEntity['type'][] = ['berry', 'tree', 'rock'];
+    const canStoreMinerals = mineralCapacity(state.buildings) > 0;
+    let types: NatureNodeEntity['type'][] = canStoreMinerals
+      ? ['berry', 'tree', 'rock']
+      : ['berry', 'tree'];
     if (this.usesPouch(v)) {
       const held = v.pouchAmount ?? 0;
       const same = v.pouchResource && MATERIAL_NODE[v.pouchResource];
@@ -940,9 +1162,16 @@ export class VillagerAIManager {
     const bonus =
       BUILDINGS_CONFIG.hunting_lodge.levels.find((l) => l.level === lodge?.level)
         ?.productionBonus ?? 1;
+    const isBoar = target.kind === 'boar';
+    if (isBoar) {
+      // Wild boars fight back briefly before falling, testing hunter gear & apothecary
+      const recoil = Math.max(2, Math.round(8 * damageTakenMultiplier(v)));
+      v.hp = Math.max(1, v.hp - recoil);
+    }
+    const baseMeat = isBoar ? 3 : MEAT_PER_DEER;
     v.carryingResource = 'food';
-    v.carryingAmount = Math.round(MEAT_PER_DEER * bonus);
-    v.carryingHide = DEER_HIDES;
+    v.carryingAmount = Math.round(baseMeat * bonus) + huntMeatBonus(v);
+    v.carryingHide = isBoar ? 3 : DEER_HIDES;
     this.sendToTownHall(v);
   }
 
@@ -1184,17 +1413,33 @@ export class VillagerAIManager {
   /** How long food and firewood work takes, or null for other work. */
   private taskSeconds(v: VillagerEntity): number | null {
     const { natureNodes, buildings } = useGameStore.getState();
+    if (v.targetType === 'heal') {
+      const apo = buildings.find((i) => i.id === v.targetEntityId);
+      const lvl = apo
+        ? BUILDINGS_CONFIG.apothecary.levels.find((l) => l.level === apo.level)
+        : undefined;
+      return 6 / (lvl?.productionBonus ?? 1);
+    }
     if (v.targetType === 'carcass') return SKINNING_SECONDS;
     if (v.targetType === 'sticks') return STICK_SECONDS;
     if (v.targetType === 'fetch') return FETCH_SECONDS;
     if (v.targetType === 'nature') {
       const node = natureNodes.find((n) => n.id === v.targetEntityId);
-      return node?.type === 'berry' ? BERRY_SECONDS : null;
+      if (!node) return null;
+      if (v.job === 'forager' && FORAGE_NODE_TYPES.includes(node.type)) {
+        return foragerSeconds(node.type);
+      }
+      return node.type === 'berry' ? BERRY_SECONDS : null;
     }
     const b = v.targetType === 'building' && buildings.find((i) => i.id === v.targetEntityId);
     if (!b || !b.isConstructed) return null;
     if (b.type === 'woodcutter') return SPLIT_SECONDS;
-    if (b.type === 'tailor') return SEWING_SECONDS;
+    if (b.type === 'tailor' || b.type === 'toolsmith') {
+      const cfg = v.craftingItemId ? EQUIPMENT_CONFIG[v.craftingItemId] : undefined;
+      const base = cfg?.craftSeconds ?? 25;
+      const lvl = BUILDINGS_CONFIG[b.type].levels.find((l) => l.level === b.level);
+      return base / (lvl?.productionBonus ?? 1);
+    }
     return b.type === 'farm' ? FARM_SECONDS : null;
   }
 
@@ -1229,6 +1474,7 @@ export class VillagerAIManager {
     if (gain <= 0) return false;
 
     if (state.advanceBuildingConstruction(site.id, gain)) {
+      this.rewardXp(v, xpForBuildSeconds(v.workDuration));
       const builtType = site.hallProgress !== undefined ? 'town_hall' : site.type;
       this.resetToIdle(v, `ສ້າງ ${BUILDINGS_CONFIG[builtType].nameLao} ສຳເລັດແລ້ວ!`);
       return true;
@@ -1241,6 +1487,23 @@ export class VillagerAIManager {
   private completeWorkCycle(v: VillagerEntity): void {
     const state = useGameStore.getState();
     const jobCfg = JOBS_CONFIG[v.job];
+
+    if (v.targetType === 'heal') {
+      const apo = state.buildings.find((b) => b.id === v.targetEntityId && b.type === 'apothecary');
+      const usedHerb = state.consumeResource('herb', 1) > 0;
+      const healAmt = usedHerb ? (apo && apo.level >= 2 ? 75 : 50) : 20;
+      v.hp = Math.min(v.maxHp, v.hp + healAmt);
+      if (apo) {
+        for (const healer of state.villagers) {
+          if (healer.job === 'healer' && healer.workplaceId === apo.id) {
+            this.rewardXp(healer, 10);
+          }
+        }
+      }
+      state.sayVillager(v.id, usedHerb ? '🌿 ຮັກສາຫາຍດີແລ້ວ!' : 'ພັກຟື້ນດີຂຶ້ນແລ້ວ');
+      this.resetToIdle(v, 'ຮັກສາຢູ່ໂຮງຢາແລ້ວ');
+      return;
+    }
 
     if (v.targetType === 'deer') {
       this.shootDeer(v);
@@ -1273,7 +1536,7 @@ export class VillagerAIManager {
     if (v.haulSiteId && v.haulResource) {
       const resource = v.haulResource;
       const held = v.pouchAmount ?? 0;
-      const room = HAUL_LOAD - held;
+      const room = haulLoadFor(v) - held;
       // From the store take only what is needed; from the land fill the pouch
       const wanted =
         v.targetType === 'withdraw' ? Math.min(room, v.haulAmount ?? room) : room;
@@ -1326,13 +1589,15 @@ export class VillagerAIManager {
         const bonus = lvlCfg?.productionBonus ?? 1;
         const autumnMult = state.season === 'autumn' ? 1.2 : 1.0;
         v.carryingResource = 'food';
-        v.carryingAmount = Math.round(jobCfg.harvestAmount * bonus * autumnMult);
+        v.carryingAmount = Math.round(
+          jobCfg.harvestAmount * bonus * autumnMult * gatherAmountMultiplier(v)
+        );
         this.sendToTownHall(v);
         return;
       }
 
-      if (b.type === 'tailor') {
-        this.sew(v);
+      if (b.type === 'tailor' || b.type === 'toolsmith') {
+        this.finishCraft(v, b);
         return;
       }
 
@@ -1353,7 +1618,7 @@ export class VillagerAIManager {
       const material = this.isGatheringMaterial(v);
       if (material && this.usesPouch(v)) {
         const held = v.pouchAmount ?? 0;
-        const got = state.extractFromNatureNode(v.targetEntityId, HAUL_LOAD - held);
+        const got = state.extractFromNatureNode(v.targetEntityId, haulLoadFor(v) - held);
         if (got && got.extracted > 0) {
           v.pouchResource = got.resource;
           v.pouchAmount = held + got.extracted;
@@ -1361,10 +1626,17 @@ export class VillagerAIManager {
         this.resetToIdle(v, 'ເກັບໃສ່ຖົງແລ້ວ');
         return;
       }
-      const result = state.extractFromNatureNode(
-        v.targetEntityId,
-        material ? HAUL_LOAD : BERRY_PER_TRIP
+      const targetNode = state.natureNodes.find((n) => n.id === v.targetEntityId);
+      const baseAmount = material
+        ? HAUL_LOAD
+        : v.job === 'forager' && targetNode && FORAGE_NODE_TYPES.includes(targetNode.type)
+        ? foragerYield(targetNode.type, employerOf(v, state.buildings))
+        : BERRY_PER_TRIP;
+      const amount = Math.max(
+        1,
+        Math.round(baseAmount * gatherAmountMultiplier(v) * traitYieldMultiplier(v))
       );
+      const result = state.extractFromNatureNode(v.targetEntityId, amount);
       if (result && result.extracted > 0) {
         v.carryingResource = result.resource;
         v.carryingAmount = result.extracted;
@@ -1379,6 +1651,7 @@ export class VillagerAIManager {
   /** Put down everything being carried. */
   private storeHands(v: VillagerEntity): void {
     const state = useGameStore.getState();
+    const broughtFirewood = v.carryingResource === 'firewood' && v.carryingAmount > 0;
     if (v.carryingResource && v.carryingAmount > 0) {
       state.depositResource(v.carryingResource, v.carryingAmount);
     }
@@ -1386,6 +1659,23 @@ export class VillagerAIManager {
     v.carryingResource = undefined;
     v.carryingAmount = 0;
     v.carryingHide = 0;
+
+    // If the fire was out and firewood just arrived, relight it right away
+    if (broughtFirewood) {
+      const latest = useGameStore.getState();
+      if (!latest.fireLit && isFounded(latest.buildings)) {
+        if (isNight(latest.timeOfDay)) {
+          const need = nightBurn(latest.season);
+          if (latest.resources.firewood >= need) {
+            latest.consumeResource('firewood', need);
+            useGameStore.setState({ fireLit: true });
+            useUIStore.getState().showNotification('🔥 ຕື່ມຟືນແລ້ວ ກອງໄຟຕິດຄືນ!');
+          }
+        } else {
+          useGameStore.setState({ fireLit: true });
+        }
+      }
+    }
   }
 
   /** Walk to the nearest carcass nobody else is after. */
@@ -1405,15 +1695,17 @@ export class VillagerAIManager {
       v.targetEntityId = c.id;
       v.targetType = 'carcass';
       v.state = 'MOVE_TO_TARGET';
-      v.statusText = '🥩 ກຳລັງໄປເກັບຊີ້ນ ແລະ ໜັງ';
+      v.statusText = canCollectHides(useGameStore.getState().buildings)
+        ? '🥩 ກຳລັງໄປເກັບຊີ້ນ ແລະ ໜັງ'
+        : '🥩 ກຳລັງໄປເກັບຊີ້ນ';
       return true;
     }
     return false;
   }
 
-  /** The carcass becomes meat and hides to carry home. */
+  /** The carcass becomes meat (and hides once a hunting lodge is built) to carry home. */
   private skin(v: VillagerEntity): void {
-    const { carcasses } = useGameStore.getState();
+    const { carcasses, buildings } = useGameStore.getState();
     const carcass = carcasses.find((c) => c.id === v.targetEntityId);
     if (!carcass) {
       this.resetToIdle(v, 'ຊາກບໍ່ມີແລ້ວ');
@@ -1422,35 +1714,83 @@ export class VillagerAIManager {
     useGameStore.setState({ carcasses: carcasses.filter((c) => c.id !== carcass.id) });
     v.carryingResource = 'food';
     v.carryingAmount = carcass.meat;
-    v.carryingHide = carcass.hides;
+    v.carryingHide = canCollectHides(buildings) ? carcass.hides : 0;
     this.sendToTownHall(v);
   }
 
-  /** A tailor sews while there are hides and somebody without a coat. */
-  private tailorWork(v: VillagerEntity, shop: BuildingEntity): void {
-    const { resources, villagers } = useGameStore.getState();
-    if (!nextForCoat(villagers)) v.statusText = 'ທຸກຄົນມີເສື້ອແລ້ວ';
-    else if (resources.hide < COAT_HIDES) v.statusText = `ລໍໜັງສັດ (${resources.hide}/${COAT_HIDES})`;
-    else this.navigateToBuilding(v, shop, 'ກຳລັງໄປຕັດເສື້ອ');
-  }
-
-  private sew(v: VillagerEntity): void {
+  /** A tailor or toolsmith crafts the next queued item into the gear store. */
+  private craftWork(v: VillagerEntity, shop: BuildingEntity): void {
     const state = useGameStore.getState();
-    const wearer = nextForCoat(state.villagers);
-    if (!wearer || state.resources.hide < COAT_HIDES) {
-      this.resetToIdle(v, 'ລໍໜັງສັດ');
+    const cap = gearCapacity(state.buildings);
+    if (cap <= 0) {
+      v.statusText = 'ຕ້ອງມີສາງເກັບເຄື່ອງກ່ອນ';
       return;
     }
-    state.consumeResource('hide', COAT_HIDES);
-    wearer.hasCoat = true;
-    useUIStore.getState().showNotification(`🧥 ${wearer.name} ໄດ້ໃສ່ເສື້ອໜັງແລ້ວ`);
-    this.resetToIdle(v, 'ຕັດເສື້ອສຳເລັດ');
+    if (totalGearCount(state.gear) >= cap) {
+      v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (${cap}/${cap})`;
+      return;
+    }
+
+    const candidates = itemsForBuilding(shop.type, shop.level).filter(
+      (item) => (shop.craftQueue?.[item.id] ?? 0) > 0
+    );
+    if (candidates.length === 0) {
+      v.statusText = 'ລໍຄຳສັ່ງຜະລິດ (ກົດໃສ່ໂຮງເພື່ອສັ່ງ)';
+      return;
+    }
+
+    const craftable = candidates.find((item) => state.canAfford(item.cost));
+    if (!craftable) {
+      v.statusText = `ລໍວັດຖຸດິບສຳລັບ ${candidates[0].nameLao}`;
+      return;
+    }
+
+    v.craftingItemId = craftable.id;
+    this.navigateToBuilding(v, shop, `ກຳລັງໄປຜະລິດ ${craftable.nameLao}`);
+  }
+
+  private finishCraft(v: VillagerEntity, shop: BuildingEntity): void {
+    const itemId = v.craftingItemId;
+    v.craftingItemId = undefined;
+    if (!itemId) {
+      this.resetToIdle(v, 'ລໍຄຳສັ່ງຜະລິດ');
+      return;
+    }
+    const ok = useGameStore.getState().completeCraft(shop.id, itemId);
+    if (ok) {
+      const cfg = EQUIPMENT_CONFIG[itemId];
+      useUIStore
+        .getState()
+        .showNotification(`✅ ຜະລິດ ${cfg.nameLao} ເຂົ້າສາງເກັບເຄື່ອງແລ້ວ!`);
+      this.resetToIdle(v, `ຜະລິດ ${cfg.nameLao} ສຳເລັດ`);
+    } else {
+      this.resetToIdle(v, 'ວັດຖຸດິບບໍ່ພໍ ຫຼື ສາງເຕັມ');
+    }
   }
 
   private sendToTownHall(v: VillagerEntity): void {
     const state = useGameStore.getState();
-    const townHall = state.buildings.find(isVillageCenter);
-    if (!townHall) {
+    const candidates = state.buildings.filter((b) => {
+      if (isVillageCenter(b)) return true;
+      if (!b.isConstructed) return false;
+      if (v.carryingResource === 'food' && b.type === 'forager_hut') return true;
+      if (v.carryingResource === 'herb' && (b.type === 'apothecary' || b.type === 'forager_hut')) {
+        return true;
+      }
+      if (v.carryingResource === 'wood' && b.type === 'woodcutter') return true;
+      if (
+        (v.carryingResource === 'stone' ||
+          v.carryingResource === 'iron' ||
+          v.carryingResource === 'coal') &&
+        b.type === 'gear_store'
+      ) {
+        return true;
+      }
+      return false;
+    });
+
+    const dropoff = this.findNearestBuilding(v, candidates) ?? state.buildings.find(isVillageCenter);
+    if (!dropoff) {
       this.storeHands(v);
       this.resetToIdle(v, 'ສົ່ງຂອງສຳເລັດ');
       return;
@@ -1459,20 +1799,20 @@ export class VillagerAIManager {
     const path = gridManager.findPathWorld(
       v.x,
       v.z,
-      townHall.gridX,
-      townHall.gridZ,
-      townHall.size[0],
-      townHall.size[1]
+      dropoff.gridX,
+      dropoff.gridZ,
+      dropoff.size[0],
+      dropoff.size[1]
     );
     if (!path) {
-      this.resetToIdle(v, '🧱 ໄປສາງກາງບໍ່ໄດ້ (ທາງຖືກກັ້ນ)');
+      this.resetToIdle(v, `🧱 ໄປ ${BUILDINGS_CONFIG[dropoff.type].nameLao} ບໍ່ໄດ້ (ທາງຖືກກັ້ນ)`);
       return;
     }
     v.path = path;
-    v.targetEntityId = townHall.id;
+    v.targetEntityId = dropoff.id;
     v.targetType = 'storage';
     v.state = 'RETURN_TO_STORAGE';
-    v.statusText = `ກຳລັງຂົນສົ່ງເຂົ້າສາງກາງ (+${v.carryingAmount})`;
+    v.statusText = `ກຳລັງຂົນສົ່ງໄປ ${BUILDINGS_CONFIG[dropoff.type].nameLao} (+${v.carryingAmount})`;
   }
 
   private navigateToBuilding(v: VillagerEntity, b: BuildingEntity, label: string): void {
@@ -1486,7 +1826,8 @@ export class VillagerAIManager {
   }
 
   private navigateToNature(v: VillagerEntity, node: NatureNodeEntity, label: string): void {
-    const path = gridManager.findPathWorld(v.x, v.z, node.gridX, node.gridZ, 1, 1);
+    const [nw, nd] = node.size ?? [1, 1];
+    const path = gridManager.findPathWorld(v.x, v.z, node.gridX, node.gridZ, nw, nd);
     if (!path) return;
     v.path = path;
     v.targetEntityId = node.id;
@@ -1528,9 +1869,10 @@ export class VillagerAIManager {
       : [v.x, v.z];
     const priorityIds = useGameStore.getState().priorityNatureIds;
     const reach = gridManager.getReachable(v.x, v.z);
-    const filtered = nodes.filter(
-      (n) => allowedTypes.includes(n.type) && gridManager.canReach(reach, n.gridX, n.gridZ)
-    );
+    const filtered = nodes.filter((n) => {
+      const [nw, nd] = n.size ?? [1, 1];
+      return allowedTypes.includes(n.type) && gridManager.canReach(reach, n.gridX, n.gridZ, nw, nd);
+    });
     if (filtered.length === 0) return null;
 
     const priorityCandidates = filtered.filter((n) => priorityIds.includes(n.id));
@@ -1539,7 +1881,8 @@ export class VillagerAIManager {
     let best: NatureNodeEntity | null = null;
     let bestDist = Infinity;
     for (const n of pool) {
-      const [wx, wz] = gridManager.gridToWorldCenter(n.gridX, n.gridZ, 1, 1);
+      const [nw, nd] = n.size ?? [1, 1];
+      const [wx, wz] = gridManager.gridToWorldCenter(n.gridX, n.gridZ, nw, nd);
       const d = Math.hypot(wx - fromX, wz - fromZ);
       if (d < bestDist) {
         bestDist = d;
@@ -1573,6 +1916,12 @@ export class VillagerAIManager {
     if (v.targetType === 'fetch') {
       return state.resources.firewood > 0 && finishedHuts(state.buildings).length > 0;
     }
+    if (v.targetType === 'heal') {
+      return (
+        v.hp < v.maxHp &&
+        state.buildings.some((b) => b.id === v.targetEntityId && b.type === 'apothecary' && b.isConstructed)
+      );
+    }
     if (v.targetType === 'deer') {
       return state.deer.some((d) => d.id === v.targetEntityId);
     }
@@ -1581,7 +1930,8 @@ export class VillagerAIManager {
 
   private getWorkingLabel(v: VillagerEntity): string {
     if (v.targetType === 'carcass') return 'ກຳລັງລອກໜັງ...';
-    if (v.job === 'tailor') return 'ກຳລັງຕັດເສື້ອ...';
+    if (v.job === 'tailor') return '🧵 ກຳລັງຕັດເສື້ອໜັງ...';
+    if (v.job === 'toolsmith') return '🔨 ກຳລັງຕີອຸປະກອນ...';
     if (v.targetType === 'sticks') return 'ກຳລັງເກັບກິ່ງໄມ້ເປັນຟືນ...';
     if (v.targetType === 'fetch') return 'ກຳລັງຂົນຟືນອອກຈາກໂຮງ...';
     if (v.targetType === 'building') {
@@ -1600,9 +1950,19 @@ export class VillagerAIManager {
     if (v.job === 'hunter' && v.targetType === 'deer') return '🏹 ກຳລັງເລັງກວາງ...';
     if (v.job === 'lumberjack') return 'ກຳລັງຕັດຕົ້ນໄມ້...';
     if (v.job === 'miner') return 'ກຳລັງຂຸດເຈາະຫີນ/ແຮ່...';
+    if (v.job === 'forager') return '🫐 ກຳລັງເກັບຂອງປ່າ...';
     if (v.job === 'farmer') return 'ກຳລັງເກັບກ່ຽວອາຫານ...';
     if (isFighter(v.job)) return '🛡️ ກຳລັງເຝົ້າຍາມ...';
     return 'ກຳລັງເຮັດວຽກ...';
+  }
+
+  private rewardXp(v: VillagerEntity, amount: number): void {
+    if (grantVillagerXp(v, amount)) {
+      useGameStore.getState().sayVillager(v.id, `ອັບເລເວວ Lv.${v.level}!`);
+      useUIStore
+        .getState()
+        .showNotification(`⭐ ${v.name} ຂຶ້ນລະດັບ Lv.${v.level} ແລ້ວ!`);
+    }
   }
 
   private resetToIdle(v: VillagerEntity, statusText: string): void {

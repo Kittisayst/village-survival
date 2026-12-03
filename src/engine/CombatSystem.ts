@@ -1,8 +1,9 @@
-import { CARCASS_DAYS, CARCASS_HIDES, COAT_DAMAGE } from '../data/hides';
+import { damageTakenMultiplier } from '../data/equipment';
+import { canCollectHides, CARCASS_DAYS, CARCASS_HIDES } from '../data/hides';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
-import { isRaidDay, FIRST_RAID_DAY } from '../data/wavesConfig';
+import { ENEMY_CONFIG, isRaidDay, FIRST_RAID_DAY } from '../data/wavesConfig';
 import {
   BuildingEntity,
   EnemyEntity,
@@ -96,7 +97,7 @@ export class CombatSystem {
   public onAnimalHour(year: number, day: number, season: string): void {
     const state = useGameStore.getState();
     const totalDaysElapsed = (year - 1) * 20 + day;
-    const prowl = (type: 'wolf' | 'bear') => {
+    const prowl = (type: 'wolf' | 'bear' | 'alpha_wolf') => {
       const angle = Math.random() * Math.PI * 2;
       state.spawnEnemy(type, Math.cos(angle) * 21, Math.sin(angle) * 21);
     };
@@ -110,11 +111,17 @@ export class CombatSystem {
     // Bandits have this day to themselves
     if (isRaidDay(totalDaysElapsed)) return;
 
-    // Winter / Autumn Wildlife spawns (Wolves & Bears)
+    // Winter / Autumn Wildlife spawns (Wolves, Bears, and Year 2+ Alpha Wolves)
     if (season === 'winter' || (season === 'autumn' && day % 2 === 0)) {
       const count = season === 'winter' ? 2 : 1;
       for (let i = 0; i < count; i++) {
-        prowl(season === 'winter' && Math.random() < 0.25 ? 'bear' : 'wolf');
+        if (season === 'winter' && year >= 2 && Math.random() < 0.25) {
+          prowl('alpha_wolf');
+        } else if (season === 'winter' && Math.random() < 0.25) {
+          prowl('bear');
+        } else {
+          prowl('wolf');
+        }
       }
       useUIStore
         .getState()
@@ -250,13 +257,20 @@ export class CombatSystem {
         if (enemy.attackCooldown <= 0) {
           enemy.attackCooldown = 1.3;
           if (targetVillager) {
-            const blow = enemy.damage * (targetVillager.hasCoat ? COAT_DAMAGE : 1);
+            if (ENEMY_CONFIG[enemy.type].isRanged) {
+              this.spawnProjectile(enemy.x, 0.6, enemy.z, targetVillager.x, 0.5, targetVillager.z, '#f87171');
+            }
+            const blow = enemy.damage * damageTakenMultiplier(targetVillager);
             targetVillager.hp = Math.max(0, targetVillager.hp - blow);
             if (targetVillager.hp <= 0 && !deadVillagerIds.includes(targetVillager.id)) {
               deadVillagerIds.push(targetVillager.id);
             }
           } else if (targetBuilding) {
-            targetBuilding.hp = Math.max(0, targetBuilding.hp - enemy.damage);
+            const bMult = ENEMY_CONFIG[enemy.type].buildingDamageMultiplier ?? 1;
+            if (ENEMY_CONFIG[enemy.type].isRanged) {
+              this.spawnProjectile(enemy.x, 0.6, enemy.z, targetX, 0.6, targetZ, '#f87171');
+            }
+            targetBuilding.hp = Math.max(0, targetBuilding.hp - Math.round(enemy.damage * bMult));
             // Bandits steal a small amount of resources when hitting Town Hall
             if (isVillageCenter(targetBuilding) && enemy.type.startsWith('bandit')) {
               useGameStore.getState().consumeResource('food', 2);
@@ -351,6 +365,9 @@ export class CombatSystem {
       if (enemy.rewardIron) {
         state.depositResource('iron', enemy.rewardIron);
       }
+      if (enemy.rewardCoal) {
+        state.depositResource('coal', enemy.rewardCoal);
+      }
 
       const wasBoss = Boolean(enemy.isBoss);
       useGameStore.setState((s) => ({
@@ -362,13 +379,16 @@ export class CombatSystem {
       if (wasBoss) {
         useUIStore
           .getState()
-          .showNotification('🏆 ປາບຫົວໜ້າໂຈນປ່າສຳເລັດແລ້ວ! (+5 ອາຫານ, +40 ເຫຼັກ)');
+          .showNotification('🏆 ປາບຫົວໜ້າໂຈນປ່າສຳເລັດແລ້ວ! (+10 ອາຫານ, +40 ເຫຼັກ, +20 ຖ່ານຫີນ)');
       } else if (enemy.rewardFood) {
+        const getsHide = hides && canCollectHides(useGameStore.getState().buildings);
         useUIStore
           .getState()
           .showNotification(
             hides
-              ? `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ ແລະ ໜັງ`
+              ? getsHide
+                ? `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ ແລະ ໜັງ`
+                : `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ (ສ້າງໂຮງລ່າສັດເພື່ອເກັບໜັງໄດ້)`
               : `🥩 ລ່າ ${enemy.nameLao} ສຳເລັດ! (+${enemy.rewardFood} ອາຫານ)`
           );
       }

@@ -359,6 +359,57 @@ export class GridManager {
       return (seed - 1) / 2147483646;
     };
 
+    // Place dedicated 2×2 infinite mineral deposits (4 Stone + 3 Iron + 2 Coal)
+    // spread around the village so miners work at real deposit sites instead of roaming everywhere.
+    const placeDeposit = (
+      type: 'rock' | 'iron_ore' | 'coal_ore',
+      angle: number,
+      minDist: number,
+      maxDist: number,
+      idx: number
+    ) => {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const a = angle + (rand() - 0.5) * 0.7;
+        const dist = minDist + rand() * (maxDist - minDist);
+        const gx = Math.round(center + Math.cos(a) * dist) - 1;
+        const gz = Math.round(center + Math.sin(a) * dist) - 1;
+        if (gx < 3 || gz < 3 || gx > this.size - 5 || gz > this.size - 5) continue;
+        // Leave a 1-tile walkable ring around the 2×2 deposit so miners can always reach it
+        if (!this.canPlaceRect(gx - 1, gz - 1, 4, 4)) continue;
+
+        const prefix =
+          type === 'rock' ? 'stone_deposit' : type === 'iron_ore' ? 'iron_deposit' : 'coal_deposit';
+        const id = `${prefix}_${idx}_${gx}_${gz}`;
+        nodes.push({
+          id,
+          type,
+          gridX: gx,
+          gridZ: gz,
+          size: [2, 2],
+          infinite: true,
+          amount: 9999,
+          maxAmount: 9999,
+          scale: 1.0,
+          rotation: rand() * Math.PI * 2,
+        });
+        this.occupyRect(gx, gz, 2, 2, type, id, false);
+        return;
+      }
+    };
+
+    const baseStoneAngle = rand() * Math.PI * 2;
+    for (let i = 0; i < 4; i++) {
+      placeDeposit('rock', baseStoneAngle + (i * Math.PI) / 2, 10, 15, i + 1);
+    }
+    const baseIronAngle = baseStoneAngle + Math.PI / 4;
+    for (let i = 0; i < 3; i++) {
+      placeDeposit('iron_ore', baseIronAngle + (i * Math.PI * 2) / 3, 15, 20, i + 1);
+    }
+    const baseCoalAngle = baseIronAngle + Math.PI / 3;
+    for (let i = 0; i < 2; i++) {
+      placeDeposit('coal_ore', baseCoalAngle + i * Math.PI, 17, 21, i + 1);
+    }
+
     for (let z = 1; z < this.size - 1; z++) {
       for (let x = 1; x < this.size - 1; x++) {
         const distFromCenter = Math.hypot(x - center, z - center);
@@ -383,38 +434,10 @@ export class GridManager {
             rotation: rand() * Math.PI * 2,
           });
           this.occupyRect(x, z, 1, 1, 'tree', id, false);
-        } else if (r < forestDensity + 0.025) {
-          const id = `rock_${x}_${z}`;
-          const scale = 0.8 + rand() * 0.5;
-          nodes.push({
-            id,
-            type: 'rock',
-            gridX: x,
-            gridZ: z,
-            amount: 80,
-            maxAmount: 80,
-            scale,
-            rotation: rand() * Math.PI * 2,
-          });
-          this.occupyRect(x, z, 1, 1, 'rock', id, false);
-        } else if (distFromCenter > 16 && r < forestDensity + 0.033) {
-          const id = `iron_${x}_${z}`;
-          const scale = 0.85 + rand() * 0.35;
-          nodes.push({
-            id,
-            type: 'iron_ore',
-            gridX: x,
-            gridZ: z,
-            amount: 100,
-            maxAmount: 100,
-            scale,
-            rotation: rand() * Math.PI * 2,
-          });
-          this.occupyRect(x, z, 1, 1, 'iron_ore', id, false);
         } else if (
           distFromCenter >= clearingRadius &&
           distFromCenter < 14 &&
-          r < forestDensity + 0.045
+          r < forestDensity + 0.02
         ) {
           const id = `berry_${x}_${z}`;
           nodes.push({
@@ -428,6 +451,40 @@ export class GridManager {
             rotation: rand() * Math.PI * 2,
           });
           this.occupyRect(x, z, 1, 1, 'berry', id, true);
+        } else if (
+          distFromCenter >= clearingRadius + 1 &&
+          distFromCenter < 17 &&
+          r < forestDensity + 0.028
+        ) {
+          const id = `herb_${x}_${z}`;
+          nodes.push({
+            id,
+            type: 'herb',
+            gridX: x,
+            gridZ: z,
+            amount: 30,
+            maxAmount: 30,
+            scale: 0.9 + rand() * 0.2,
+            rotation: rand() * Math.PI * 2,
+          });
+          this.occupyRect(x, z, 1, 1, 'herb', id, true);
+        } else if (
+          distFromCenter >= clearingRadius + 2 &&
+          distFromCenter < 18 &&
+          r < forestDensity + 0.034
+        ) {
+          const id = `mushroom_${x}_${z}`;
+          nodes.push({
+            id,
+            type: 'mushroom',
+            gridX: x,
+            gridZ: z,
+            amount: 40,
+            maxAmount: 40,
+            scale: 0.9 + rand() * 0.25,
+            rotation: rand() * Math.PI * 2,
+          });
+          this.occupyRect(x, z, 1, 1, 'mushroom', id, true);
         }
       }
     }

@@ -1,3 +1,5 @@
+import { EMPTY_GEAR } from '../data/equipment';
+import { computeMaxHp, rollVillagerStats } from '../data/villagerStats';
 import { employerOf } from '../data/workplaces';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { GameState, useGameStore } from '../store/useGameStore';
@@ -46,6 +48,7 @@ const SAVED_FIELDS = [
   'firstWolfCame',
   'fireLit',
   'carcasses',
+  'gear',
   'priorityNatureIds',
 ] as const;
 
@@ -70,9 +73,40 @@ function parse(raw: string | null): SaveFile | null {
     // Villages saved before the first-night wolf are past that lesson
     s.firstWolfCame ??= true;
     s.fireLit ??= true;
-    // Saves from before animals gave hides
+    // Saves from before animals gave hides, herbs, coal, or gear store existed
     s.carcasses ??= [];
     s.resources.hide ??= 0;
+    s.resources.herb ??= 0;
+    s.resources.coal ??= 0;
+    const rawGear = (s.gear ?? {}) as Record<string, number>;
+    if (rawGear.iron_weapon) {
+      rawGear.iron_sword = (rawGear.iron_sword ?? 0) + rawGear.iron_weapon;
+      delete rawGear.iron_weapon;
+    }
+    s.gear = { ...EMPTY_GEAR, ...rawGear };
+    for (const v of s.villagers) {
+      if (v.hasCoat && !v.equippedBody) {
+        v.equippedBody = 'leather_coat';
+      }
+      if ((v.equippedHand as string | undefined) === 'iron_weapon') {
+        v.equippedHand = 'iron_sword';
+      }
+      if (!v.gender) {
+        v.gender = v.name.startsWith('ນາງ') ? 'female' : 'male';
+      }
+      if (v.level === undefined || v.trait === undefined) {
+        const rolled = rollVillagerStats(v.id);
+        v.level ??= rolled.level;
+        v.xp ??= rolled.xp;
+        v.str ??= rolled.str;
+        v.agi ??= rolled.agi;
+        v.int ??= rolled.int;
+        v.trait ??= rolled.trait;
+        v.maxHp = computeMaxHp(v.job, v.level, v.str, v.trait);
+        v.hp = Math.min(v.hp, v.maxHp);
+      }
+      v.speech = undefined;
+    }
     // Sites saved before hauling existed had already paid for their materials
     for (const b of s.buildings) {
       if (b.isConstructed || b.delivered) continue;
@@ -175,7 +209,8 @@ export function loadGame(slot: number = activeSlot): boolean {
   gridManager.resetGrid();
   for (const b of state.buildings) gridManager.occupyBuilding(b);
   for (const n of state.natureNodes) {
-    gridManager.occupyRect(n.gridX, n.gridZ, 1, 1, n.type, n.id, n.type === 'berry');
+    const [w, d] = n.size ?? [1, 1];
+    gridManager.occupyRect(n.gridX, n.gridZ, w, d, n.type, n.id, n.type === 'berry');
   }
 
   useGameStore.setState((current) => ({

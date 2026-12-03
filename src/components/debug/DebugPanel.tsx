@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { isBuildSite, isVillageCenter } from '../../data/buildingsConfig';
 import { debugClock } from '../../engine/debugClock';
 import { materialsFor } from '../../data/construction';
+import { computeMaxHp, rollVillagerStats } from '../../data/villagerStats';
 import { seasonManager } from '../../engine/SeasonManager';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -75,15 +76,18 @@ function spawnAtEdge(type: EnemyType) {
 /** Adds a villager even when there is no housing or food for one. */
 function addVillager() {
   const id = `debug_${Date.now()}_${Math.random()}`;
+  const stats = rollVillagerStats(id);
+  const maxHp = computeMaxHp('laborer', stats.level, stats.str, stats.trait);
   const villager: VillagerEntity = {
     id,
     name: `ທົດສອບ ${game().villagers.length + 1}`,
+    gender: Math.random() < 0.5 ? 'female' : 'male',
     job: 'laborer',
     x: (Math.random() - 0.5) * 5,
     z: (Math.random() - 0.5) * 5,
     rotationY: 0,
-    hp: 100,
-    maxHp: 100,
+    hp: maxHp,
+    maxHp,
     hunger: 100,
     warmth: 100,
     state: 'IDLE',
@@ -93,6 +97,7 @@ function addVillager() {
     workDuration: 2,
     carryingAmount: 0,
     attackCooldown: 0,
+    ...stats,
   };
   useGameStore.setState((s) => ({ villagers: [...s.villagers, villager] }));
 }

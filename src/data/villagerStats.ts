@@ -1,0 +1,240 @@
+import { JobType, VillagerEntity, VillagerTrait } from '../types/game.types';
+
+/*
+ * Villager RPG stats (Level, XP, Strength, Agility, Intelligence) and Traits.
+ * Each stat meaningfully affects combat, movement, gathering, or crafting.
+ */
+
+export const MAX_VILLAGER_LEVEL = 10;
+
+export interface TraitConfig {
+  id: VillagerTrait;
+  icon: string;
+  nameLao: string;
+  description: string;
+}
+
+export const TRAITS_CONFIG: Record<VillagerTrait, TraitConfig> = {
+  brave: {
+    id: 'brave',
+    icon: '🦁',
+    nameLao: 'ກ້າຫານ',
+    description: 'ພະລັງໂຈມຕີແຮງຂຶ້ນ +15%',
+  },
+  diligent: {
+    id: 'diligent',
+    icon: '⚡',
+    nameLao: 'ຂະຫຍັນ',
+    description: 'ເຮັດວຽກທຸກຊະນິດໄວຂຶ້ນ +15%',
+  },
+  hardy: {
+    id: 'hardy',
+    icon: '❄️',
+    nameLao: 'ທົນໜາວ',
+    description: 'ຄວາມອົບອຸ່ນຫຼຸດຊ້າລົງ 25%',
+  },
+  swift: {
+    id: 'swift',
+    icon: '🦌',
+    nameLao: 'ຕາໄວ',
+    description: 'ຍ່າງໄວຂຶ້ນ +15%',
+  },
+  crafty: {
+    id: 'crafty',
+    icon: '🛠️',
+    nameLao: 'ມືທອງ',
+    description: 'ກໍ່ສ້າງ ແລະ ຜະລິດອຸປະກອນໄວຂຶ້ນ +20%',
+  },
+  sturdy: {
+    id: 'sturdy',
+    icon: '❤️',
+    nameLao: 'ແຂງແຮງ',
+    description: 'ພະລັງຊີວິດສູງສຸດ +20 HP',
+  },
+  keen: {
+    id: 'keen',
+    icon: '🎯',
+    nameLao: 'ແມ່ນຍຳ',
+    description: 'ໂຈມຕີໄລຍະໄກແຮງຂຶ້ນ +20%',
+  },
+  brawny: {
+    id: 'brawny',
+    icon: '⛏️',
+    nameLao: 'ມືໜັກ',
+    description: 'ຂຸດແຮ່ ແລະ ຕັດໄມ້ໄດ້ຜົນຜະລິດ +20%',
+  },
+  gentle: {
+    id: 'gentle',
+    icon: '🌿',
+    nameLao: 'ໃຈເມດຕາ',
+    description: 'ປິ່ນປົວ ແລະ ປູກພືດໄວຂຶ້ນ +20%',
+  },
+  clever: {
+    id: 'clever',
+    icon: '🧠',
+    nameLao: 'ຮຽນໄວ',
+    description: 'ໄດ້ຮັບ XP ໄວຂຶ້ນ +25%',
+  },
+};
+
+const TRAIT_IDS = Object.keys(TRAITS_CONFIG) as VillagerTrait[];
+
+const hashStr = (s: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
+
+/** Deterministic starting RPG stats from villager id (also used to migrate old saves). */
+export const rollVillagerStats = (
+  seedKey: string
+): Pick<VillagerEntity, 'level' | 'xp' | 'str' | 'agi' | 'int' | 'trait'> => {
+  const h = hashStr(seedKey);
+  return {
+    level: 1,
+    xp: 0,
+    str: 1 + (h % 3),
+    agi: 1 + ((h >>> 3) % 3),
+    int: 1 + ((h >>> 6) % 3),
+    trait: TRAIT_IDS[(h >>> 9) % TRAIT_IDS.length],
+  };
+};
+
+/**
+ * XP curve tuned for a 20-day year (~50 XP/day per active villager):
+ * Lv.1→2: 40 (~1 day), Lv.5: ~Day 9, Lv.8: ~Day 20 (end of Year 1), Lv.10: ~Day 31 (Year 2).
+ */
+export const xpToNextLevel = (level: number): number => 40 + (level - 1) * 35;
+
+/** Time-scaled work XP so short and long work cycles level villagers at a balanced ~50 XP/day. */
+export const xpForWorkSeconds = (workSeconds: number): number =>
+  Math.max(4, Math.min(25, Math.round(workSeconds * 0.45)));
+
+export const xpForBuildSeconds = (buildSeconds: number): number =>
+  Math.max(12, Math.min(30, Math.round(buildSeconds * 0.5)));
+
+export const PATROL_STOP_XP = 2;
+export const COMBAT_HIT_XP = 3;
+export const COMBAT_KILL_XP = 12;
+
+export const computeMaxHp = (
+  job: JobType,
+  level: number,
+  str: number,
+  trait: VillagerTrait
+): number => {
+  const base =
+    job === 'shieldbearer'
+      ? 220
+      : job === 'soldier'
+      ? 140
+      : job === 'guard'
+      ? 120
+      : job === 'archer'
+      ? 115
+      : 100;
+  return base + (level - 1) * 10 + str * 5 + (trait === 'sturdy' ? 20 : 0);
+};
+
+export const primaryStatForJob = (job: JobType): 'str' | 'agi' | 'int' => {
+  if (
+    job === 'soldier' ||
+    job === 'shieldbearer' ||
+    job === 'guard' ||
+    job === 'lumberjack' ||
+    job === 'miner'
+  ) {
+    return 'str';
+  }
+  if (job === 'hunter' || job === 'archer' || job === 'forager' || job === 'farmer') {
+    return 'agi';
+  }
+  return 'int';
+};
+
+/**
+ * Grants XP (scaled by Intelligence & Clever trait) and levels the villager up in place if threshold is met.
+ * Returns true if the villager leveled up.
+ */
+export const grantVillagerXp = (v: VillagerEntity, rawXp: number): boolean => {
+  if (v.level >= MAX_VILLAGER_LEVEL) return false;
+  const cleverMult = v.trait === 'clever' ? 1.25 : 1;
+  const gain = Math.max(1, Math.round(rawXp * (1 + v.int * 0.05) * cleverMult));
+  v.xp += gain;
+
+  let leveledUp = false;
+  while (v.level < MAX_VILLAGER_LEVEL && v.xp >= xpToNextLevel(v.level)) {
+    v.xp -= xpToNextLevel(v.level);
+    v.level += 1;
+    const stat = primaryStatForJob(v.job);
+    v[stat] += 1;
+    const nextMax = computeMaxHp(v.job, v.level, v.str, v.trait);
+    const hpDiff = Math.max(0, nextMax - v.maxHp);
+    v.maxHp = nextMax;
+    v.hp = Math.min(v.maxHp, v.hp + hpDiff + 10);
+    leveledUp = true;
+  }
+  return leveledUp;
+};
+
+// --- Stat & Trait effect helpers ---
+
+export const strDamageBonus = (v: VillagerEntity): number => v.str * 2;
+
+export const traitDamageMultiplier = (v: VillagerEntity): number => {
+  let mult = 1;
+  if (v.trait === 'brave') mult *= 1.15;
+  if (v.trait === 'keen' && (v.job === 'archer' || v.job === 'hunter')) mult *= 1.2;
+  return mult;
+};
+
+export const traitYieldMultiplier = (v: VillagerEntity): number =>
+  v.trait === 'brawny' && (v.job === 'miner' || v.job === 'lumberjack') ? 1.2 : 1;
+
+export const agiMoveMultiplier = (v: VillagerEntity): number =>
+  1 + v.agi * 0.04 + (v.trait === 'swift' ? 0.15 : 0);
+
+export const gatherSpeedMultiplier = (v: VillagerEntity): number =>
+  1 +
+  v.agi * 0.04 +
+  (v.trait === 'diligent' ? 0.15 : 0) +
+  (v.trait === 'gentle' && (v.job === 'farmer' || v.job === 'forager') ? 0.2 : 0);
+
+export const craftBuildSpeedMultiplier = (v: VillagerEntity): number =>
+  1 +
+  v.int * 0.05 +
+  (v.trait === 'crafty' ? 0.2 : 0) +
+  (v.trait === 'diligent' ? 0.15 : 0) +
+  (v.trait === 'gentle' && v.job === 'healer' ? 0.2 : 0);
+
+export const traitColdMultiplier = (v: VillagerEntity): number =>
+  v.trait === 'hardy' ? 0.75 : 1;
+
+const PREFERRED_TRAITS: Partial<Record<JobType, VillagerTrait[]>> = {
+  soldier: ['brave', 'sturdy'],
+  shieldbearer: ['sturdy', 'brave'],
+  guard: ['brave', 'hardy', 'sturdy'],
+  archer: ['keen', 'swift'],
+  hunter: ['keen', 'swift', 'hardy'],
+  miner: ['brawny', 'hardy', 'diligent'],
+  lumberjack: ['brawny', 'hardy', 'diligent'],
+  builder: ['crafty', 'diligent'],
+  tailor: ['crafty', 'diligent', 'clever'],
+  toolsmith: ['crafty', 'diligent', 'clever'],
+  healer: ['gentle', 'clever'],
+  farmer: ['gentle', 'diligent'],
+  forager: ['swift', 'gentle', 'diligent'],
+};
+
+/** Higher score means this villager is naturally well-suited for `job`. */
+export const jobAffinityScore = (v: VillagerEntity, job: JobType): number => {
+  const stat = primaryStatForJob(job);
+  const preferred = PREFERRED_TRAITS[job]?.includes(v.trait) ? 3 : 0;
+  return v[stat] * 2 + preferred;
+};
+
+export const isWellSuitedForJob = (v: VillagerEntity, job: JobType): boolean =>
+  jobAffinityScore(v, job) >= 7;

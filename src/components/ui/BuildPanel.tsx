@@ -4,6 +4,7 @@ import {
   BUILDING_LIST,
   isFounded,
   isVillageCenter,
+  missingBuildings,
 } from '../../data/buildingsConfig';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -69,36 +70,45 @@ export const BuildPanel: React.FC = () => {
           const level = b.levels[0];
           const cost = costEntries(materialsFor(b.type));
           const owned = buildings.filter((x) => x.type === b.type).length;
+          const atCap = b.maxCount !== undefined && owned >= b.maxCount;
           const selected = selectedBuildType === b.type;
+          const reqs = b.requiresBuildings ?? (b.requiresBuilding ? [b.requiresBuilding] : []);
+          const missingList = missingBuildings(reqs, buildings);
+          const blocked = atCap || missingList.length > 0;
 
           return (
             <li key={b.type}>
               <button
-                onClick={() => selectBuildType(selected ? null : b.type)}
+                onClick={() => !blocked && selectBuildType(selected ? null : b.type)}
+                disabled={blocked}
                 aria-pressed={selected}
-                className={`w-full flex gap-3 p-2 rounded-lg text-left border transition cursor-pointer ${
-                  target === `card:${b.type}` ? 'guide-glow ' : ''
-                }${
-                  selected
-                    ? 'bg-white/25 border-white'
-                    : 'bg-white/10 border-transparent hover:bg-white/20'
+                className={`w-full flex gap-3 p-2 rounded-lg text-left border transition ${
+                  blocked
+                    ? 'bg-white/5 border-transparent opacity-50 cursor-not-allowed'
+                    : `cursor-pointer ${target === `card:${b.type}` ? 'guide-glow ' : ''}${
+                        selected
+                          ? 'bg-white/25 border-white'
+                          : 'bg-white/10 border-transparent hover:bg-white/20'
+                      }`
                 }`}
               >
                 <span className="relative">
                   <BuildingThumb type={b.type} />
-                  {owned > 0 && (
+                  {(owned > 0 || b.maxCount !== undefined) && (
                     <span
-                      title={`ມີແລ້ວ ${owned}`}
-                      className="absolute top-0 left-0 bg-slate-950 px-1.5 text-xs"
+                      title={b.maxCount ? `ມີແລ້ວ ${owned}/${b.maxCount}` : `ມີແລ້ວ ${owned}`}
+                      className={`absolute top-0 left-0 px-1.5 text-xs tabular-nums ${
+                        atCap ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-950 text-white'
+                      }`}
                     >
-                      ×{owned}
+                      {b.maxCount ? `${owned}/${b.maxCount}` : `×${owned}`}
                     </span>
                   )}
                 </span>
 
                 <span className="flex-1 min-w-0">
                   <span className="block text-base font-light">{b.nameLao}</span>
-                  {wanted.includes(b.type) && (
+                  {wanted.includes(b.type) && !atCap && (
                     <span className="inline-block px-1.5 rounded bg-amber-400 text-slate-900 text-xs font-semibold">
                       ພາລະກິດຕອນນີ້
                     </span>
@@ -110,7 +120,13 @@ export const BuildPanel: React.FC = () => {
                       </span>
                     ))}
                   </span>
-                  <span className="block text-xs text-amber-200">ຊາວບ້ານຈະຂົນມາສ້າງ</span>
+                  <span className="block text-xs text-amber-200">
+                    {atCap
+                      ? `✅ ສ້າງຄົບຈຳນວນສູງສຸດແລ້ວ (${owned}/${b.maxCount})`
+                      : missingList.length > 0
+                      ? `🔒 ຕ້ອງສ້າງ ${missingList.join(' + ')} ກ່ອນ`
+                      : 'ຊາວບ້ານຈະຂົນມາສ້າງ'}
+                  </span>
                   <span className="block mt-1 text-xs text-slate-300 leading-relaxed">
                     {level.description}
                   </span>

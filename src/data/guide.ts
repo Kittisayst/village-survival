@@ -1,6 +1,7 @@
 import type { GameState } from '../store/useGameStore';
-import { BuildingEntity, BuildingType, JobType } from '../types/game.types';
+import { BuildingEntity, BuildingType, EquipmentId, JobType } from '../types/game.types';
 import { BUILDINGS_CONFIG, isVillageCenter } from './buildingsConfig';
+import { isIndoors, populationCap } from './housing';
 import { JOBS_CONFIG } from './jobsConfig';
 import { QUESTS } from './quests';
 import { availableFor } from './workplaces';
@@ -11,7 +12,7 @@ import { availableFor } from './workplaces';
  */
 
 /** Time stops for the player only during this many quests from the start. */
-export const GUIDED_QUESTS = 13;
+export const GUIDED_QUESTS = 12;
 
 export interface GuideView {
   questId: string;
@@ -30,7 +31,9 @@ export interface GuideUI {
   selectedBuildType: BuildingType | null;
   pinnedCell: [number, number] | null;
   selectedBuildingId: string | null;
+  selectedVillagerId: string | null;
   pickingJob: JobType | null;
+  activeEquipSlot: 'hand' | 'body' | null;
 }
 
 type Part = Omit<GuideView, 'questId'>;
@@ -82,7 +85,17 @@ const hire = (
   if (!building) return wait(`ລໍຖ້າສ້າງ ${placeName} ໃຫ້ສຳເລັດ`, false);
   // With nobody to hire, stopping time would leave the player stuck
   if (availableFor(s.villagers, s.buildings, job).length === 0) {
-    return wait('ຍັງບໍ່ມີແຮງງານວ່າງ. ຖອນຄົນຈາກວຽກອື່ນ ຫຼື ຮັບຄົນໃໝ່', false);
+    const cap = populationCap(s.buildings);
+    if (s.villagers.length >= cap) {
+      return wait(
+        `ທີ່ພັກເຕັມ (${s.villagers.length}/${cap})! ສ້າງ ຫຼື ອັບເກດເຮືອນພັກເພື່ອຮັບຄົນໃໝ່ ຫຼື ຖອນຄົນຈາກວຽກອື່ນ`,
+        false
+      );
+    }
+    return wait(
+      `ຍັງບໍ່ມີແຮງງານວ່າງ — ລໍຖ້າຄົນໃໝ່ (ມີທີ່ວ່າງ ${cap - s.villagers.length}) ຫຼື ຖອນຄົນຈາກວຽກອື່ນ`,
+      false
+    );
   }
 
   const jobName = JOBS_CONFIG[job].nameLao;
@@ -105,14 +118,14 @@ const hire = (
 };
 
 const newcomer = (s: GameState): Part => {
-  const steps = ['ລໍຖ້າຕອນເຊົ້າ: ຕ້ອງມີທີ່ວ່າງ ແລະ ອາຫານພໍ 1 ມື້', 'ກົດ 🙋 ເທິງຫົວເຂົາ ແລ້ວກົດ "ຮັບ"'];
+  const steps = ['ມີຄົນພະເນຈອນກຳລັງຍ່າງອອກຈາກປ່າມາທີ່ກອງໄຟ...', 'ກົດ 🙋 ເທິງຫົວເຂົາ ແລ້ວກົດ "ຮັບ"'];
   const waiting = s.wanderers.some((w) => w.status === 'waiting');
   return {
     steps,
     current: waiting ? 1 : 0,
     target: waiting ? 'wanderer' : null,
     action: waiting,
-    needsAck: !waiting,
+    needsAck: false,
   };
 };
 
@@ -124,28 +137,107 @@ const buildThenHire = (type: BuildingType, job: JobType, s: GameState, ui: Guide
     ? hire(job, ofType(type), BUILDINGS_CONFIG[type].nameLao, s, ui)
     : build(type, s, ui);
 
+const craft = (
+  buildingType: BuildingType,
+  itemId: EquipmentId,
+  itemName: string,
+  waitNote: string,
+  s: GameState,
+  ui: GuideUI
+): Part => {
+  const buildingName = BUILDINGS_CONFIG[buildingType].nameLao;
+  const building = s.buildings.find((b) => b.type === buildingType && b.isConstructed);
+  if (!building) return wait(`ລໍຖ້າສ້າງ ${buildingName} ໃຫ້ສຳເລັດ`, false);
+
+  const steps = [
+    `ກົດໃສ່ ${buildingName} ເທິງແຜນທີ່ (ຕາມລູກສອນ)`,
+    `ກົດປຸ່ມ "+" ເພີ່ມຄິວສັ່ງຜະລິດ ${itemName} (+1)`,
+    `ລໍຖ້າຊ່າງຜະລິດ ${itemName} ໃຫ້ສຳເລັດ ${waitNote}`,
+  ];
+  const at = (current: number, target: string | null, action = true): Part => ({
+    steps,
+    current,
+    target,
+    action,
+    needsAck: false,
+  });
+
+  if ((building.craftQueue?.[itemId] ?? 0) > 0) return at(2, null, false);
+  if (ui.selectedBuildingId !== building.id) return at(0, `building:${building.id}`);
+  return at(1, `craft:${itemId}`);
+};
+
+const equip = (
+  itemId: EquipmentId,
+  slot: 'hand' | 'body',
+  itemName: string,
+  slotName: string,
+  s: GameState,
+  ui: GuideUI
+): Part => {
+  const villager = s.villagers.find((v) => !isIndoors(v)) ?? s.villagers[0];
+  if (!villager) return wait(`ກົດໃສ່ຊາວບ້ານເທິງແຜນທີ່ ແລ້ວກົດຕິດຕັ້ງ ${itemName}`, false);
+
+  const steps = [
+    'ກົດໃສ່ຊາວບ້ານເທິງແຜນທີ່ (ຕາມລູກສອນ)',
+    `ກົດຊ່ອງເພັດ "${slotName}" (◇)`,
+    `ກົດປຸ່ມ "${itemName}" ເພື່ອຕິດຕັ້ງ`,
+  ];
+  const at = (current: number, target: string): Part => ({
+    steps,
+    current,
+    target,
+    action: true,
+    needsAck: false,
+  });
+
+  if (!ui.selectedVillagerId) return at(0, `villager:${villager.id}`);
+  if (ui.activeEquipSlot !== slot) return at(1, `equip-slot:${slot}`);
+  return at(2, `equip-item:${itemId}`);
+};
+
 const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   place_fire: (s, ui) => build('campfire', s, ui),
   light_fire: () => wait('ລໍຖ້າຊາວບ້ານເກັບໄມ້ມາສ້າງກອງໄຟ'),
   first_guard: (s, ui) => hire('guard', isVillageCenter, 'ກອງໄຟ', s, ui),
   sticks: () => wait('ລໍຖ້າແຮງງານເກັບກິ່ງໄມ້ມາໄວ້ທີ່ກອງໄຟໃຫ້ຄົບ 4'),
-  lodge: (s, ui) => build('hunting_lodge', s, ui),
-  hunter: (s, ui) => hire('hunter', ofType('hunting_lodge'), 'ໂຮງລ່າສັດ', s, ui),
-  food: () => wait('ລໍຖ້ານາຍພານ ແລະ ແຮງງານ ຫາອາຫານໃຫ້ຄົບ 12'),
+  forager_hut: (s, ui) => buildThenHire('forager_hut', 'forager', s, ui),
+  food: () => wait('ລໍຖ້າຄົນເກັບຂອງປ່າ ແລະ ແຮງງານ ຫາອາຫານໃຫ້ຄົບ 12'),
   house: (s, ui) => build('house', s, ui),
   newcomer: (s) => newcomer(s),
+  lodge: (s, ui) => buildThenHire('hunting_lodge', 'hunter', s, ui),
   guards: (s, ui) => hire('guard', isVillageCenter, 'ກອງໄຟ', s, ui),
-  tailor: (s, ui) =>
-    s.villagers.some((v) => v.job === 'tailor')
-      ? wait(`ລໍຊ່າງຫຍິບຕັດເສື້ອ (ຕ້ອງມີໜັງ 3, ຕອນນີ້ ${s.resources.hide})`, false)
-      : buildThenHire('tailor', 'tailor', s, ui),
+  gear_store: (s, ui) => build('gear_store', s, ui),
+  tailor: (s, ui) => {
+    if (!s.villagers.some((v) => v.job === 'tailor')) {
+      return buildThenHire('tailor', 'tailor', s, ui);
+    }
+    if ((s.gear.leather_coat ?? 0) > 0) {
+      return equip('leather_coat', 'body', '🧥 ເສື້ອໜັງ', 'ຊຸດ/ເກາະ', s, ui);
+    }
+    return craft(
+      'tailor',
+      'leather_coat',
+      '🧥 ເສື້ອໜັງ',
+      `(ຕ້ອງມີໜັງ 3, ຕອນນີ້ ${s.resources.hide})`,
+      s,
+      ui
+    );
+  },
+  second_house: (s, ui) => build('house', s, ui),
   workshop: (s, ui) => buildThenHire('workshop', 'builder', s, ui),
   woodcutter: (s, ui) => buildThenHire('woodcutter', 'lumberjack', s, ui),
+  apothecary: (s, ui) => buildThenHire('apothecary', 'healer', s, ui),
   miner: (s, ui) => buildThenHire('quarry', 'miner', s, ui),
-  barracks: (s, ui) => build('barracks', s, ui),
-  soldiers: (s, ui) => hire('soldier', ofType('barracks'), 'ຄ້າຍທະຫານ', s, ui),
+  iron_mine: (s, ui) => buildThenHire('iron_mine', 'miner', s, ui),
+  toolsmith: (s, ui) =>
+    s.villagers.some((v) => v.job === 'toolsmith')
+      ? wait('ກົດໃສ່ໂຮງສ້າງເຄື່ອງມື ແລ້ວກົດສັ່ງຜະລິດ (+1) ອຸປະກອນ', false)
+      : buildThenHire('toolsmith', 'toolsmith', s, ui),
+  barracks: (s, ui) => buildThenHire('barracks', 'soldier', s, ui),
   tower: (s, ui) => build('watchtower', s, ui),
-  farm: (s, ui) => build('farm', s, ui),
+  farm: (s, ui) => buildThenHire('farm', 'farmer', s, ui),
+  coal_mine: (s, ui) => buildThenHire('coal_mine', 'miner', s, ui),
 };
 
 /** The walkthrough for the current quest, or null if it needs none. */

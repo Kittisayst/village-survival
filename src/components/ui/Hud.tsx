@@ -1,10 +1,14 @@
 import { populationCap } from '../../data/housing';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Anvil,
+  Building2,
   FastForward,
   Flame,
+  Gem,
   Hammer,
+  Leaf,
   Menu,
   Mountain,
   Pause,
@@ -23,6 +27,7 @@ import { RESOURCE_LABELS } from '../../utils/cost';
 import { Countdowns } from './Countdowns';
 import { foodForADay } from '../../data/food';
 import { firewoodCapacity, nightBurn } from '../../data/firewood';
+import { hasGearStore, isMineralResource, mineralCapacity } from '../../data/equipment';
 import { QUESTS } from '../../data/quests';
 
 /*
@@ -39,6 +44,8 @@ const RESOURCE_ICONS: Record<ResourceType, React.FC<{ className?: string }>> = {
   firewood: Flame,
   iron: Anvil,
   hide: Shirt,
+  herb: Leaf,
+  coal: Gem,
 };
 
 const SEASON_NAMES: Record<Season, string> = {
@@ -105,18 +112,39 @@ const ResourceColumn: React.FC = () => {
     (type === 'food' && resources.food < foodForADay(villagers)) ||
     (type === 'firewood' && season === 'winter' && resources.firewood < nightBurn(season));
 
+  const showMinerals = hasGearStore(buildings);
+  const showHerb =
+    resources.herb > 0 ||
+    buildings.some((b) => (b.type === 'forager_hut' || b.type === 'apothecary') && b.isConstructed);
+  const showCoal =
+    showMinerals &&
+    (resources.coal > 0 ||
+      buildings.some((b) => (b.type === 'town_hall' || b.type === 'coal_mine') && b.isConstructed));
+  const mCap = mineralCapacity(buildings);
+  const visibleResources = (Object.keys(RESOURCE_ICONS) as ResourceType[]).filter((type) => {
+    if (type === 'herb') return showHerb;
+    if (type === 'coal') return showCoal;
+    return !isMineralResource(type) || showMinerals;
+  });
+
   return (
     <ul
       aria-label="ຊັບພະຍາກອນ"
       // A soft backing keeps the figures legible over snow
       className="hud-ink fixed right-0 top-0 z-10 flex flex-col items-end gap-2.5 pl-10 pr-4 pt-4 pb-6 rounded-bl-[3rem] bg-gradient-to-l from-slate-900/55 to-transparent text-white pointer-events-none"
     >
-      {(Object.keys(RESOURCE_ICONS) as ResourceType[]).map((type) => (
+      {visibleResources.map((type) => (
         <ResourceRow
           key={type}
           type={type}
           low={running(type)}
-          limit={type === 'firewood' ? firewoodCapacity(buildings) : undefined}
+          limit={
+            type === 'firewood'
+              ? firewoodCapacity(buildings)
+              : isMineralResource(type)
+              ? mCap
+              : undefined
+          }
         />
       ))}
       <li className="text-xs opacity-80 pr-3.5">ສາງ {storageCapacity}</li>
@@ -192,15 +220,34 @@ const Actions: React.FC = () => {
   const toggleQuests = useUIStore((s) => s.toggleQuests);
   const isJobPanelOpen = useUIStore((s) => s.isJobPanelOpen);
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
+  const isBuildingsPanelOpen = useUIStore((s) => s.isBuildingsPanelOpen);
+  const toggleBuildingsPanel = useUIStore((s) => s.toggleBuildingsPanel);
 
   const founded = isFounded(buildings);
   const maxPopulation = populationCap(buildings);
+  const hasStalledSite = buildings.some(
+    (b) => b.type !== 'campfire' && !b.isConstructed && !b.constructionPaused
+  );
+  const hasBuilders = villagers.some((v) => v.job === 'builder' || v.job === 'laborer');
+  const showNoBuilderAlert = hasStalledSite && !hasBuilders;
 
   const side =
     'pointer-events-auto hud-ink flex flex-col items-center min-w-16 rounded-lg text-white cursor-pointer hover:text-amber-200';
 
   return (
-    <div className="flex items-end gap-3">
+    <div className="relative flex items-end gap-3">
+      {showNoBuilderAlert && (
+        <button
+          type="button"
+          onClick={toggleJobPanel}
+          title="ກົດເພື່ອປັບອາຊີບຊາວບ້ານ"
+          className="pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-950/90 border border-rose-400/70 text-rose-200 text-xs font-semibold whitespace-nowrap shadow-lg animate-pulse cursor-pointer hover:bg-rose-900"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+          ບໍ່ມີຊ່າງກໍ່ສ້າງ/ແຮງງານວ່າງ! ກົດເພື່ອປັບອາຊີບ
+        </button>
+      )}
+
       <button
         className={side}
         onClick={toggleQuests}
@@ -235,6 +282,19 @@ const Actions: React.FC = () => {
         </span>
         <span className="text-xs">ຊາວບ້ານ</span>
       </button>
+
+      {buildings.length > 0 && (
+        <button
+          className={side}
+          onClick={toggleBuildingsPanel}
+          title="ລາຍຊື່ອາຄານທັງໝົດ"
+          aria-expanded={isBuildingsPanelOpen}
+        >
+          <Building2 className={`w-8 h-8 ${isBuildingsPanelOpen ? 'text-amber-200' : ''}`} />
+          <span className="text-lg font-light tabular-nums">{buildings.length}</span>
+          <span className="text-xs">ອາຄານ</span>
+        </button>
+      )}
     </div>
   );
 };

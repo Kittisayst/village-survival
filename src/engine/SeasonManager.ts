@@ -7,6 +7,7 @@ import { Season } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { saveGame } from './SaveSystem';
 import { SECONDS_PER_DAY } from '../data/pace';
+import { replenishForageNodes, replenishTrees } from '../data/foraging';
 import { replenishDeer } from './Wildlife';
 
 /**
@@ -33,6 +34,7 @@ const SEASON_NAMES_LAO: Record<Season, string> = {
   winter: '❄️ ລະດູໜາວ (Winter) - ກຽມຟືນ ແລະ ອາຫານ!',
 };
 
+const DAWN = 6 / 24;
 const NIGHTFALL = 19 / 24;
 const PROWL = ANIMAL_HOUR / 24;
 
@@ -94,13 +96,39 @@ export class SeasonManager {
       combatSystem.onAnimalHour(nextYear, nextDay, nextSeason);
     }
 
-    // As night falls the village fire takes its wood, or goes out
+    // At dawn, relight the fire visually if there is firewood on hand
+    if (
+      state.timeOfDay < DAWN &&
+      nextTime >= DAWN &&
+      !state.fireLit &&
+      state.resources.firewood > 0 &&
+      isFounded(state.buildings)
+    ) {
+      useGameStore.setState({ fireLit: true });
+    }
+
+    // As night falls the village fire takes firewood (or coal as 1:3 winter backup!)
     if (state.timeOfDay < NIGHTFALL && nextTime >= NIGHTFALL && isFounded(state.buildings)) {
       const need = nightBurn(nextSeason);
-      const fireLit = useGameStore.getState().consumeResource('firewood', need) >= need;
+      const current = useGameStore.getState();
+      let fireLit = false;
+      if (current.resources.firewood >= need) {
+        current.consumeResource('firewood', need);
+        fireLit = true;
+      } else {
+        const deficit = need - current.resources.firewood;
+        const coalNeeded = Math.ceil(deficit / 3);
+        if ((current.resources.coal ?? 0) >= coalNeeded) {
+          if (current.resources.firewood > 0) {
+            current.consumeResource('firewood', current.resources.firewood);
+          }
+          current.consumeResource('coal', coalNeeded);
+          fireLit = true;
+        }
+      }
       useGameStore.setState({ fireLit });
       if (!fireLit) {
-        useUIStore.getState().showNotification('⚠️ ຟືນບໍ່ພໍ ກອງໄຟມອດ! ຄົນອ້ອມໄຟຈະໜາວ');
+        useUIStore.getState().showNotification('⚠️ ຟືນ ແລະ ຖ່ານຫີນບໍ່ພໍ ກອງໄຟມອດ! ຄົນອ້ອມໄຟຈະໜາວ');
       }
     }
 
@@ -123,6 +151,8 @@ export class SeasonManager {
     if (dayChanged) {
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
       replenishDeer(nextSeason);
+      replenishForageNodes(nextSeason);
+      replenishTrees(nextSeason);
       useGameStore.getState().checkVictoryOrDefeat();
       // Autosave last, so a reload cannot skip the new day's raid
       saveGame();
