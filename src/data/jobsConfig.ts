@@ -105,6 +105,16 @@ export const JOBS_CONFIG: Record<JobType, JobConfig> = {
     attackDamage: 14,
     attackRange: 1.5,
   },
+  tailor: {
+    job: 'tailor',
+    nameLao: 'ຊ່າງຫຍິບ',
+    nameEn: 'Tailor',
+    color: '#a855f7',
+    description: 'ຕັດເສື້ອໜັງຈາກໜັງສັດ (ເຮັດວຽກຢູ່ໂຮງຫຍິບ)',
+    moveSpeed: 3.0,
+    workDuration: 1.0,
+    harvestAmount: 0,
+  },
   soldier: {
     job: 'soldier',
     nameLao: 'ທະຫານດາບ',

@@ -237,6 +237,24 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
       },
     ],
   },
+  tailor: {
+    type: 'tailor',
+    nameLao: 'ໂຮງຫຍິບ',
+    nameEn: 'Tailor',
+    category: 'economy',
+    size: [2, 2],
+    color: '#4f7a4a',
+    accentColor: '#3b5c37',
+    height: 1.4,
+    levels: [
+      {
+        level: 1,
+        maxHp: 160,
+        cost: { wood: 30 },
+        description: 'ຊ່າງຫຍິບ 1 ຄົນ ຕັດເສື້ອຈາກໜັງ 3: ທົນໜາວ, ເລືອດຟື້ນໄວ, ກັນການໂຈມຕີ',
+      },
+    ],
+  },
   barracks: {
     type: 'barracks',
     nameLao: 'ຄ້າຍທະຫານ',

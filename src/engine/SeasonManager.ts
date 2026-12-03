@@ -1,6 +1,6 @@
+import { ANIMAL_HOUR, FIRST_BEAR_DAY } from '../data/wavesConfig';
 import { nightBurn } from '../data/firewood';
 import { isFounded } from '../data/buildingsConfig';
-import { isNight } from '../data/restPose';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { Season } from '../types/game.types';
@@ -34,6 +34,7 @@ const SEASON_NAMES_LAO: Record<Season, string> = {
 };
 
 const NIGHTFALL = 19 / 24;
+const PROWL = ANIMAL_HOUR / 24;
 
 export class SeasonManager {
   public update(delta: number): void {
@@ -72,6 +73,27 @@ export class SeasonManager {
       temperature: nextTemp,
     });
 
+    // Carcasses left too long are gone
+    const now = (nextYear - 1) * DAYS_PER_YEAR + nextDay + nextTime;
+    const { carcasses } = useGameStore.getState();
+    if (carcasses.some((c) => c.expiresAt <= now)) {
+      useGameStore.setState({ carcasses: carcasses.filter((c) => c.expiresAt > now) });
+    }
+
+    const bearDay = (nextYear - 1) * DAYS_PER_YEAR + nextDay === FIRST_BEAR_DAY;
+    if (bearDay && isFounded(state.buildings)) {
+      if (dayChanged) {
+        useUIStore.getState().showNotification('🐻 ພົບຮອຍໝີໃກ້ໝູ່ບ້ານ! ຄືນນີ້ມັນຈະມາ');
+      }
+    }
+
+    // Late at night the beasts come out
+    const prowling = state.timeOfDay < PROWL && nextTime >= PROWL;
+    if (prowling) {
+      if (bearDay && isFounded(state.buildings)) combatSystem.sendFirstBear();
+      combatSystem.onAnimalHour(nextYear, nextDay, nextSeason);
+    }
+
     // As night falls the village fire takes its wood, or goes out
     if (state.timeOfDay < NIGHTFALL && nextTime >= NIGHTFALL && isFounded(state.buildings)) {
       const need = nightBurn(nextSeason);
@@ -82,8 +104,8 @@ export class SeasonManager {
       }
     }
 
-    // Night falls on a village that has not yet met its first wolf
-    if (!state.firstWolfCame && isNight(nextTime) && isFounded(state.buildings)) {
+    // A village's first night out brings its first wolf
+    if (!state.firstWolfCame && nextTime >= PROWL && isFounded(state.buildings)) {
       combatSystem.sendFirstWolf();
     }
 

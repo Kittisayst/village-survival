@@ -95,6 +95,14 @@ export const QUESTS: Quest[] = [
     progress: (s) => hired(s, 'guard'),
   },
   {
+    id: 'tailor',
+    unlocks: ['tailor'],
+    title: 'ສ້າງໂຮງຫຍິບ ແລະ ຕັດເສື້ອ 1 ຜືນ',
+    hint: 'ໄມ້ 30. ເພີ່ມຊ່າງຫຍິບ. ເສື້ອ 1 ຜືນ ໃຊ້ໜັງສັດ 3',
+    goal: 1,
+    progress: (s) => s.villagers.filter((v) => v.hasCoat).length,
+  },
+  {
     id: 'workshop',
     unlocks: ['workshop'],
     title: 'ສ້າງໂຮງຊ່າງ ແລະ ເພີ່ມຊ່າງ',

@@ -156,6 +156,12 @@ export const Inspector: React.FC = () => {
             </div>
           </div>
 
+          {villager.hasCoat && (
+            <div className="bg-amber-950/60 border border-amber-700/60 px-3 py-2 rounded-xl text-amber-100">
+              🧥 ໃສ່ເສື້ອໜັງ: ທົນໜາວ, ເລືອດຟື້ນໄວ, ກັນການໂຈມຕີ
+            </div>
+          )}
+
           {villager.carryingAmount > 0 && (
             <div className="flex items-center justify-between bg-amber-950/60 border border-amber-500/40 px-3 py-2 rounded-xl">
               <span className="flex items-center gap-1.5 text-amber-200">

@@ -11,7 +11,7 @@ import { availableFor } from './workplaces';
  */
 
 /** Time stops for the player only during this many quests from the start. */
-export const GUIDED_QUESTS = 12;
+export const GUIDED_QUESTS = 13;
 
 export interface GuideView {
   questId: string;
@@ -135,6 +135,10 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   house: (s, ui) => build('house', s, ui),
   newcomer: (s) => newcomer(s),
   guards: (s, ui) => hire('guard', isVillageCenter, 'ກອງໄຟ', s, ui),
+  tailor: (s, ui) =>
+    s.villagers.some((v) => v.job === 'tailor')
+      ? wait(`ລໍຊ່າງຫຍິບຕັດເສື້ອ (ຕ້ອງມີໜັງ 3, ຕອນນີ້ ${s.resources.hide})`, false)
+      : buildThenHire('tailor', 'tailor', s, ui),
   workshop: (s, ui) => buildThenHire('workshop', 'builder', s, ui),
   woodcutter: (s, ui) => buildThenHire('woodcutter', 'lumberjack', s, ui),
   miner: (s, ui) => buildThenHire('quarry', 'miner', s, ui),

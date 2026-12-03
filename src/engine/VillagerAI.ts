@@ -1,3 +1,12 @@
+import {
+  COAT_COLD,
+  COAT_HEALING,
+  COAT_HIDES,
+  DEER_HIDES,
+  SEWING_SECONDS,
+  SKINNING_SECONDS,
+  nextForCoat,
+} from '../data/hides';
 import { employerOf } from '../data/workplaces';
 import {
   BUILDINGS_CONFIG,
@@ -118,10 +127,12 @@ export class VillagerAIManager {
     // Sleeping round a fire that has gone out
     const coldCamp = !fireLit && isNight(timeOfDay) && v.state === 'GATHERING' && !isIndoors(v);
 
+    const cold = v.hasCoat ? COAT_COLD : 1;
+
     if (season === 'winter') {
-      v.warmth = Math.max(0, v.warmth - (2.2 / PACE) * dt);
+      v.warmth = Math.max(0, v.warmth - (2.2 / PACE) * cold * dt);
     } else if (coldCamp) {
-      v.warmth = Math.max(30, v.warmth - (3 / PACE) * dt);
+      v.warmth = Math.max(30, v.warmth - (3 / PACE) * cold * dt);
     } else if (season === 'autumn') {
       v.warmth = Math.max(40, v.warmth - (0.4 / PACE) * dt);
     } else {
@@ -132,7 +143,8 @@ export class VillagerAIManager {
       const dmgRate = (v.hunger <= 0 ? 3.5 : 0) + (v.warmth <= 0 ? 4.0 : 0);
       v.hp = Math.max(0, v.hp - (dmgRate / PACE) * dt);
     } else if (!coldCamp && v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
-      v.hp = Math.min(v.maxHp, v.hp + (2.5 / PACE) * dt);
+      const healing = v.hasCoat ? COAT_HEALING : 1;
+      v.hp = Math.min(v.maxHp, v.hp + (2.5 / PACE) * healing * dt);
     }
 
     if (v.hp <= 0) {
@@ -323,11 +335,7 @@ export class VillagerAIManager {
             this.resetToIdle(v, 'ເອົາຂອງໃນຖົງເຂົ້າສາງແລ້ວ');
             break;
           }
-          if (v.carryingResource && v.carryingAmount > 0) {
-            useGameStore.getState().depositResource(v.carryingResource, v.carryingAmount);
-          }
-          v.carryingResource = undefined;
-          v.carryingAmount = 0;
+          this.storeHands(v);
           this.resetToIdle(v, 'ສົ່ງຊັບພະຍາກອນເຂົ້າສາງແລ້ວ');
         }
         break;
@@ -678,6 +686,7 @@ export class VillagerAIManager {
       }
       // Guards walk their rounds; the rally point is for barracks troops
       if (v.job === 'guard') {
+        if (this.goToCarcass(v)) return;
         this.patrol(v);
         return;
       }
@@ -741,6 +750,11 @@ export class VillagerAIManager {
       workplace?.type === type
         ? [workplace]
         : state.buildings.filter((b) => b.type === type && b.isConstructed);
+
+    if (v.job === 'tailor') {
+      if (workplace) this.tailorWork(v, workplace);
+      return;
+    }
 
     if ((v.job === 'lumberjack' || v.job === 'laborer') && this.startFuelRun(v)) return;
 
@@ -832,6 +846,9 @@ export class VillagerAIManager {
     }
 
     // 6. Laborer
+    // With no guard to do it, a labourer brings in what was killed
+    const guarded = state.villagers.some((o) => o.job === 'guard');
+    if (!guarded && this.goToCarcass(v)) return;
     if (this.collectSticks(v)) return;
     if (!this.shouldForage(v) && v.job !== 'builder' && this.workOnSites(v)) return;
 
@@ -925,6 +942,7 @@ export class VillagerAIManager {
         ?.productionBonus ?? 1;
     v.carryingResource = 'food';
     v.carryingAmount = Math.round(MEAT_PER_DEER * bonus);
+    v.carryingHide = DEER_HIDES;
     this.sendToTownHall(v);
   }
 
@@ -1166,6 +1184,7 @@ export class VillagerAIManager {
   /** How long food and firewood work takes, or null for other work. */
   private taskSeconds(v: VillagerEntity): number | null {
     const { natureNodes, buildings } = useGameStore.getState();
+    if (v.targetType === 'carcass') return SKINNING_SECONDS;
     if (v.targetType === 'sticks') return STICK_SECONDS;
     if (v.targetType === 'fetch') return FETCH_SECONDS;
     if (v.targetType === 'nature') {
@@ -1175,6 +1194,7 @@ export class VillagerAIManager {
     const b = v.targetType === 'building' && buildings.find((i) => i.id === v.targetEntityId);
     if (!b || !b.isConstructed) return null;
     if (b.type === 'woodcutter') return SPLIT_SECONDS;
+    if (b.type === 'tailor') return SEWING_SECONDS;
     return b.type === 'farm' ? FARM_SECONDS : null;
   }
 
@@ -1227,6 +1247,10 @@ export class VillagerAIManager {
       return;
     }
 
+    if (v.targetType === 'carcass') {
+      this.skin(v);
+      return;
+    }
     if (v.targetType === 'sticks') {
       v.carryingResource = 'firewood';
       v.carryingAmount = STICKS_PER_TRIP;
@@ -1307,6 +1331,11 @@ export class VillagerAIManager {
         return;
       }
 
+      if (b.type === 'tailor') {
+        this.sew(v);
+        return;
+      }
+
       if (b.type === 'woodcutter') {
         // Logs are split and stacked right there in the hut
         const used = state.consumeResource('wood', WOOD_PER_SPLIT);
@@ -1347,15 +1376,82 @@ export class VillagerAIManager {
     this.resetToIdle(v, 'ລໍຖ້າວຽກຕໍ່ໄປ');
   }
 
+  /** Put down everything being carried. */
+  private storeHands(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    if (v.carryingResource && v.carryingAmount > 0) {
+      state.depositResource(v.carryingResource, v.carryingAmount);
+    }
+    if (v.carryingHide) state.depositResource('hide', v.carryingHide);
+    v.carryingResource = undefined;
+    v.carryingAmount = 0;
+    v.carryingHide = 0;
+  }
+
+  /** Walk to the nearest carcass nobody else is after. */
+  private goToCarcass(v: VillagerEntity): boolean {
+    const { carcasses, villagers } = useGameStore.getState();
+    const claimed = new Set(
+      villagers.filter((o) => o.id !== v.id && o.targetType === 'carcass').map((o) => o.targetEntityId)
+    );
+    const nearest = carcasses
+      .filter((c) => !claimed.has(c.id))
+      .sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+    for (const c of nearest) {
+      const [gx, gz] = gridManager.worldToGrid(c.x, c.z);
+      const path = gridManager.findPathWorld(v.x, v.z, gx, gz, 1, 1);
+      if (!path) continue;
+      v.path = path;
+      v.targetEntityId = c.id;
+      v.targetType = 'carcass';
+      v.state = 'MOVE_TO_TARGET';
+      v.statusText = '🥩 ກຳລັງໄປເກັບຊີ້ນ ແລະ ໜັງ';
+      return true;
+    }
+    return false;
+  }
+
+  /** The carcass becomes meat and hides to carry home. */
+  private skin(v: VillagerEntity): void {
+    const { carcasses } = useGameStore.getState();
+    const carcass = carcasses.find((c) => c.id === v.targetEntityId);
+    if (!carcass) {
+      this.resetToIdle(v, 'ຊາກບໍ່ມີແລ້ວ');
+      return;
+    }
+    useGameStore.setState({ carcasses: carcasses.filter((c) => c.id !== carcass.id) });
+    v.carryingResource = 'food';
+    v.carryingAmount = carcass.meat;
+    v.carryingHide = carcass.hides;
+    this.sendToTownHall(v);
+  }
+
+  /** A tailor sews while there are hides and somebody without a coat. */
+  private tailorWork(v: VillagerEntity, shop: BuildingEntity): void {
+    const { resources, villagers } = useGameStore.getState();
+    if (!nextForCoat(villagers)) v.statusText = 'ທຸກຄົນມີເສື້ອແລ້ວ';
+    else if (resources.hide < COAT_HIDES) v.statusText = `ລໍໜັງສັດ (${resources.hide}/${COAT_HIDES})`;
+    else this.navigateToBuilding(v, shop, 'ກຳລັງໄປຕັດເສື້ອ');
+  }
+
+  private sew(v: VillagerEntity): void {
+    const state = useGameStore.getState();
+    const wearer = nextForCoat(state.villagers);
+    if (!wearer || state.resources.hide < COAT_HIDES) {
+      this.resetToIdle(v, 'ລໍໜັງສັດ');
+      return;
+    }
+    state.consumeResource('hide', COAT_HIDES);
+    wearer.hasCoat = true;
+    useUIStore.getState().showNotification(`🧥 ${wearer.name} ໄດ້ໃສ່ເສື້ອໜັງແລ້ວ`);
+    this.resetToIdle(v, 'ຕັດເສື້ອສຳເລັດ');
+  }
+
   private sendToTownHall(v: VillagerEntity): void {
     const state = useGameStore.getState();
     const townHall = state.buildings.find(isVillageCenter);
     if (!townHall) {
-      if (v.carryingResource && v.carryingAmount > 0) {
-        state.depositResource(v.carryingResource, v.carryingAmount);
-      }
-      v.carryingAmount = 0;
-      v.carryingResource = undefined;
+      this.storeHands(v);
       this.resetToIdle(v, 'ສົ່ງຂອງສຳເລັດ');
       return;
     }
@@ -1471,6 +1567,9 @@ export class VillagerAIManager {
     if (v.targetType === 'nature' || v.targetType === 'sticks') {
       return state.natureNodes.some((n) => n.id === v.targetEntityId);
     }
+    if (v.targetType === 'carcass') {
+      return state.carcasses.some((c) => c.id === v.targetEntityId);
+    }
     if (v.targetType === 'fetch') {
       return state.resources.firewood > 0 && finishedHuts(state.buildings).length > 0;
     }
@@ -1481,6 +1580,8 @@ export class VillagerAIManager {
   }
 
   private getWorkingLabel(v: VillagerEntity): string {
+    if (v.targetType === 'carcass') return 'ກຳລັງລອກໜັງ...';
+    if (v.job === 'tailor') return 'ກຳລັງຕັດເສື້ອ...';
     if (v.targetType === 'sticks') return 'ກຳລັງເກັບກິ່ງໄມ້ເປັນຟືນ...';
     if (v.targetType === 'fetch') return 'ກຳລັງຂົນຟືນອອກຈາກໂຮງ...';
     if (v.targetType === 'building') {

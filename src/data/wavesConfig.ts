@@ -22,6 +22,12 @@ export const FIRST_RAID_DAY = 10;
 export const isRaidDay = (day: number): boolean =>
   day >= FIRST_RAID_DAY && (day - FIRST_RAID_DAY) % RAID_INTERVAL_DAYS === 0;
 
+/** Wild animals come out late at night; bandits still arrive as a day begins. */
+export const ANIMAL_HOUR = 23;
+
+/** One bear comes on this night, counted from the village's first day. */
+export const FIRST_BEAR_DAY = 3;
+
 export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   wolf: {
     type: 'wolf',

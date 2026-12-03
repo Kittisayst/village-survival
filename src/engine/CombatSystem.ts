@@ -1,3 +1,4 @@
+import { CARCASS_DAYS, CARCASS_HIDES, COAT_DAMAGE } from '../data/hides';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
@@ -51,6 +52,13 @@ export class CombatSystem {
     useUIStore.getState().showNotification('🐺 ຄືນທຳອິດ: ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
   }
 
+  /** One bear, a first real test of the village's guards. */
+  public sendFirstBear(): void {
+    const angle = Math.random() * Math.PI * 2;
+    useGameStore.getState().spawnEnemy('bear', Math.cos(angle) * 21, Math.sin(angle) * 21);
+    useUIStore.getState().showNotification('🐻 ໝີຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
+  }
+
   public onNewDay(year: number, day: number, season: string): void {
     const state = useGameStore.getState();
     const totalDaysElapsed = (year - 1) * 20 + day;
@@ -66,13 +74,8 @@ export class CombatSystem {
         );
     }
 
-    // The first attack is a single wolf, a gentle warning of what is to come
-    if (totalDaysElapsed === FIRST_RAID_DAY) {
-      const angle = Math.random() * Math.PI * 2;
-      state.spawnEnemy('wolf', Math.cos(angle) * 21, Math.sin(angle) * 21);
-      useUIStore.getState().showNotification('🐺 ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
-      return;
-    }
+    // The first attack is a wolf, not bandits; it comes with the other animals
+    if (totalDaysElapsed === FIRST_RAID_DAY) return;
 
     // 2. Bandit Wave Raid every 7 days
     if (isRaidDay(totalDaysElapsed)) {
@@ -87,17 +90,31 @@ export class CombatSystem {
         );
       return;
     }
+  }
 
-    // 3. Winter / Autumn Wildlife spawns (Wolves & Bears)
+  /** The late-night prowl: the lone wolf of the first raid day, or the season's beasts. */
+  public onAnimalHour(year: number, day: number, season: string): void {
+    const state = useGameStore.getState();
+    const totalDaysElapsed = (year - 1) * 20 + day;
+    const prowl = (type: 'wolf' | 'bear') => {
+      const angle = Math.random() * Math.PI * 2;
+      state.spawnEnemy(type, Math.cos(angle) * 21, Math.sin(angle) * 21);
+    };
+
+    // The first attack is a single wolf, a gentle warning of what is to come
+    if (totalDaysElapsed === FIRST_RAID_DAY) {
+      prowl('wolf');
+      useUIStore.getState().showNotification('🐺 ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
+      return;
+    }
+    // Bandits have this day to themselves
+    if (isRaidDay(totalDaysElapsed)) return;
+
+    // Winter / Autumn Wildlife spawns (Wolves & Bears)
     if (season === 'winter' || (season === 'autumn' && day % 2 === 0)) {
       const count = season === 'winter' ? 2 : 1;
       for (let i = 0; i < count; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const radius = 21;
-        const wx = Math.cos(angle) * radius;
-        const wz = Math.sin(angle) * radius;
-        const type = season === 'winter' && Math.random() < 0.25 ? 'bear' : 'wolf';
-        state.spawnEnemy(type, wx, wz);
+        prowl(season === 'winter' && Math.random() < 0.25 ? 'bear' : 'wolf');
       }
       useUIStore
         .getState()
@@ -233,7 +250,8 @@ export class CombatSystem {
         if (enemy.attackCooldown <= 0) {
           enemy.attackCooldown = 1.3;
           if (targetVillager) {
-            targetVillager.hp = Math.max(0, targetVillager.hp - enemy.damage);
+            const blow = enemy.damage * (targetVillager.hasCoat ? COAT_DAMAGE : 1);
+            targetVillager.hp = Math.max(0, targetVillager.hp - blow);
             if (targetVillager.hp <= 0 && !deadVillagerIds.includes(targetVillager.id)) {
               deadVillagerIds.push(targetVillager.id);
             }
@@ -309,8 +327,25 @@ export class CombatSystem {
 
     enemy.hp = Math.max(0, enemy.hp - damage);
     if (enemy.hp <= 0) {
-      // Grant rewards
-      if (enemy.rewardFood) {
+      // Grant rewards. A beast stays where it fell until someone fetches it.
+      const hides = CARCASS_HIDES[enemy.type];
+      if (hides) {
+        const { year, day, timeOfDay, carcasses } = useGameStore.getState();
+        useGameStore.setState({
+          carcasses: [
+            ...carcasses,
+            {
+              id: `carcass_${enemy.id}`,
+              kind: enemy.type,
+              x: enemy.x,
+              z: enemy.z,
+              meat: enemy.rewardFood ?? 0,
+              hides,
+              expiresAt: (year - 1) * 20 + day + timeOfDay + CARCASS_DAYS,
+            },
+          ],
+        });
+      } else if (enemy.rewardFood) {
         state.depositResource('food', enemy.rewardFood);
       }
       if (enemy.rewardIron) {
@@ -331,7 +366,11 @@ export class CombatSystem {
       } else if (enemy.rewardFood) {
         useUIStore
           .getState()
-          .showNotification(`🥩 ລ່າ ${enemy.nameLao} ສຳເລັດ! (+${enemy.rewardFood} ອາຫານ)`);
+          .showNotification(
+            hides
+              ? `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ ແລະ ໜັງ`
+              : `🥩 ລ່າ ${enemy.nameLao} ສຳເລັດ! (+${enemy.rewardFood} ອາຫານ)`
+          );
       }
 
       useGameStore.getState().checkVictoryOrDefeat();

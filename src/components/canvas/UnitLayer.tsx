@@ -1,3 +1,4 @@
+import { COAT_COLOUR } from '../../data/hides';
 import React, { Suspense, useRef } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -39,6 +40,7 @@ const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   food: '#65a30d',
   firewood: '#ea580c',
   iron: '#38bdf8',
+  hide: COAT_COLOUR,
 };
 
 const JOB_TOOLS: Partial<Record<JobType, string>> = {
@@ -208,7 +210,11 @@ const VillagerMesh: React.FC<{
         <CharacterModel
           kind={kind}
           // Soldiers and archers keep their own colours
-          tints={kind === 'villager' ? { Tunic: jobCfg.color } : undefined}
+          tints={
+            kind === 'villager'
+              ? { Tunic: villager.hasCoat ? COAT_COLOUR : jobCfg.color }
+              : undefined
+          }
           job={villager.job}
           tool={JOB_TOOLS[villager.job]}
           getPose={() => poseRef.current}
@@ -400,6 +406,7 @@ export const UnitLayer: React.FC = () => {
   const enemies = useGameStore((s) => s.enemies);
   const projectiles = useGameStore((s) => s.projectiles);
   const deer = useGameStore((s) => s.deer);
+  const carcasses = useGameStore((s) => s.carcasses);
   const rallyPoint = useGameStore((s) => s.rallyPoint);
 
   const selectedVillagerId = useUIStore((s) => s.selectedVillagerId);
@@ -473,6 +480,20 @@ export const UnitLayer: React.FC = () => {
       ))}
 
       <WandererLayer />
+
+      {/* Beasts lying where they fell */}
+      {carcasses.map((c) => (
+        <group key={c.id} position={[c.x, 0.1, c.z]} scale={c.kind === 'bear' ? 1.5 : 1}>
+          <mesh castShadow>
+            <boxGeometry args={[0.7, 0.18, 0.34]} />
+            <meshStandardMaterial color={c.kind === 'bear' ? '#5b3a1e' : '#6b7280'} />
+          </mesh>
+          <mesh position={[0.42, 0.02, 0]} castShadow>
+            <boxGeometry args={[0.22, 0.16, 0.2]} />
+            <meshStandardMaterial color={c.kind === 'bear' ? '#4a2f18' : '#4b5563'} />
+          </mesh>
+        </group>
+      ))}
 
       {deer.map((d) => (
         <DeerMesh key={d.id} deer={d} />

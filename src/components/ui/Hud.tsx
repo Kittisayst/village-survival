@@ -9,6 +9,7 @@ import {
   Mountain,
   Pause,
   ScrollText,
+  Shirt,
   Play,
   Trees,
   User,
@@ -37,6 +38,7 @@ const RESOURCE_ICONS: Record<ResourceType, React.FC<{ className?: string }>> = {
   food: Wheat,
   firewood: Flame,
   iron: Anvil,
+  hide: Shirt,
 };
 
 const SEASON_NAMES: Record<Season, string> = {

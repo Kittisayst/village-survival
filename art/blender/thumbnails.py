@@ -7,7 +7,7 @@ exec(open(r"D:\developer\game\village-survival\art\blender\common.py", encoding=
 from mathutils import Vector
 
 LEVELS = {"campfire": 1, "town_hall": 3, "house": 3, "farm": 2, "woodcutter": 2,
-          "barracks": 2, "watchtower": 2, "wall": 2, "hunting_lodge": 2, "workshop": 2, "quarry": 2}
+          "barracks": 2, "watchtower": 2, "wall": 2, "hunting_lodge": 2, "workshop": 2, "quarry": 2, "tailor": 1}
 
 
 def render_one(glb, png):

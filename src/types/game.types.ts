@@ -1,4 +1,4 @@
-export type ResourceType = 'wood' | 'stone' | 'food' | 'firewood' | 'iron';
+export type ResourceType = 'wood' | 'stone' | 'food' | 'firewood' | 'iron' | 'hide';
 
 export type Resources = Record<ResourceType, number>;
 
@@ -13,6 +13,7 @@ export type BuildingType =
   | 'hunting_lodge'
   | 'workshop'
   | 'quarry'
+  | 'tailor'
   | 'barracks'
   | 'watchtower'
   | 'wall';
@@ -27,6 +28,7 @@ export type JobType =
   | 'miner'
   | 'hunter'
   | 'guard'
+  | 'tailor'
   | 'soldier'
   | 'archer';
 
@@ -129,6 +131,18 @@ export interface WandererEntity {
   status: 'arriving' | 'waiting' | 'leaving';
 }
 
+/** A beast lying where it fell, waiting to be skinned. */
+export interface CarcassEntity {
+  id: string;
+  kind: EnemyType;
+  x: number;
+  z: number;
+  meat: number;
+  hides: number;
+  /** Day count, with the time of day as a fraction, after which it is gone. */
+  expiresAt: number;
+}
+
 export interface VillagerEntity {
   id: string;
   name: string;
@@ -145,7 +159,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass';
   // Set while fetching or carrying materials for a building site
   haulSiteId?: string;
   haulResource?: ResourceType;
@@ -161,6 +175,9 @@ export interface VillagerEntity {
   homeId?: string;
   /** The last meal this villager sat down to. */
   lastMeal?: string;
+  hasCoat?: boolean;
+  /** Hides carried home along with the meat. */
+  carryingHide?: number;
   /** What was last stored without being carried, so it can be announced. */
   made?: { resource: ResourceType; amount: number; count: number };
   /** Set while the current work is building a site. */

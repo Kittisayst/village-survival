@@ -18,6 +18,7 @@ import {
   Season,
   VillagerEntity,
   WandererEntity,
+  CarcassEntity,
 } from '../types/game.types';
 import {
   BUILDINGS_CONFIG,
@@ -63,6 +64,7 @@ export interface GameState {
   firstWolfCame: boolean;
   /** Whether the village fire had wood enough for the last night. */
   fireLit: boolean;
+  carcasses: CarcassEntity[];
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -119,6 +121,7 @@ const INITIAL_RESOURCES: Resources = {
   food: 0,
   firewood: 0,
   iron: 0,
+  hide: 0,
 };
 
 const LAO_NAMES = [
@@ -166,6 +169,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   welcomed: 0,
   firstWolfCame: false,
   fireLit: true,
+  carcasses: [],
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -236,6 +240,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       welcomed: 0,
       firstWolfCame: false,
       fireLit: true,
+      carcasses: [],
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
