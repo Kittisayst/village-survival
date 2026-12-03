@@ -1,3 +1,4 @@
+import { firewoodCapacity } from '../data/firewood';
 import { homeCapacity, populationCap, residentsOf } from '../data/housing';
 import { FIRST_VISIT_DAY } from '../data/visits';
 import { isFighter } from '../data/jobsConfig';
@@ -60,6 +61,8 @@ export interface GameState {
   welcomed: number;
   /** Whether the lone wolf of the first night has turned up. */
   firstWolfCame: boolean;
+  /** Whether the village fire had wood enough for the last night. */
+  fireLit: boolean;
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -162,6 +165,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   nextVisitDay: FIRST_VISIT_DAY,
   welcomed: 0,
   firstWolfCame: false,
+  fireLit: true,
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -231,6 +235,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       nextVisitDay: FIRST_VISIT_DAY,
       welcomed: 0,
       firstWolfCame: false,
+      fireLit: true,
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
@@ -561,7 +566,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       resources: {
         ...state.resources,
-        [resource]: Math.min(state.storageCapacity, current + amount),
+        // Firewood only fits where there is somewhere dry to stack it
+        [resource]: Math.min(
+          resource === 'firewood'
+            ? Math.max(current, firewoodCapacity(state.buildings))
+            : state.storageCapacity,
+          current + amount
+        ),
       },
     });
   },

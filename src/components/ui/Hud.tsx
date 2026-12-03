@@ -1,5 +1,5 @@
 import { populationCap } from '../../data/housing';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Anvil,
   FastForward,
@@ -20,12 +20,16 @@ import { isFounded } from '../../data/buildingsConfig';
 import { ResourceType, Season } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import { Countdowns } from './Countdowns';
+import { foodForADay } from '../../data/food';
+import { firewoodCapacity, nightBurn } from '../../data/firewood';
 import { QUESTS } from '../../data/quests';
 
 /*
  * A quiet HUD that leaves the village on screen: resources down the right edge,
  * time controls bottom-left, actions bottom-centre, the day bottom-right.
  */
+
+const GAIN_MS = 1800;
 
 const RESOURCE_ICONS: Record<ResourceType, React.FC<{ className?: string }>> = {
   wood: Trees,
@@ -42,14 +46,62 @@ const SEASON_NAMES: Record<Season, string> = {
   winter: 'ໜາວ',
 };
 
+/** One resource figure, which says how much just came in. */
+const ResourceRow: React.FC<{ type: ResourceType; low: boolean; limit?: number }> = ({
+  type,
+  low,
+  limit,
+}) => {
+  const value = useGameStore((s) => s.resources[type]);
+  const previous = useRef(value);
+  const [gain, setGain] = useState<{ key: number; amount: number } | null>(null);
+  const Icon = RESOURCE_ICONS[type];
+
+  useEffect(() => {
+    const amount = value - previous.current;
+    previous.current = value;
+    if (amount > 0) setGain((last) => ({ key: (last?.key ?? 0) + 1, amount }));
+  }, [value]);
+
+  useEffect(() => {
+    if (!gain) return;
+    const timer = window.setTimeout(() => setGain(null), GAIN_MS);
+    return () => window.clearTimeout(timer);
+  }, [gain]);
+
+  return (
+    <li
+      title={RESOURCE_LABELS[type].name}
+      className={`pointer-events-auto relative flex items-center gap-2 ${low ? 'text-rose-300' : ''}`}
+    >
+      {gain && (
+        <span key={gain.key} aria-live="polite" className="absolute right-full mr-2 gather-popup">
+          +{gain.amount}
+        </span>
+      )}
+      <Icon className="w-6 h-6" />
+      <span className="sr-only">{RESOURCE_LABELS[type].name}</span>
+      <span className="min-w-12 text-xl font-light tabular-nums">
+        {value}
+        {limit !== undefined && <span className="text-sm opacity-70">/{limit}</span>}
+      </span>
+      {/* Shape as well as colour marks a shortage */}
+      {low && <span className="sr-only">ໃກ້ໝົດ</span>}
+      <span className={`w-1.5 h-1.5 rotate-45 ${low ? 'bg-rose-400' : 'bg-transparent'}`} />
+    </li>
+  );
+};
+
 const ResourceColumn: React.FC = () => {
   const resources = useGameStore((s) => s.resources);
   const storageCapacity = useGameStore((s) => s.storageCapacity);
   const season = useGameStore((s) => s.season);
+  const buildings = useGameStore((s) => s.buildings);
+  const villagers = useGameStore((s) => s.villagers.length);
 
   const running = (type: ResourceType) =>
-    (type === 'food' && resources.food < 20) ||
-    (type === 'firewood' && season === 'winter' && resources.firewood < 15);
+    (type === 'food' && resources.food < foodForADay(villagers)) ||
+    (type === 'firewood' && season === 'winter' && resources.firewood < nightBurn(season));
 
   return (
     <ul
@@ -57,24 +109,14 @@ const ResourceColumn: React.FC = () => {
       // A soft backing keeps the figures legible over snow
       className="hud-ink fixed right-0 top-0 z-10 flex flex-col items-end gap-2.5 pl-10 pr-4 pt-4 pb-6 rounded-bl-[3rem] bg-gradient-to-l from-slate-900/55 to-transparent text-white pointer-events-none"
     >
-      {(Object.keys(RESOURCE_ICONS) as ResourceType[]).map((type) => {
-        const Icon = RESOURCE_ICONS[type];
-        const low = running(type);
-        return (
-          <li
-            key={type}
-            title={RESOURCE_LABELS[type].name}
-            className={`pointer-events-auto flex items-center gap-2 ${low ? 'text-rose-300' : ''}`}
-          >
-            <Icon className="w-6 h-6" />
-            <span className="sr-only">{RESOURCE_LABELS[type].name}</span>
-            <span className="w-12 text-xl font-light tabular-nums">{resources[type]}</span>
-            {/* Shape as well as colour marks a shortage */}
-            {low && <span className="sr-only">ໃກ້ໝົດ</span>}
-            <span className={`w-1.5 h-1.5 rotate-45 ${low ? 'bg-rose-400' : 'bg-transparent'}`} />
-          </li>
-        );
-      })}
+      {(Object.keys(RESOURCE_ICONS) as ResourceType[]).map((type) => (
+        <ResourceRow
+          key={type}
+          type={type}
+          low={running(type)}
+          limit={type === 'firewood' ? firewoodCapacity(buildings) : undefined}
+        />
+      ))}
       <li className="text-xs opacity-80 pr-3.5">ສາງ {storageCapacity}</li>
     </ul>
   );

@@ -18,8 +18,20 @@ import {
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { PACE, WORK_PACE } from '../data/pace';
-import { isSleepTime } from '../data/restPose';
-import { homeOf } from '../data/housing';
+import { isNight, isSleepTime } from '../data/restPose';
+import {
+  FETCH_SECONDS,
+  SPLIT_SECONDS,
+  STICKS_PER_TRIP,
+  STICK_SECONDS,
+  WARMUP_BURN,
+  WOOD_PER_SPLIT,
+  finishedHuts,
+  firewoodCapacity,
+  nightBurn,
+  splitYield,
+} from '../data/firewood';
+import { isIndoors, bedOf } from '../data/housing';
 import {
   BERRY_PER_TRIP,
   BERRY_SECONDS,
@@ -56,6 +68,8 @@ export class VillagerAIManager {
   private syncAccumulator = 0;
   // Fractions of firewood owed, so savings work while stocks stay whole numbers
   private firewoodDebt = 0;
+  /** The evening whose firewood somebody has already gone for. */
+  private fuelRun = '';
 
   public update(delta: number): void {
     const state = useGameStore.getState();
@@ -100,8 +114,14 @@ export class VillagerAIManager {
   ): boolean {
     v.hunger = Math.max(0, v.hunger - (2.4 / PACE) * dt);
 
+    const { fireLit, timeOfDay } = useGameStore.getState();
+    // Sleeping round a fire that has gone out
+    const coldCamp = !fireLit && isNight(timeOfDay) && v.state === 'GATHERING' && !isIndoors(v);
+
     if (season === 'winter') {
       v.warmth = Math.max(0, v.warmth - (2.2 / PACE) * dt);
+    } else if (coldCamp) {
+      v.warmth = Math.max(30, v.warmth - (3 / PACE) * dt);
     } else if (season === 'autumn') {
       v.warmth = Math.max(40, v.warmth - (0.4 / PACE) * dt);
     } else {
@@ -111,7 +131,7 @@ export class VillagerAIManager {
     if (v.hunger <= 0 || v.warmth <= 0) {
       const dmgRate = (v.hunger <= 0 ? 3.5 : 0) + (v.warmth <= 0 ? 4.0 : 0);
       v.hp = Math.max(0, v.hp - (dmgRate / PACE) * dt);
-    } else if (v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
+    } else if (!coldCamp && v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
       v.hp = Math.min(v.maxHp, v.hp + (2.5 / PACE) * dt);
     }
 
@@ -166,14 +186,19 @@ export class VillagerAIManager {
 
     switch (v.state) {
       case 'GATHERING': {
-        const atHome = !!v.homeId && v.targetEntityId === v.homeId;
-        if (atHome && !homeOf(v, state.buildings)) {
-          this.resetToIdle(v, 'ເຮືອນບໍ່ມີແລ້ວ');
+        const bed = bedOf(v, state.buildings);
+        const inside =
+          v.targetEntityId === v.homeId ||
+          (v.job === 'hunter' && v.targetEntityId === v.workplaceId);
+        const atHome = !!v.targetEntityId && inside;
+        if (atHome && bed?.id !== v.targetEntityId) {
+          this.resetToIdle(v, 'ບ່ອນນອນບໍ່ມີແລ້ວ');
           break;
         }
         if (!this.moveAlongPath(v, effectiveSpeed, dt)) break;
         if (atHome) {
-          v.statusText = '😴 ນອນຫຼັບຢູ່ເຮືອນ';
+          v.statusText =
+            bed?.type === 'hunting_lodge' ? '😴 ນອນຫຼັບຢູ່ໂຮງລ່າສັດ' : '😴 ນອນຫຼັບຢູ່ເຮືອນ';
         } else {
           this.faceCenter(v);
           v.statusText = sleepTime ? '😴 ນອນຫຼັບຢູ່ກອງໄຟ' : '🔥 ນັ່ງອ້ອມກອງໄຟ';
@@ -256,7 +281,7 @@ export class VillagerAIManager {
           // Aiming at a deer stays quick; deer supply already limits hunting
           const paced = v.targetType === 'building' || v.targetType === 'nature';
           const site = this.siteOf(v);
-          const ownTime = this.foodSeconds(v);
+          const ownTime = this.taskSeconds(v);
           v.workDuration = site
             ? buildSeconds(v.job, site)
             : this.isGatheringMaterial(v)
@@ -322,11 +347,11 @@ export class VillagerAIManager {
   /** Place around the fire for a villager without a home, or null if they have one. */
   private homelessSlot(v: VillagerEntity, index: number): number | null {
     const { buildings } = useGameStore.getState();
-    return isFounded(buildings) && !homeOf(v, buildings) ? index : null;
+    return isFounded(buildings) && !bedOf(v, buildings) ? index : null;
   }
 
   private sendToBed(v: VillagerEntity, index: number): boolean {
-    const home = homeOf(v, useGameStore.getState().buildings);
+    const home = bedOf(v, useGameStore.getState().buildings);
     const path = home
       ? gridManager.findPathWorld(v.x, v.z, home.gridX, home.gridZ, home.size[0], home.size[1])
       : null;
@@ -521,7 +546,7 @@ export class VillagerAIManager {
         ? BUILDINGS_CONFIG.house.levels.find((l) => l.level === shelter.level)?.firewoodSaving ?? 0
         : 0;
 
-    this.firewoodDebt += 6 * (1 - saving);
+    this.firewoodDebt += WARMUP_BURN * (1 - saving);
     const whole = Math.floor(this.firewoodDebt + 1e-9);
     this.firewoodDebt -= whole;
     consumeResource('firewood', whole);
@@ -571,9 +596,9 @@ export class VillagerAIManager {
 
   private sendToWarmShelter(v: VillagerEntity): void {
     const state = useGameStore.getState();
-    // Their own house if they have one, else the village fire
+    // Where they sleep if they have such a place, else the village fire
     const house =
-      homeOf(v, state.buildings) ??
+      bedOf(v, state.buildings) ??
       this.findNearestBuilding(
         v,
         state.buildings.filter((b) => isVillageCenter(b) && b.isConstructed)
@@ -717,13 +742,16 @@ export class VillagerAIManager {
         ? [workplace]
         : state.buildings.filter((b) => b.type === type && b.isConstructed);
 
+    if ((v.job === 'lumberjack' || v.job === 'laborer') && this.startFuelRun(v)) return;
+
     // 2. Lumberjack
     if (v.job === 'lumberjack') {
       const woodcutter = this.findNearestBuilding(v, ownOrAny('woodcutter'));
+      // Split logs while there is room, keeping some wood back for building
+      const short = state.resources.firewood < nightBurn(state.season) * 2;
       const wantFirewood =
-        state.season === 'winter' || state.season === 'autumn'
-          ? state.resources.wood >= 15 && state.resources.firewood < 250
-          : state.resources.wood >= 25 && state.resources.firewood < state.resources.wood;
+        state.resources.firewood < firewoodCapacity(state.buildings) &&
+        state.resources.wood >= (short ? WOOD_PER_SPLIT : 10);
 
       if (woodcutter && wantFirewood) {
         this.navigateToBuilding(v, woodcutter, 'ກຳລັງຍ່າງໄປຜ່າຟືນຢູ່ໂຮງຕັດຟືນ');
@@ -804,6 +832,7 @@ export class VillagerAIManager {
     }
 
     // 6. Laborer
+    if (this.collectSticks(v)) return;
     if (!this.shouldForage(v) && v.job !== 'builder' && this.workOnSites(v)) return;
 
     // Material goes into the pouch only while there is room for that kind
@@ -1096,15 +1125,57 @@ export class VillagerAIManager {
     return b && isBuildSite(b) ? b : undefined;
   }
 
-  /** How long picking berries or working a field takes, or null for other work. */
-  private foodSeconds(v: VillagerEntity): number | null {
+  /** Before there is a hut, a few labourers keep the pile by the campfire stocked. */
+  private collectSticks(v: VillagerEntity): boolean {
+    const { buildings, villagers, resources, season, natureNodes } = useGameStore.getState();
+    if (v.job !== 'laborer' || finishedHuts(buildings).length > 0) return false;
+
+    const others = villagers.filter(
+      (o) => o.id !== v.id && (o.targetType === 'sticks' || o.carryingResource === 'firewood')
+    );
+    const wanted = Math.min(firewoodCapacity(buildings), nightBurn(season) * 2);
+    const crew = villagers.filter((o) => o.job === 'laborer').length;
+    if (resources.firewood + others.length * STICKS_PER_TRIP >= wanted) return false;
+    if (others.length >= Math.max(1, Math.floor(crew / 3))) return false;
+
+    const tree = this.findNearestNature(v, natureNodes, ['tree']);
+    if (!tree) return false;
+    this.navigateToNature(v, tree, 'ກຳລັງໄປເກັບກິ່ງໄມ້ເປັນຟືນ');
+    if ((v.state as string) !== 'MOVE_TO_TARGET') return false;
+    v.targetType = 'sticks';
+    return true;
+  }
+
+  /** Each evening one villager carries the night's firewood from the hut to the fire. */
+  private startFuelRun(v: VillagerEntity): boolean {
+    const { buildings, resources, timeOfDay, day, year } = useGameStore.getState();
+    const hour = Math.floor(timeOfDay * 24);
+    const tonight = `${year}-${day}`;
+    if (hour < 17 || hour >= 19 || this.fuelRun === tonight || resources.firewood <= 0) {
+      return false;
+    }
+    const hut = this.findNearestBuilding(v, finishedHuts(buildings));
+    if (!hut) return false;
+    this.navigateToBuilding(v, hut, 'ກຳລັງໄປເອົາຟືນມາໃສ່ກອງໄຟ');
+    if ((v.state as string) !== 'MOVE_TO_TARGET') return false;
+    v.targetType = 'fetch';
+    this.fuelRun = tonight;
+    return true;
+  }
+
+  /** How long food and firewood work takes, or null for other work. */
+  private taskSeconds(v: VillagerEntity): number | null {
     const { natureNodes, buildings } = useGameStore.getState();
+    if (v.targetType === 'sticks') return STICK_SECONDS;
+    if (v.targetType === 'fetch') return FETCH_SECONDS;
     if (v.targetType === 'nature') {
       const node = natureNodes.find((n) => n.id === v.targetEntityId);
       return node?.type === 'berry' ? BERRY_SECONDS : null;
     }
     const b = v.targetType === 'building' && buildings.find((i) => i.id === v.targetEntityId);
-    return b && b.type === 'farm' && b.isConstructed ? FARM_SECONDS : null;
+    if (!b || !b.isConstructed) return null;
+    if (b.type === 'woodcutter') return SPLIT_SECONDS;
+    return b.type === 'farm' ? FARM_SECONDS : null;
   }
 
   private isGatheringMaterial(v: VillagerEntity): boolean {
@@ -1153,6 +1224,25 @@ export class VillagerAIManager {
 
     if (v.targetType === 'deer') {
       this.shootDeer(v);
+      return;
+    }
+
+    if (v.targetType === 'sticks') {
+      v.carryingResource = 'firewood';
+      v.carryingAmount = STICKS_PER_TRIP;
+      this.sendToTownHall(v);
+      return;
+    }
+    if (v.targetType === 'fetch') {
+      const load = state.consumeResource('firewood', nightBurn(state.season));
+      if (load <= 0) {
+        this.resetToIdle(v, 'ບໍ່ມີຟືນໃນໂຮງ');
+        return;
+      }
+      v.carryingResource = 'firewood';
+      v.carryingAmount = load;
+      this.sendToTownHall(v);
+      v.statusText = `🔥 ແບກຟືນໄປໃສ່ກອງໄຟ (${load})`;
       return;
     }
 
@@ -1218,12 +1308,14 @@ export class VillagerAIManager {
       }
 
       if (b.type === 'woodcutter') {
-        const takenWood = state.consumeResource('wood', 5);
-        const lvlCfg = BUILDINGS_CONFIG.woodcutter.levels.find((l) => l.level === b.level);
-        const bonus = lvlCfg?.productionBonus ?? 1;
-        v.carryingResource = 'firewood';
-        v.carryingAmount = Math.round((takenWood > 0 ? 10 : 4) * bonus);
-        this.sendToTownHall(v);
+        // Logs are split and stacked right there in the hut
+        const used = state.consumeResource('wood', WOOD_PER_SPLIT);
+        if (used > 0) {
+          const amount = splitYield(b);
+          state.depositResource('firewood', amount);
+          v.made = { resource: 'firewood', amount, count: (v.made?.count ?? 0) + 1 };
+        }
+        this.resetToIdle(v, used > 0 ? 'ເກັບຟືນໄວ້ໃນໂຮງແລ້ວ' : 'ບໍ່ມີໄມ້ໃຫ້ຜ່າ');
         return;
       }
     }
@@ -1376,8 +1468,11 @@ export class VillagerAIManager {
       if (b.type === 'farm' && state.season === 'winter') return false;
       return true;
     }
-    if (v.targetType === 'nature') {
+    if (v.targetType === 'nature' || v.targetType === 'sticks') {
       return state.natureNodes.some((n) => n.id === v.targetEntityId);
+    }
+    if (v.targetType === 'fetch') {
+      return state.resources.firewood > 0 && finishedHuts(state.buildings).length > 0;
     }
     if (v.targetType === 'deer') {
       return state.deer.some((d) => d.id === v.targetEntityId);
@@ -1386,6 +1481,8 @@ export class VillagerAIManager {
   }
 
   private getWorkingLabel(v: VillagerEntity): string {
+    if (v.targetType === 'sticks') return 'ກຳລັງເກັບກິ່ງໄມ້ເປັນຟືນ...';
+    if (v.targetType === 'fetch') return 'ກຳລັງຂົນຟືນອອກຈາກໂຮງ...';
     if (v.targetType === 'building') {
       const b = useGameStore.getState().buildings.find((item) => item.id === v.targetEntityId);
       if (b && isBuildSite(b)) {

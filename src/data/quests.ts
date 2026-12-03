@@ -44,6 +44,13 @@ export const QUESTS: Quest[] = [
     progress: (s) => hired(s, 'guard'),
   },
   {
+    id: 'sticks',
+    title: 'ເກັບຟືນໄວ້ທີ່ກອງໄຟ 4',
+    hint: 'ແຮງງານເກັບກິ່ງໄມ້ເປັນຟືນໃຫ້ເອງ. ກອງໄຟກິນຟືນທຸກຄືນ',
+    goal: 4,
+    progress: (s) => s.resources.firewood,
+  },
+  {
     id: 'lodge',
     unlocks: ['hunting_lodge'],
     title: 'ສ້າງໂຮງລ່າສັດ',
@@ -90,18 +97,18 @@ export const QUESTS: Quest[] = [
   {
     id: 'workshop',
     unlocks: ['workshop'],
-    title: 'ສ້າງໂຮງຊ່າງ',
-    hint: 'ໄມ້ 30. ສ້າງແລ້ວ ກົດໃສ່ເພື່ອຈ້າງຊ່າງກໍ່ສ້າງ ຊຶ່ງສ້າງໄວກວ່າແຮງງານທົ່ວໄປ',
+    title: 'ສ້າງໂຮງຊ່າງ ແລະ ເພີ່ມຊ່າງ',
+    hint: 'ໄມ້ 30. ສ້າງແລ້ວ ກົດໃສ່ເພື່ອເພີ່ມຊ່າງກໍ່ສ້າງ ຊຶ່ງສ້າງໄວກວ່າແຮງງານທົ່ວໄປ',
     goal: 1,
-    progress: (s) => built(s, 'workshop'),
+    progress: (s) => hired(s, 'builder'),
   },
   {
     id: 'woodcutter',
     unlocks: ['woodcutter'],
-    title: 'ສ້າງໂຮງຕັດຟືນ',
-    hint: 'ໄມ້ 35, ຫີນ 10. ສ້າງແລ້ວ ກົດໃສ່ເພື່ອຈ້າງຄົນຕັດໄມ້ ຂົນໄມ້ເຂົ້າສາງ ແລະ ຜ່າຟືນ',
+    title: 'ສ້າງໂຮງຕັດຟືນ ແລະ ເພີ່ມຄົນຕັດໄມ້',
+    hint: 'ໄມ້ 35, ຫີນ 10. ສ້າງແລ້ວ ກົດໃສ່ເພື່ອເພີ່ມຄົນຕັດໄມ້ ຂົນໄມ້ເຂົ້າສາງ ແລະ ຜ່າຟືນ',
     goal: 1,
-    progress: (s) => built(s, 'woodcutter'),
+    progress: (s) => hired(s, 'lumberjack'),
   },
   {
     id: 'miner',
@@ -144,9 +151,9 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'firewood',
-    title: 'ກຽມຟືນ 60 ກ່ອນລະດູໜາວ',
+    title: 'ກຽມຟືນ 20 ກ່ອນລະດູໜາວ',
     hint: 'ໃຫ້ຄົນຕັດໄມ້ເຮັດວຽກຢູ່ໂຮງຕັດຟືນ. ລະດູໜາວເລີ່ມມື້ 16',
-    goal: 60,
+    goal: 20,
     progress: (s) => s.resources.firewood,
   },
   {

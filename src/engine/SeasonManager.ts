@@ -1,3 +1,4 @@
+import { nightBurn } from '../data/firewood';
 import { isFounded } from '../data/buildingsConfig';
 import { isNight } from '../data/restPose';
 import { useGameStore } from '../store/useGameStore';
@@ -31,6 +32,8 @@ const SEASON_NAMES_LAO: Record<Season, string> = {
   autumn: '🍂 ລະດູໃບໄມ້ຫຼົ່ນ (Autumn)',
   winter: '❄️ ລະດູໜາວ (Winter) - ກຽມຟືນ ແລະ ອາຫານ!',
 };
+
+const NIGHTFALL = 19 / 24;
 
 export class SeasonManager {
   public update(delta: number): void {
@@ -68,6 +71,16 @@ export class SeasonManager {
       season: nextSeason,
       temperature: nextTemp,
     });
+
+    // As night falls the village fire takes its wood, or goes out
+    if (state.timeOfDay < NIGHTFALL && nextTime >= NIGHTFALL && isFounded(state.buildings)) {
+      const need = nightBurn(nextSeason);
+      const fireLit = useGameStore.getState().consumeResource('firewood', need) >= need;
+      useGameStore.setState({ fireLit });
+      if (!fireLit) {
+        useUIStore.getState().showNotification('⚠️ ຟືນບໍ່ພໍ ກອງໄຟມອດ! ຄົນອ້ອມໄຟຈະໜາວ');
+      }
+    }
 
     // Night falls on a village that has not yet met its first wolf
     if (!state.firstWolfCame && isNight(nextTime) && isFounded(state.buildings)) {

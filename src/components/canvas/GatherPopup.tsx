@@ -11,6 +11,7 @@ export const GatherPopup: React.FC<{ villager: VillagerEntity }> = ({ villager }
   // Starts at what they already carry, so loading a save announces nothing
   const carried = useRef(villager.carryingAmount);
   const pouched = useRef(villager.pouchAmount ?? 0);
+  const produced = useRef(villager.made?.count ?? 0);
   const count = useRef(0);
   const [gain, setGain] = useState<{ key: number; text: string } | null>(null);
 
@@ -31,6 +32,10 @@ export const GatherPopup: React.FC<{ villager: VillagerEntity }> = ({ villager }
       announce(pouch - pouched.current, villager.pouchResource);
     }
     pouched.current = pouch;
+
+    const made = villager.made;
+    if (made && made.count > produced.current) announce(made.amount, made.resource);
+    produced.current = made?.count ?? 0;
   });
 
   useEffect(() => {

@@ -145,7 +145,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch';
   // Set while fetching or carrying materials for a building site
   haulSiteId?: string;
   haulResource?: ResourceType;
@@ -161,6 +161,8 @@ export interface VillagerEntity {
   homeId?: string;
   /** The last meal this villager sat down to. */
   lastMeal?: string;
+  /** What was last stored without being carried, so it can be announced. */
+  made?: { resource: ResourceType; amount: number; count: number };
   /** Set while the current work is building a site. */
   constructing?: boolean;
   attackCooldown: number;

@@ -60,14 +60,18 @@ const ConstructionScaffolding: React.FC<{
   </group>
 );
 
-const CampfireMesh: React.FC<{ lit: boolean }> = ({ lit }) => (
+const CampfireMesh: React.FC<{ lit: boolean }> = ({ lit: built }) => {
+  // A finished fire still needs its wood each night
+  const lit = useGameStore((s) => s.fireLit) && built;
+  return (
   <group>
     <Suspense fallback={null}>
       <CampfireModel lit={lit} />
     </Suspense>
     {lit && <pointLight position={[0, 1, 0]} color="#fb923c" intensity={6} distance={9} />}
   </group>
-);
+  );
+};
 
 BUILDING_LIST.filter((config) => config.type !== 'campfire').forEach((config) =>
   config.levels.forEach(({ level }) => useGLTF.preload(buildingUrl(config.type, level)))

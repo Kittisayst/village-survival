@@ -151,7 +151,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 160,
         cost: { wood: 35, stone: 10 },
-        description: 'ຕັດໄມ້ ແລະ ແປຮູບໄມ້ເປັນຟືນສຳລັບລະດູໜາວ',
+        description: 'ຜ່າໄມ້ 1 ເປັນຟືນ 2 ແລະ ເກັບໄວ້ໄດ້ 50',
         productionBonus: 1,
       },
       {
@@ -177,7 +177,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 150,
         cost: { wood: 25 },
-        description: 'ນາຍພານ 2 ຄົນ ລ່າກວາງມາເປັນອາຫານ ໄດ້ຕະຫຼອດປີ',
+        description: 'ນາຍພານ 2 ຄົນ ລ່າກວາງມາເປັນອາຫານ ໄດ້ຕະຫຼອດປີ ແລະ ນອນທີ່ນີ້',
         productionBonus: 1,
       },
       {

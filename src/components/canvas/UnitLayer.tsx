@@ -31,6 +31,7 @@ import { WandererLayer } from './WandererLayer';
 import { debugClock } from '../../engine/debugClock';
 import { gridManager } from '../../engine/GridManager';
 import { isNight, restPoseFor } from '../../data/restPose';
+import { isIndoors } from '../../data/housing';
 
 const RESOURCE_BUNDLE_COLORS: Record<ResourceType, string> = {
   wood: '#92400e',
@@ -54,9 +55,6 @@ const isAtFire = (v: VillagerEntity) =>
 
 /** Sat down with a meal. */
 const isEating = (v: VillagerEntity) => v.state === 'SEEKING_FOOD' && v.path.length === 0;
-
-const isIndoors = (v: VillagerEntity) =>
-  v.state === 'GATHERING' && v.path.length === 0 && !!v.homeId && v.targetEntityId === v.homeId;
 
 /** The torch a guard carries on their rounds. */
 const Torch: React.FC<{ villager: VillagerEntity }> = ({ villager }) => {
@@ -178,7 +176,7 @@ const VillagerMesh: React.FC<{
     : '#d97706';
 
   const home = isIndoors(villager)
-    ? useGameStore.getState().buildings.find((b) => b.id === villager.homeId)
+    ? useGameStore.getState().buildings.find((b) => b.id === villager.targetEntityId)
     : undefined;
   const roof = home
     ? gridManager.gridToWorldCenter(home.gridX, home.gridZ, home.size[0], home.size[1])

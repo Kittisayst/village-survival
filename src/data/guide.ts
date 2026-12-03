@@ -11,7 +11,7 @@ import { availableFor } from './workplaces';
  */
 
 /** Time stops for the player only during this many quests from the start. */
-export const GUIDED_QUESTS = 10;
+export const GUIDED_QUESTS = 12;
 
 export interface GuideView {
   questId: string;
@@ -118,22 +118,26 @@ const newcomer = (s: GameState): Part => {
 
 const ofType = (type: BuildingType) => (b: BuildingEntity) => b.type === type;
 
+/** A workplace is only useful once somebody works there. */
+const buildThenHire = (type: BuildingType, job: JobType, s: GameState, ui: GuideUI): Part =>
+  s.buildings.some(ofType(type))
+    ? hire(job, ofType(type), BUILDINGS_CONFIG[type].nameLao, s, ui)
+    : build(type, s, ui);
+
 const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   place_fire: (s, ui) => build('campfire', s, ui),
   light_fire: () => wait('ລໍຖ້າຊາວບ້ານເກັບໄມ້ມາສ້າງກອງໄຟ'),
   first_guard: (s, ui) => hire('guard', isVillageCenter, 'ກອງໄຟ', s, ui),
+  sticks: () => wait('ລໍຖ້າແຮງງານເກັບກິ່ງໄມ້ມາໄວ້ທີ່ກອງໄຟໃຫ້ຄົບ 4'),
   lodge: (s, ui) => build('hunting_lodge', s, ui),
   hunter: (s, ui) => hire('hunter', ofType('hunting_lodge'), 'ໂຮງລ່າສັດ', s, ui),
   food: () => wait('ລໍຖ້ານາຍພານ ແລະ ແຮງງານ ຫາອາຫານໃຫ້ຄົບ 12'),
   house: (s, ui) => build('house', s, ui),
   newcomer: (s) => newcomer(s),
   guards: (s, ui) => hire('guard', isVillageCenter, 'ກອງໄຟ', s, ui),
-  workshop: (s, ui) => build('workshop', s, ui),
-  woodcutter: (s, ui) => build('woodcutter', s, ui),
-  miner: (s, ui) =>
-    s.buildings.some(ofType('quarry'))
-      ? hire('miner', ofType('quarry'), 'ໂຮງຂຸດຫີນ', s, ui)
-      : build('quarry', s, ui),
+  workshop: (s, ui) => buildThenHire('workshop', 'builder', s, ui),
+  woodcutter: (s, ui) => buildThenHire('woodcutter', 'lumberjack', s, ui),
+  miner: (s, ui) => buildThenHire('quarry', 'miner', s, ui),
   barracks: (s, ui) => build('barracks', s, ui),
   soldiers: (s, ui) => hire('soldier', ofType('barracks'), 'ຄ້າຍທະຫານ', s, ui),
   tower: (s, ui) => build('watchtower', s, ui),

@@ -44,6 +44,7 @@ const SAVED_FIELDS = [
   'nextVisitDay',
   'welcomed',
   'firstWolfCame',
+  'fireLit',
   'priorityNatureIds',
 ] as const;
 
@@ -67,6 +68,7 @@ function parse(raw: string | null): SaveFile | null {
     s.welcomed ??= 0;
     // Villages saved before the first-night wolf are past that lesson
     s.firstWolfCame ??= true;
+    s.fireLit ??= true;
     // Sites saved before hauling existed had already paid for their materials
     for (const b of s.buildings) {
       if (b.isConstructed || b.delivered) continue;
