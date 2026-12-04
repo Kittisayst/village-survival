@@ -36,8 +36,8 @@ def linear_rgba(hexc):
     return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c] + [1]
 
 
-def mat(name, color, rough=0.9):
-    """Get or make a flat material. `color` is a PALETTE key or a hex string."""
+def mat(name, color, rough=0.88, metal=0.0):
+    """Get or make a stylized PBR material. `color` is a PALETTE key or a hex string."""
     existing = bpy.data.materials.get(name)
     if existing:
         return existing
@@ -47,8 +47,79 @@ def mat(name, color, rough=0.9):
     bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = rough
+    if "Metallic" in bsdf.inputs:
+        bsdf.inputs["Metallic"].default_value = metal
     m.diffuse_color = rgba
     return m
+
+
+def mat_metal(name, color, metal=0.78, rough=0.32):
+    """Metallic material for weapons, armor, iron/steel, and ore veins."""
+    return mat(name, color, rough=rough, metal=metal)
+
+
+def mat_emissive(name, color, strength=1.4, rough=0.4):
+    """Warm glowing material for windows, lanterns, forges, and torches."""
+    existing = bpy.data.materials.get(name)
+    if existing:
+        return existing
+    m = mat(name, color, rough=rough)
+    rgba = linear_rgba(PALETTE.get(color, color))
+    bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    if "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = rgba
+        bsdf.inputs["Emission Strength"].default_value = strength
+    return m
+
+
+def bevel_bm(bm, width=0.016, segments=1):
+    """Apply subtle stylized micro-bevel to catch directional sunlight rim highlights."""
+    if not bm.edges:
+        return
+    try:
+        bmesh.ops.bevel(
+            bm,
+            geom=list(bm.edges),
+            offset=width,
+            segments=segments,
+            affect="EDGES",
+            clamp_overlap=True,
+        )
+    except Exception:
+        pass
+
+
+def warp_bm(bm, strength=0.02, seed=0):
+    """Subtle organic vertex jitter to break rigid primitive silhouettes."""
+    rng = random.Random(seed)
+    for v in bm.verts:
+        if v.co.z > 0.02:
+            v.co.x += rng.uniform(-strength, strength)
+            v.co.y += rng.uniform(-strength, strength)
+            v.co.z += rng.uniform(-strength * 0.6, strength * 0.6)
+
+
+def paint_ao_gradient(me, dark_bottom=0.76, bright_top=1.10, noise=0.025):
+    """Bake stylized height-contact AO + directional sky-bounce into vertex colors."""
+    if not me.vertices:
+        return
+    zs = [v.co.z for v in me.vertices]
+    zmin, zmax = min(zs), max(zs)
+    span = max(0.35, zmax - zmin)
+    attr = me.color_attributes.get("Col") or me.color_attributes.new(
+        name="Col", type="BYTE_COLOR", domain="CORNER"
+    )
+    rng = random.Random(len(me.vertices) * 31)
+    for poly in me.polygons:
+        nz = poly.normal.z
+        sky = 1.0 + 0.08 * nz if nz > 0.25 else (0.84 if nz < -0.25 else 1.0)
+        jitter = rng.uniform(-noise, noise)
+        for li in poly.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index]
+            t = max(0.0, min(1.0, (v.co.z - zmin) / span))
+            g = dark_bottom + (bright_top - dark_bottom) * (t ** 0.75)
+            val = max(0.55, min(1.0, g * sky + jitter))
+            attr.data[li].color = (val, val, val, 1.0)
 
 
 def clear_scene():
@@ -86,14 +157,17 @@ def add_mesh(asset, name, bm, material, loc=(0, 0, 0), rot=(0, 0, 0)):
     return o
 
 
-def box(asset, name, size, loc, material, rot=(0, 0, 0)):
-    """Box with `size` (x, y, z) centred on `loc`."""
+def box(asset, name, size, loc, material, rot=(0, 0, 0), bevel=0.012):
+    """Box with `size` (x, y, z) centred on `loc` and subtle stylized micro-bevel."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
     for v in bm.verts:
         v.co.x *= size[0]
         v.co.y *= size[1]
         v.co.z *= size[2]
+    min_dim = min(abs(size[0]), abs(size[1]), abs(size[2]))
+    if bevel > 0 and min_dim >= 0.06:
+        bevel_bm(bm, width=min(bevel, min_dim * 0.18), segments=1)
     return add_mesh(asset, name, bm, material, loc, rot)
 
 
@@ -159,10 +233,11 @@ def export_glb(asset, relative_path, keep_separate=("Flame_",)):
     bpy.ops.object.join()
     joined = bpy.context.view_layer.objects.active
     joined.name = col.name + "_Base"
+    paint_ao_gradient(joined.data)
     for o in [joined, root] + separate:
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
-                              export_yup=True, export_animations=False)
+                              export_yup=True, export_animations=False, export_attributes=True)
 
     mesh = joined.data
     bpy.data.objects.remove(joined, do_unlink=True)
@@ -228,7 +303,8 @@ def window(a, name, loc, axis="y", sign=-1, s=0.26):
             box(a, name + n, (depth, sx, sz), (x + sign * depth / 2, y, z + dz), material)
 
     put("Frame", s + 0.08, s + 0.08, 0.035, mat("Timber", "timber"))
-    put("Glass", s, s, 0.05, mat("Glass", "glass", 0.4))
+    put("Sill", s + 0.14, 0.05, 0.08, mat("Timber", "timber"), dz=-(s / 2 + 0.04))
+    put("Glass", s, s, 0.05, mat_emissive("Glass", "glass", strength=0.95, rough=0.35))
     put("BarV", 0.025, s, 0.062, mat("Timber", "timber"))
     put("BarH", s, 0.025, 0.062, mat("Timber", "timber"))
 

@@ -10,6 +10,7 @@ import {
   Hammer,
   Leaf,
   Menu,
+  MessageCircle,
   Mountain,
   Pause,
   ScrollText,
@@ -29,6 +30,7 @@ import { foodForADay } from '../../data/food';
 import { firewoodCapacity, nightBurn } from '../../data/firewood';
 import { hasGearStore, isMineralResource, mineralCapacity } from '../../data/equipment';
 import { QUESTS } from '../../data/quests';
+import { evaluateVillagerVoices } from '../../data/villagerVoices';
 
 /*
  * A quiet HUD that leaves the village on screen: resources down the right edge,
@@ -222,9 +224,35 @@ const Actions: React.FC = () => {
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
   const isBuildingsPanelOpen = useUIStore((s) => s.isBuildingsPanelOpen);
   const toggleBuildingsPanel = useUIStore((s) => s.toggleBuildingsPanel);
+  const isVoicesOpen = useUIStore((s) => s.isVoicesOpen);
+  const toggleVoices = useUIStore((s) => s.toggleVoices);
+
+  const resources = useGameStore((s) => s.resources);
+  const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
+  const year = useGameStore((s) => s.year);
+  const storageCapacity = useGameStore((s) => s.storageCapacity);
+  const fireLit = useGameStore((s) => s.fireLit);
 
   const founded = isFounded(buildings);
   const maxPopulation = populationCap(buildings);
+  const voices = founded
+    ? evaluateVillagerVoices({
+        ...useGameStore.getState(),
+        villagers,
+        buildings,
+        resources,
+        season,
+        day,
+        year,
+        storageCapacity,
+        fireLit,
+      })
+    : [];
+  const urgentVoices = voices.filter(
+    (v) => v.severity === 'critical' || v.severity === 'warning'
+  );
+  const hasCriticalVoice = urgentVoices.some((v) => v.severity === 'critical');
   const hasStalledSite = buildings.some(
     (b) => b.type !== 'campfire' && !b.isConstructed && !b.constructionPaused
   );
@@ -245,6 +273,32 @@ const Actions: React.FC = () => {
         >
           <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
           ບໍ່ມີຊ່າງກໍ່ສ້າງ/ແຮງງານວ່າງ! ກົດເພື່ອປັບອາຊີບ
+        </button>
+      )}
+
+      {founded && (
+        <button
+          className={`${side} relative`}
+          onClick={toggleVoices}
+          title="ສຽງຊາວບ້ານ (ຄວາມຕ້ອງການໝູ່ບ້ານ)"
+          aria-expanded={isVoicesOpen}
+        >
+          <div className="relative">
+            <MessageCircle className={`w-8 h-8 ${isVoicesOpen ? 'text-amber-200' : ''}`} />
+            {urgentVoices.length > 0 && (
+              <span
+                className={`absolute -top-1 -right-1.5 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center tabular-nums shadow ${
+                  hasCriticalVoice ? 'bg-rose-500 animate-pulse' : 'bg-amber-500'
+                }`}
+              >
+                {urgentVoices.length}
+              </span>
+            )}
+          </div>
+          <span className="text-lg font-light tabular-nums">
+            {urgentVoices.length > 0 ? urgentVoices.length : '✓'}
+          </span>
+          <span className="text-xs">ສຽງຊາວບ້ານ</span>
         </button>
       )}
 

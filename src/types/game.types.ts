@@ -115,12 +115,15 @@ export type CellOccupantType =
   | 'herb'
   | 'water';
 
+export type RoadType = 'dirt' | 'stone';
+
 export interface GridCell {
   x: number;
   z: number;
   occupantType: CellOccupantType;
   occupantId?: string;
   walkable: boolean;
+  road?: RoadType;
 }
 
 export interface BuildingLevelConfig {

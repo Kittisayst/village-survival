@@ -55,6 +55,65 @@ const JOB_TOOLS: Partial<Record<JobType, string>> = {
   farmer: 'hoe',
   miner: 'pickaxe',
   hunter: 'bow',
+  tailor: 'scissors',
+  forager: 'sickle',
+  healer: 'mortar',
+};
+
+/** 3D Hot Soup Bowl + Lao Sticky-Rice Basket (ຕິບເຂົ້າ) + rising steam shown while a villager eats. */
+const MealProps: React.FC = () => {
+  const steamRef = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!steamRef.current) return;
+    const t = clock.getElapsedTime();
+    steamRef.current.children.forEach((child, i) => {
+      const phase = ((t * 0.85 + i * 0.33) % 1 + 1) % 1;
+      child.position.y = phase * 0.34;
+      child.position.x = Math.sin(t * 3 + i * 2) * 0.03;
+      const s = 0.6 + phase * 0.7;
+      child.scale.setScalar(s);
+      const m = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      m.opacity = (1 - phase) * 0.45;
+    });
+  });
+
+  return (
+    <group position={[0, 0.22, -0.02]}>
+      {/* Wooden soup bowl in lap/hands */}
+      <mesh position={[0.04, 0.14, 0.20]} castShadow>
+        <cylinderGeometry args={[0.105, 0.072, 0.075, 9]} />
+        <meshStandardMaterial color="#784421" roughness={0.85} />
+      </mesh>
+      <mesh position={[0.04, 0.175, 0.20]}>
+        <cylinderGeometry args={[0.09, 0.09, 0.015, 9]} />
+        <meshStandardMaterial color="#d97706" emissive="#b45309" emissiveIntensity={0.35} roughness={0.4} />
+      </mesh>
+      {/* Rising warm steam wisps */}
+      <group ref={steamRef} position={[0.04, 0.20, 0.20]}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[0.032, 6, 5]} />
+            <meshBasicMaterial color="#f8fafc" transparent opacity={0.35} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+      {/* Traditional Lao bamboo sticky-rice basket (ຕິບເຂົ້າ / Kratib) beside the villager */}
+      <group position={[-0.24, -0.11, 0.16]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.085, 0.075, 0.13, 9]} />
+          <meshStandardMaterial color="#cfa056" roughness={0.88} />
+        </mesh>
+        <mesh position={[0, 0.075, 0]} castShadow>
+          <cylinderGeometry args={[0.072, 0.09, 0.045, 9]} />
+          <meshStandardMaterial color="#b8843b" roughness={0.86} />
+        </mesh>
+        <mesh position={[0, -0.075, 0]}>
+          <cylinderGeometry args={[0.055, 0.068, 0.03, 8]} />
+          <meshStandardMaterial color="#7a5224" roughness={0.9} />
+        </mesh>
+      </group>
+    </group>
+  );
 };
 
 /** Resting at the campfire: arrived, not still walking to a seat. */
@@ -146,8 +205,8 @@ const VillagerMesh: React.FC<{
     const isMoving =
       villager.state === 'MOVE_TO_TARGET' ||
       villager.state === 'RETURN_TO_STORAGE' ||
-      villager.state === 'SEEKING_FOOD' ||
-      villager.state === 'SEEKING_WARMTH' ||
+      (villager.state === 'SEEKING_FOOD' && villager.path.length > 0) ||
+      (villager.state === 'SEEKING_WARMTH' && villager.path.length > 0) ||
       (villager.state === 'GATHERING' && villager.path.length > 0);
 
     if (isIndoors(villager)) {
@@ -171,7 +230,18 @@ const VillagerMesh: React.FC<{
       : villager.state === 'WORK' && villager.job === 'healer'
       ? 'heal'
       : villager.state === 'WORK' && villager.targetEntityId !== 'patrol'
-      ? 'work'
+      ? villager.job === 'lumberjack' ||
+        villager.job === 'miner' ||
+        villager.job === 'builder' ||
+        villager.job === 'toolsmith'
+        ? 'chop'
+        : villager.job === 'farmer'
+        ? 'farm'
+        : villager.job === 'forager'
+        ? 'forage'
+        : villager.job === 'tailor'
+        ? 'sew'
+        : 'work'
       : isMoving && hasCart(villager)
       ? 'push_cart'
       : villager.carryingAmount > 0
@@ -243,12 +313,14 @@ const VillagerMesh: React.FC<{
               : undefined;
           })()}
           job={villager.job}
-          tool={JOB_TOOLS[villager.job]}
+          tool={isEating(villager) || sleeping ? undefined : JOB_TOOLS[villager.job]}
           getPose={() => poseRef.current}
           phase={index * 1.3}
           hp={villager.hp}
         />
       </Suspense>
+
+      {isEating(villager) && <MealProps />}
 
       {sleeping && (
         <Html position={[0, 0.7, -0.9]} center distanceFactor={22}>

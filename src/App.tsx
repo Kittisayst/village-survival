@@ -10,6 +10,7 @@ import { TitleScreen } from './components/ui/menu/TitleScreen';
 import { PauseMenu } from './components/ui/menu/PauseMenu';
 import { Notifications } from './components/ui/Notifications';
 import { Quests } from './components/ui/Quests';
+import { VillagerVoices } from './components/ui/VillagerVoices';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
@@ -58,6 +59,7 @@ export const App: React.FC = () => {
 
           {/* What to do next */}
           <Quests />
+          <VillagerVoices />
 
           {/* Left Villager Job Assignment & Live Roster Panel */}
           <JobPanel />

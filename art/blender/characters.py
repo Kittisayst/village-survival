@@ -60,9 +60,9 @@ def character(name, kind):
     skin = mat("Skin", "e8b98a")
     tunic = mat("Tunic", {"bandit": "8f2323", "bandit_boss": "5e1414"}.get(kind, "c9c2b0"))
     pants = mat("Pants", "3b3128" if bandit else "5a4634")
-    leather = mat("Leather", "4a2f1a")
-    metal = mat("Metal", "c3ccd6", 0.35)
-    wood = mat("Timber", "timber")
+    leather = mat("Leather", "4a2f1a", 0.76)
+    metal = mat_metal("Metal", "c8d2dc", metal=0.82, rough=0.30)
+    wood = mat("Timber", "timber", 0.88)
     dark = mat("Dark", "dark")
     gold = mat("Gold", "e0b21f", 0.3)
     hair = mat("Hair", "3a2415")
@@ -236,6 +236,31 @@ def character(name, kind):
             box(a, "smithApron", (0.22, 0.03, 0.3), (0, -0.142, 0.36), apron)
             box(a, "smithStrap", (0.16, 0.025, 0.04), (0, -0.138, 0.52), leather)
 
+        def hat_guard():
+            # Iron watchman kettle helm with warm orange-red plume
+            cylinder(a, "guardBrim", (0, 0, 0.77), (0, 0, 0.795), 0.175, metal, 9, 0.145)
+            cylinder(a, "guardDome", (0, 0, 0.795), (0, 0, 0.89), 0.135, metal, 9, 0.08)
+            box(a, "guardPlume", (0.032, 0.14, 0.065), (0, 0.01, 0.90), mat("GuardPlume", "ea580c"))
+
+        def gear_guard():
+            # Short watchman shoulder cloak + leather belt
+            box(a, "guardCloak", (0.31, 0.04, 0.32), (0, 0.15, 0.41), mat("GuardCloak", "c2410c"), (0.1, 0, 0))
+            box(a, "guardBelt", (0.28, 0.20, 0.045), (0, 0, 0.33), leather)
+
+        def hat_healer():
+            # Herbalist sage-green kerchief with golden leaf emblem
+            sage = mat("HealerSage", "10b981")
+            cylinder(a, "healerCap", (0, 0.01, 0.76), (0, 0.02, 0.84), 0.148, sage, 9, 0.105)
+            box(a, "healerPin", (0.045, 0.025, 0.055), (0, -0.135, 0.79), gold)
+
+        def gear_healer():
+            # Clean cream apothecary apron + green herb pouch at the hip
+            box(a, "healerApron", (0.22, 0.03, 0.28), (0, -0.142, 0.36), mat("ApronCream", "f1eadc"))
+            box(a, "healerCross", (0.075, 0.018, 0.024), (0, -0.158, 0.42), mat("HealerSage", "10b981"), bevel=0)
+            box(a, "healerCrossV", (0.024, 0.018, 0.075), (0, -0.158, 0.42), mat("HealerSage", "10b981"), bevel=0)
+            box(a, "herbPouch", (0.08, 0.09, 0.10), (0.14, -0.02, 0.31), leather)
+            box(a, "herbSprig", (0.06, 0.05, 0.08), (0.14, -0.02, 0.39), mat("HealerSage", "10b981"))
+
         for job, hat, gear in (
             ("laborer", hat_laborer, None),
             ("farmer", hat_farmer, None),
@@ -244,8 +269,10 @@ def character(name, kind):
             ("miner", hat_miner, gear_miner),
             ("forager", hat_forager, gear_forager),
             ("hunter", hat_hunter, gear_hunter),
+            ("guard", hat_guard, gear_guard),
             ("tailor", hat_tailor, gear_tailor),
             ("toolsmith", hat_toolsmith, gear_toolsmith),
+            ("healer", hat_healer, gear_healer),
         ):
             outfit("Hat", job, hat)
             if gear:
@@ -277,7 +304,32 @@ def character(name, kind):
             handle(0.36)
             box(a, "blade", (0.11, 0.025, 0.1), (hx, -0.36, hz - 0.045), metal)
 
-        for tool_name, build in (("axe", axe), ("hammer", hammer), ("pickaxe", pickaxe), ("hoe", hoe)):
+        def scissors():
+            # Tailor metallic shears
+            box(a, "bladeA", (0.018, 0.22, 0.032), (hx - 0.012, -0.15, hz + 0.015), metal, (0.18, 0, 0))
+            box(a, "bladeB", (0.018, 0.22, 0.032), (hx + 0.012, -0.15, hz - 0.015), metal, (-0.18, 0, 0))
+            box(a, "ring", (0.055, 0.06, 0.055), (hx, -0.02, hz), gold)
+
+        def sickle():
+            # Curved forager harvest sickle
+            handle(0.14)
+            box(a, "curve1", (0.02, 0.14, 0.035), (hx, -0.19, hz + 0.03), metal, (0.35, 0, 0))
+            box(a, "curve2", (0.02, 0.12, 0.032), (hx, -0.25, hz + 0.09), metal, (1.0, 0, 0))
+
+        def mortar():
+            # Healer wooden pestle + emerald herb sprig
+            cylinder(a, "pestle", (hx, -0.02, hz), (hx, -0.22, hz + 0.04), 0.024, wood, 6, 0.032)
+            box(a, "herb", (0.06, 0.09, 0.06), (hx, -0.24, hz + 0.06), mat("HealerSage", "10b981"))
+
+        for tool_name, build in (
+            ("axe", axe),
+            ("hammer", hammer),
+            ("pickaxe", pickaxe),
+            ("hoe", hoe),
+            ("scissors", scissors),
+            ("sickle", sickle),
+            ("mortar", mortar),
+        ):
             tool(tool_name, build)
     elif kind == "soldier":
         def sword():

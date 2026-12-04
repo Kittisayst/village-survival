@@ -1,15 +1,77 @@
 import React, { Suspense } from 'react';
-import { ThreeEvent } from '@react-three/fiber';
+import { ThreeEvent, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Html, useGLTF } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
 import { gridManager } from '../../engine/GridManager';
-import { BuildingEntity, Season } from '../../types/game.types';
+import { BuildingEntity, BuildingType, Season } from '../../types/game.types';
 import { deliveryPercent, materialsComplete } from '../../data/construction';
 import { CampfireModel } from './CampfireModel';
-import { buildingUrl, GltfModel, MaterialTints, modelUrl } from './GltfModel';
+import {
+  buildingUrl,
+  GltfModel,
+  MaterialTints,
+  modelUrl,
+  nightGlowFactor,
+  nightWindowMaterial,
+} from './GltfModel';
+
+const LIT_BUILDINGS = new Set<BuildingType>([
+  'house',
+  'town_hall',
+  'workshop',
+  'apothecary',
+  'tailor',
+  'toolsmith',
+  'forager_hut',
+  'woodcutter',
+  'hunting_lodge',
+  'gear_store',
+  'barracks',
+  'watchtower',
+  'coal_mine',
+]);
+
+/** Soft radial golden glow texture for warm window light spilling onto the ground at night. */
+function makeWindowSpillMaterial(): THREE.MeshBasicMaterial {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(255, 196, 92, 0.72)');
+    g.addColorStop(0.45, 'rgba(255, 165, 64, 0.28)');
+    g.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  return new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
+const windowSpillMaterial = makeWindowSpillMaterial();
+
+/** Updates shared window emissive + soft ground light spill once per frame (O(1) cost). */
+const NightWindowGlowController: React.FC = () => {
+  useFrame(({ clock }) => {
+    const timeOfDay = useGameStore.getState().timeOfDay;
+    const night = nightGlowFactor(timeOfDay);
+    const flicker = 1 + Math.sin(clock.getElapsedTime() * 5.2) * 0.05;
+    nightWindowMaterial.emissiveIntensity = (0.06 + night * 1.65) * flicker;
+    windowSpillMaterial.opacity = night * 0.58 * flicker;
+  });
+  return null;
+};
 
 const SCAFFOLD_URL = modelUrl('buildings/construction.glb');
 
@@ -147,7 +209,18 @@ const BuildingMesh: React.FC<{
           {model}
         </ConstructionScaffolding>
       ) : (
-        model
+        <>
+          {model}
+          {LIT_BUILDINGS.has(building.type) && (
+            <mesh
+              rotation={[-Math.PI / 2, 0, 0]}
+              position={[0, 0.03, 0]}
+              material={windowSpillMaterial}
+            >
+              <planeGeometry args={[w + 2.4, d + 2.4]} />
+            </mesh>
+          )}
+        </>
       )}
 
       {!building.isConstructed && building.type !== 'campfire' && (
@@ -202,6 +275,7 @@ export const BuildingLayer: React.FC = () => {
 
   return (
     <group>
+      <NightWindowGlowController />
       {pointed && <GuideArrow building={pointed} onClick={() => selectBuilding(pointed.id)} />}
       {buildings.map((b) => (
         <BuildingMesh

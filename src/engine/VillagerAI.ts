@@ -219,7 +219,11 @@ export class VillagerAIManager {
     const jobCfg = JOBS_CONFIG[v.job];
     const winterMultiplier = state.season === 'winter' ? 0.85 : 1.0;
     const effectiveSpeed =
-      jobCfg.moveSpeed * winterMultiplier * agiMoveMultiplier(v) * cartMoveMultiplier(v);
+      jobCfg.moveSpeed *
+      winterMultiplier *
+      agiMoveMultiplier(v) *
+      cartMoveMultiplier(v) *
+      gridManager.getRoadSpeedMultiplier(v.x, v.z);
 
     // Self-defense check for non-military villagers if an enemy gets very close (< 3.5 units)
     if (v.state !== 'COMBAT' && state.enemies.length > 0) {
@@ -285,6 +289,11 @@ export class VillagerAIManager {
           if (v.workTimer >= MEAL_SECONDS) {
             const eaten = useGameStore.getState().consumeResource('food', MEAL_FOOD);
             v.hunger = Math.min(100, v.hunger + eaten * HUNGER_PER_FOOD);
+            // Warm Meal Bonus: eating a hot meal by a lit campfire restores warmth & a little HP
+            if (eaten > 0 && useGameStore.getState().fireLit) {
+              v.warmth = Math.min(100, v.warmth + 18);
+              v.hp = Math.min(v.maxHp, v.hp + 5);
+            }
             this.resetToIdle(v, eaten > 0 ? 'ກິນເຂົ້າແລ້ວ' : '⚠️ ອາຫານໃນສາງໝົດ!');
           }
         }

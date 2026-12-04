@@ -71,7 +71,13 @@ const InstancedPart: React.FC<{
   // Room to spare, so felling a tree does not rebuild the mesh
   const capacity = Math.max(32, Math.ceil(nodes.length / 32) * 32);
 
-  const material = useMemo(() => source.clone(), [source]);
+  const material = useMemo(() => {
+    const m = source.clone();
+    if (geometry.getAttribute('color')) {
+      m.vertexColors = true;
+    }
+    return m;
+  }, [source, geometry]);
   useEffect(() => () => material.dispose(), [material]);
   useLayoutEffect(() => {
     material.color.copy(source.color);
@@ -125,8 +131,29 @@ const InstancedModel: React.FC<{
     scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
+      const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      if (!geo.getAttribute('color')) {
+        const pos = geo.getAttribute('position');
+        const norm = geo.getAttribute('normal');
+        const cols = new Float32Array(pos.count * 3);
+        let maxY = 0.5;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          if (y > maxY) maxY = y;
+        }
+        for (let i = 0; i < pos.count; i++) {
+          const h = Math.min(1, Math.max(0, pos.getY(i) / maxY));
+          const ny = norm ? norm.getY(i) : 0;
+          const shade = (0.76 + 0.28 * h) * (ny > 0.3 ? 1.06 : ny < -0.2 ? 0.85 : 1.0);
+          const c = Math.min(1.12, shade);
+          cols[i * 3] = c;
+          cols[i * 3 + 1] = c;
+          cols[i * 3 + 2] = c;
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      }
       found.push({
-        geometry: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld),
+        geometry: geo,
         material: mesh.material as THREE.MeshStandardMaterial,
       });
     });

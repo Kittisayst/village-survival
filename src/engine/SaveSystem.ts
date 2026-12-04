@@ -49,6 +49,7 @@ const SAVED_FIELDS = [
   'fireLit',
   'carcasses',
   'gear',
+  'roads',
   'priorityNatureIds',
 ] as const;
 
@@ -84,6 +85,7 @@ function parse(raw: string | null): SaveFile | null {
       delete rawGear.iron_weapon;
     }
     s.gear = { ...EMPTY_GEAR, ...rawGear };
+    s.roads ??= {};
     for (const v of s.villagers) {
       if (v.hasCoat && !v.equippedBody) {
         v.equippedBody = 'leather_coat';
@@ -208,6 +210,7 @@ export function loadGame(slot: number = activeSlot): boolean {
 
   gridManager.resetGrid();
   for (const b of state.buildings) gridManager.occupyBuilding(b);
+  gridManager.syncRoads(state.roads ?? {});
   for (const n of state.natureNodes) {
     const [w, d] = n.size ?? [1, 1];
     gridManager.occupyRect(n.gridX, n.gridZ, w, d, n.type, n.id, n.type === 'berry');

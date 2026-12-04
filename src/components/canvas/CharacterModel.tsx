@@ -20,6 +20,10 @@ export type Pose =
   | 'idle'
   | 'walk'
   | 'work'
+  | 'chop'
+  | 'farm'
+  | 'forage'
+  | 'sew'
   | 'attack'
   | 'heavy_attack'
   | 'shield'
@@ -65,20 +69,49 @@ const poseAngles = (pose: Pose, bow: boolean, t: number): Angles => {
     return { armL: -1.15, armR: -1.15, legL: s * 0.5, legR: -s * 0.5 };
   }
   if (pose === 'eat') {
-    const spoon = Math.sin(t * 5) * 0.35;
-    return { armL: -0.75, armR: -1.15 + spoon, legL: -1.5, legR: -1.5 };
+    // Left arm cradles soup bowl; right arm scoops to mouth then pauses to chew
+    const cycle = ((t % 2.2) + 2.2) % 2.2;
+    const scoop = cycle < 0.75 ? Math.sin((cycle / 0.75) * Math.PI) * 0.58 : 0;
+    return { armL: -0.95, armR: -0.92 - scoop, legL: -1.5, legR: -1.5 };
   }
   if (pose === 'heal') {
-    const mix = Math.sin(t * 6) * 0.25;
-    return { armL: -0.95 + mix, armR: -0.95 - mix, legL: 0, legR: 0 };
+    const mix = Math.sin(t * 7) * 0.28;
+    return { armL: -0.95 + mix, armR: -1.05 - mix, legL: 0, legR: 0 };
+  }
+  if (pose === 'chop') {
+    // Heavy overhead axe/pickaxe/hammer strike
+    const swing = Math.sin(t * 11);
+    return { armL: -0.45 + swing * 0.35, armR: -1.42 + swing * 1.05, legL: 0.14, legR: -0.14 };
+  }
+  if (pose === 'farm') {
+    // Rhythmic hoeing motion
+    const hoe = Math.sin(t * 7.5);
+    return { armL: -0.95 + hoe * 0.42, armR: -1.15 + hoe * 0.52, legL: 0.12, legR: -0.12 };
+  }
+  if (pose === 'forage') {
+    // Crouching forward, plucking herbs/berries/mushrooms with both hands
+    const pluck = Math.sin(t * 8.5) * 0.32;
+    return { armL: -1.05 + pluck, armR: -1.05 - pluck, legL: -0.22, legR: -0.22 };
+  }
+  if (pose === 'sew') {
+    // Quick alternating tailoring/stitching motion
+    const stitch = Math.sin(t * 14);
+    return { armL: -0.88 + stitch * 0.22, armR: -0.95 - stitch * 0.28, legL: 0, legR: 0 };
   }
   if (pose === 'sit') {
     const breathe = Math.sin(t * 1.6) * 0.03;
     return { armL: -0.7 + breathe, armR: -0.7 - breathe, legL: -1.5, legR: -1.5 };
   }
   if (pose === 'sleep') {
-    const breathe = Math.sin(t * 1.3) * 0.03;
-    return { armL: 0.12 + breathe, armR: -0.12 - breathe, legL: 0, legR: 0 };
+    // Cozy sleeping pose: gently curled arms & slightly bent knees with slow breathing
+    const breathe = Math.sin(t * 1.45) * 0.05;
+    const shift = Math.sin(t * 0.42) * 0.08;
+    return {
+      armL: -0.35 + breathe,
+      armR: -0.58 - breathe,
+      legL: -0.24 + shift,
+      legR: -0.10 - shift,
+    };
   }
   if (pose === 'shield') {
     // Left arm raises tower shield forward; right arm thrusts short sword
@@ -103,10 +136,17 @@ const poseAngles = (pose: Pose, bow: boolean, t: number): Angles => {
   return { armL: breathe, armR: -breathe, legL: 0, legR: 0 };
 };
 
-/** Where the whole body goes for a resting pose: [tilt, height, forward shift]. */
-const restTransform = (pose: Pose): [number, number, number] => {
-  if (pose === 'sleep') return [-Math.PI / 2, 0.19, 0.2];
-  if (pose === 'sit' || pose === 'eat') return [0, -0.26, -0.25];
+/** Where the whole body goes for a resting or leaning pose: [tilt, height, forward shift]. */
+const restTransform = (pose: Pose, t: number): [number, number, number] => {
+  if (pose === 'sleep') {
+    const chestRise = Math.sin(t * 1.45) * 0.014;
+    return [-Math.PI / 2, 0.19 + chestRise, 0.2];
+  }
+  if (pose === 'eat') return [0.04, -0.26, -0.25];
+  if (pose === 'sit') return [0, -0.26, -0.25];
+  if (pose === 'forage') return [0.24, -0.06, 0.04];
+  if (pose === 'farm') return [0.14 + Math.sin(t * 7.5) * 0.06, -0.02, 0.02];
+  if (pose === 'chop') return [0.08 + Math.sin(t * 11) * 0.07, 0, 0];
   return [0, 0, 0];
 };
 
@@ -171,16 +211,23 @@ export const CharacterModel: React.FC<{
 
     const group = body.current;
     if (group) {
-      const [tilt, height, shift] = restTransform(pose);
+      const [tilt, height, shift] = restTransform(pose, time.current);
       const isMoving = pose === 'walk' || pose === 'carry' || pose === 'push_cart';
       const bounce = isMoving ? Math.abs(Math.sin(time.current * 10)) * 0.045 : 0;
-      const sway = isMoving ? Math.sin(time.current * 10) * 0.04 : 0;
+      const sway = isMoving
+        ? Math.sin(time.current * 10) * 0.04
+        : pose === 'sleep'
+          ? 0.20 + Math.sin(time.current * 0.42) * 0.09
+          : 0;
       const recoilTilt = hitRecoil.current * -0.25;
       const ease = 1 - Math.exp(-delta * 8);
       group.rotation.x += (tilt + recoilTilt - group.rotation.x) * ease;
       group.rotation.z += (sway - group.rotation.z) * ease;
       group.position.y += (height + bounce - group.position.y) * ease;
       group.position.z += (shift - group.position.z) * ease;
+      // Subtle chest breathing expansion while sleeping
+      const breathScale = pose === 'sleep' ? 1 + Math.sin(time.current * 1.45) * 0.028 : 1;
+      group.scale.y += (breathScale - group.scale.y) * ease;
     }
   });
 

@@ -21,6 +21,7 @@ import {
   ProjectileEntity,
   Resources,
   ResourceType,
+  RoadType,
   Season,
   VillagerEntity,
   WandererEntity,
@@ -95,6 +96,7 @@ export interface GameState {
   fireLit: boolean;
   carcasses: CarcassEntity[];
   gear: GearStock;
+  roads: Record<string, RoadType>;
   projectiles: ProjectileEntity[];
   priorityNatureIds: string[];
   gridVersion: number;
@@ -119,6 +121,7 @@ export interface GameState {
   toggleConstruction: (buildingId: string) => void;
   upgradeBuilding: (buildingId: string) => { ok: boolean; reason?: string };
   demolishBuilding: (buildingId: string) => { ok: boolean; reason?: string };
+  paintRoad: (gx: number, gz: number, mode: RoadType | 'erase') => { ok: boolean; reason?: string };
   harvestNatureNode: (nodeId: string) => void;
   extractFromNatureNode: (
     nodeId: string,
@@ -209,6 +212,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   fireLit: true,
   carcasses: [],
   gear: { ...EMPTY_GEAR },
+  roads: {},
   projectiles: [],
   priorityNatureIds: [],
   gridVersion: 0,
@@ -287,6 +291,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       fireLit: true,
       carcasses: [],
       gear: { ...EMPTY_GEAR },
+      roads: {},
       projectiles: [],
       priorityNatureIds: [],
       gridVersion: get().gridVersion + 1,
@@ -405,9 +410,26 @@ export const useGameStore = create<GameState>((set, get) => ({
     };
 
     gridManager.occupyBuilding(newBuilding);
+    // Auto-clear any roads underneath the newly placed building footprint
+    let nextRoads = state.roads;
+    let roadsChanged = false;
+    for (let dz = 0; dz < newBuilding.size[1]; dz++) {
+      for (let dx = 0; dx < newBuilding.size[0]; dx++) {
+        const key = `${gridX + dx},${gridZ + dz}`;
+        if (nextRoads[key]) {
+          if (!roadsChanged) {
+            nextRoads = { ...nextRoads };
+            roadsChanged = true;
+          }
+          delete nextRoads[key];
+          gridManager.setRoad(gridX + dx, gridZ + dz, null);
+        }
+      }
+    }
 
     set({
       buildings: [...state.buildings, newBuilding],
+      ...(roadsChanged ? { roads: nextRoads } : {}),
       gridVersion: state.gridVersion + 1,
       ...(isCampfire ? { gameSpeed: 1 as const } : {}),
     });
@@ -556,6 +578,51 @@ export const useGameStore = create<GameState>((set, get) => ({
     return { ok: true };
   },
 
+  paintRoad: (gx, gz, mode) => {
+    const state = get();
+    if (!gridManager.isInBounds(gx, gz)) return { ok: false };
+    const key = `${gx},${gz}`;
+    const current = state.roads[key];
+
+    if (mode === 'erase') {
+      if (!current) return { ok: false };
+      const next = { ...state.roads };
+      delete next[key];
+      gridManager.setRoad(gx, gz, null);
+      set({ roads: next, gridVersion: state.gridVersion + 1 });
+      return { ok: true };
+    }
+
+    const cell = gridManager.getCell(gx, gz);
+    if (!cell || !cell.walkable || cell.occupantType !== 'empty') {
+      return { ok: false };
+    }
+    if (current === mode) return { ok: false };
+
+    if (mode === 'stone') {
+      const hasQuarry = state.buildings.some((b) => b.type === 'quarry' && b.isConstructed);
+      if (!hasQuarry) return { ok: false, reason: 'ຕ້ອງສ້າງໂຮງຂຸດຫີນກ່ອນ ຈຶ່ງປູທາງຫີນໄດ້!' };
+      if (state.resources.stone < 1) {
+        return { ok: false, reason: 'ຫີນບໍ່ພໍ (ຕ້ອງການ 1 ຫີນ/ຊ່ອງ)!' };
+      }
+      gridManager.setRoad(gx, gz, 'stone');
+      set({
+        roads: { ...state.roads, [key]: 'stone' },
+        resources: { ...state.resources, stone: state.resources.stone - 1 },
+        gridVersion: state.gridVersion + 1,
+      });
+      return { ok: true };
+    }
+
+    gridManager.setRoad(gx, gz, 'dirt');
+    set({
+      roads: { ...state.roads, [key]: 'dirt' },
+      gridVersion: state.gridVersion + 1,
+    });
+    return { ok: true };
+  },
+
+
   demolishBuilding: (buildingId) => {
     const state = get();
     const building = state.buildings.find((b) => b.id === buildingId);
@@ -588,6 +655,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     return { ok: true };
   },
+
 
   harvestNatureNode: (nodeId) => {
     const state = get();
@@ -783,6 +851,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     return { ok: true };
   },
 
+
   assignResident: (buildingId, villagerId) => {
     const state = get();
     const building = state.buildings.find((b) => b.id === buildingId);
@@ -806,6 +875,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }));
     return { ok: true };
   },
+
 
   removeResident: (villagerId) => {
     set((s) => ({
@@ -847,6 +917,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }));
     return { ok: true };
   },
+
 
   releaseWorker: (villagerId) => {
     get().setVillagerJob(villagerId, 'laborer');
@@ -953,6 +1024,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
     return { ok: true };
   },
+
 
   unequipSlot: (villagerId, slot) => {
     const state = get();

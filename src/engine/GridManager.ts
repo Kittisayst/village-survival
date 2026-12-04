@@ -4,11 +4,17 @@ import {
   CellOccupantType,
   GridCell,
   NatureNodeEntity,
+  RoadType,
 } from '../types/game.types';
 
 export const GRID_SIZE = 50; // 50x50 cells (from 0 to 49)
 // An enemy walks up to this many extra cells to an opening before breaking a wall instead
 const ENEMY_WALL_COST = 30;
+// Tile codes for EasyStar: 0 = grass, 1 = blocked/wall, 2 = dirt road, 3 = stone road
+const TILE_GRASS = 0;
+const TILE_BLOCKED = 1;
+const TILE_DIRT_ROAD = 2;
+const TILE_STONE_ROAD = 3;
 type StepMode = 'enemy' | 'villager';
 
 export class GridManager {
@@ -23,13 +29,19 @@ export class GridManager {
 
   constructor() {
     // 4-directional on purpose: moving between side-by-side cells can never slip past a corner
-    this.stepFinders.enemy.setAcceptableTiles([0, 1]);
-    this.stepFinders.enemy.setTileCost(1, ENEMY_WALL_COST);
+    this.stepFinders.enemy.setAcceptableTiles([TILE_GRASS, TILE_BLOCKED]);
+    this.stepFinders.enemy.setTileCost(TILE_BLOCKED, ENEMY_WALL_COST);
     this.stepFinders.enemy.enableSync();
-    this.stepFinders.villager.setAcceptableTiles([0]);
+    this.stepFinders.villager.setAcceptableTiles([TILE_GRASS, TILE_DIRT_ROAD, TILE_STONE_ROAD]);
+    this.stepFinders.villager.setTileCost(TILE_GRASS, 10);
+    this.stepFinders.villager.setTileCost(TILE_DIRT_ROAD, 6);
+    this.stepFinders.villager.setTileCost(TILE_STONE_ROAD, 4);
     this.stepFinders.villager.enableSync();
     this.easystar = new EasyStar.js();
-    this.easystar.setAcceptableTiles([0]);
+    this.easystar.setAcceptableTiles([TILE_GRASS, TILE_DIRT_ROAD, TILE_STONE_ROAD]);
+    this.easystar.setTileCost(TILE_GRASS, 10);
+    this.easystar.setTileCost(TILE_DIRT_ROAD, 6);
+    this.easystar.setTileCost(TILE_STONE_ROAD, 4);
     this.easystar.enableDiagonals();
     this.easystar.disableCornerCutting();
     this.easystar.enableSync();
@@ -251,8 +263,44 @@ export class GridManager {
     this.occupyRect(gridX, gridZ, width, depth, 'empty', undefined, true);
   }
 
+  public setRoad(gx: number, gz: number, road: RoadType | null): void {
+    const cell = this.getCell(gx, gz);
+    if (!cell) return;
+    cell.road = road ?? undefined;
+    this.syncPathfinderGrid();
+  }
+
+  public syncRoads(roads: Record<string, RoadType>): void {
+    for (let z = 0; z < this.size; z++) {
+      for (let x = 0; x < this.size; x++) {
+        this.cells[z][x].road = roads[`${x},${z}`];
+      }
+    }
+    this.syncPathfinderGrid();
+  }
+
+  public getRoad(gx: number, gz: number): RoadType | undefined {
+    return this.getCell(gx, gz)?.road;
+  }
+
+  /** Speed multiplier for villagers walking on roads: +25% dirt, +45% stone. */
+  public getRoadSpeedMultiplier(worldX: number, worldZ: number): number {
+    const [gx, gz] = this.worldToGrid(worldX, worldZ);
+    const road = this.cells[gz]?.[gx]?.road;
+    if (road === 'stone') return 1.45;
+    if (road === 'dirt') return 1.25;
+    return 1.0;
+  }
+
   public getWalkableMatrix(): number[][] {
-    return this.cells.map((row) => row.map((cell) => (cell.walkable ? 0 : 1)));
+    return this.cells.map((row) =>
+      row.map((cell) => {
+        if (!cell.walkable) return TILE_BLOCKED;
+        if (cell.road === 'stone') return TILE_STONE_ROAD;
+        if (cell.road === 'dirt') return TILE_DIRT_ROAD;
+        return TILE_GRASS;
+      })
+    );
   }
 
   /**

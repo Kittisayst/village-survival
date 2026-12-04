@@ -4,6 +4,7 @@ import { OrbitControls, Sky } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Terrain } from './Terrain';
+import { WorldSurroundings } from './WorldSurroundings';
 import { NatureLayer } from './NatureLayer';
 import { BuildingLayer } from './BuildingLayer';
 import { UnitLayer } from './UnitLayer';
@@ -173,10 +174,10 @@ export const GameScene: React.FC = () => {
     >
       <Canvas
         shadows
-        camera={{ position: [0, 22, 22], fov: 45, near: 0.5, far: 200 }}
+        camera={{ position: [0, 22, 22], fov: 45, near: 0.5, far: 380 }}
       >
-        <color attach="background" args={['#0f172a']} />
-        <fog attach="fog" args={['#0f172a', 45, 95]} />
+        <color attach="background" args={['#1e293b']} />
+        <fog attach="fog" args={['#7da2b8', 75, 220]} />
 
         <Sky sunPosition={[30, 40, 20]} turbidity={0.4} rayleigh={0.5} />
 
@@ -185,6 +186,7 @@ export const GameScene: React.FC = () => {
 
         {/* 3D World Layers */}
         <Terrain />
+        <WorldSurroundings />
         <NatureLayer />
         <BuildingLayer />
         <UnitLayer />

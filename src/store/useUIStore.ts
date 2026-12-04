@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import type { GuideView } from '../data/guide';
-import { BuildingCategory, BuildingType, JobType } from '../types/game.types';
+import { BuildingCategory, BuildingType, JobType, RoadType } from '../types/game.types';
+
+export type RoadBrush = RoadType | 'erase' | null;
 
 interface UIState {
   activeBuildCategory: BuildingCategory | null;
   selectedBuildType: BuildingType | null;
+  roadBrush: RoadBrush;
   buildRotation: number; // 0 or 90
   hoveredGridCell: [number, number] | null;
   selectedBuildingId: string | null;
@@ -18,6 +21,7 @@ interface UIState {
   isSettingRallyPoint: boolean;
   isJobPanelOpen: boolean;
   isBuildingsPanelOpen: boolean;
+  isVoicesOpen: boolean;
   isBuildOpen: boolean;
   isQuestOpen: boolean;
   screen: 'title' | 'slots' | 'game';
@@ -42,6 +46,7 @@ interface UIState {
 
   setActiveBuildCategory: (cat: BuildingCategory | null) => void;
   selectBuildType: (type: BuildingType | null) => void;
+  setRoadBrush: (brush: RoadBrush) => void;
   /** Turns the building being placed; defaults to a quarter turn clockwise. */
   rotateBuildPreview: (degrees?: number) => void;
   /** Where the building will go once confirmed. */
@@ -54,6 +59,7 @@ interface UIState {
   setSettingRallyPoint: (active: boolean) => void;
   toggleJobPanel: () => void;
   toggleBuildingsPanel: () => void;
+  toggleVoices: () => void;
   toggleBuild: () => void;
   toggleQuests: () => void;
   setScreen: (screen: UIState['screen']) => void;
@@ -88,6 +94,7 @@ let notificationId = 0;
 export const useUIStore = create<UIState>((set, get) => ({
   activeBuildCategory: 'housing',
   selectedBuildType: null,
+  roadBrush: null,
   buildRotation: 0,
   hoveredGridCell: null,
   selectedBuildingId: null,
@@ -99,6 +106,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isSettingRallyPoint: false,
   isJobPanelOpen: false,
   isBuildingsPanelOpen: false,
+  isVoicesOpen: false,
   isBuildOpen: false,
   isQuestOpen: false,
   guideEnabled: loadGuideEnabled(),
@@ -127,6 +135,7 @@ export const useUIStore = create<UIState>((set, get) => ({
           isBuildOpen: false,
           isJobPanelOpen: false,
           isBuildingsPanelOpen: false,
+          isVoicesOpen: false,
           selectedBuildType: null,
           selectedBuildingId: null,
           selectedNatureId: null,
@@ -144,6 +153,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       isQuestOpen: false,
       isJobPanelOpen: false,
       isBuildingsPanelOpen: false,
+      isVoicesOpen: false,
       selectedBuildType: null,
       pinnedCell: null,
       selectedBuildingId: null,
@@ -167,12 +177,26 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectBuildType: (type) =>
     set({
       selectedBuildType: type,
+      roadBrush: null,
       pinnedCell: null,
       isSettingRallyPoint: false,
       selectedBuildingId: null,
       selectedNatureId: null,
       selectedVillagerId: null,
       selectedEnemyId: null,
+    }),
+
+  setRoadBrush: (brush) =>
+    set({
+      roadBrush: brush,
+      selectedBuildType: null,
+      pinnedCell: null,
+      isSettingRallyPoint: false,
+      selectedBuildingId: null,
+      selectedNatureId: null,
+      selectedVillagerId: null,
+      selectedEnemyId: null,
+      ...(brush ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
     }),
 
   pinnedCell: null,
@@ -194,7 +218,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
     }),
 
   selectNature: (id) =>
@@ -207,7 +231,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
     }),
 
   selectVillager: (id) =>
@@ -220,7 +244,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
     })),
 
   selectEnemy: (id) =>
@@ -233,7 +257,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedVillagerId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false } : {}),
+      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
     }),
 
   setSettingRallyPoint: (active) =>
@@ -250,6 +274,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         : {
           isJobPanelOpen: true,
           isBuildingsPanelOpen: false,
+          isVoicesOpen: false,
           isBuildOpen: false,
           isQuestOpen: false,
           selectedBuildType: null,
@@ -268,6 +293,27 @@ export const useUIStore = create<UIState>((set, get) => ({
         ? { isBuildingsPanelOpen: false }
         : {
           isBuildingsPanelOpen: true,
+          isJobPanelOpen: false,
+          isVoicesOpen: false,
+          isBuildOpen: false,
+          isQuestOpen: false,
+          selectedBuildType: null,
+          selectedBuildingId: null,
+          previousBuildingId: null,
+          returnToJobPanel: false,
+          selectedNatureId: null,
+          selectedVillagerId: null,
+          selectedEnemyId: null,
+        }
+    ),
+
+  toggleVoices: () =>
+    set((state) =>
+      state.isVoicesOpen
+        ? { isVoicesOpen: false }
+        : {
+          isVoicesOpen: true,
+          isBuildingsPanelOpen: false,
           isJobPanelOpen: false,
           isBuildOpen: false,
           isQuestOpen: false,
@@ -291,6 +337,7 @@ export const useUIStore = create<UIState>((set, get) => ({
           isQuestOpen: false,
           isJobPanelOpen: false,
           isBuildingsPanelOpen: false,
+          isVoicesOpen: false,
           selectedBuildingId: null,
           selectedNatureId: null,
           selectedVillagerId: null,

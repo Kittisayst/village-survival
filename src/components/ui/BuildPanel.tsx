@@ -20,9 +20,13 @@ export const BuildPanel: React.FC = () => {
   const toggleBuild = useUIStore((s) => s.toggleBuild);
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
+  const roadBrush = useUIStore((s) => s.roadBrush);
+  const setRoadBrush = useUIStore((s) => s.setRoadBrush);
   const buildings = useGameStore((s) => s.buildings);
+  const stone = useGameStore((s) => s.resources.stone);
   const questsDone = useGameStore((s) => s.questsDone);
   const target = useUIStore((s) => s.guide?.target);
+  const hasQuarry = buildings.some((b) => b.type === 'quarry' && b.isConstructed);
 
   // Before the village is founded the campfire is the only thing that can be built
   const founded = isFounded(buildings);
@@ -64,6 +68,58 @@ export const BuildPanel: React.FC = () => {
           <span className="w-8" />
         )}
       </header>
+
+      {founded && (
+        <div className="px-2.5 py-2 border-b border-white/15 bg-black/30 space-y-1.5">
+          <div className="text-[11px] font-semibold text-amber-200 flex items-center justify-between">
+            <span>🛤️ ທາງຍ່າງ (ຄລິກ/ລາກເພື່ອປູ)</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRoadBrush(roadBrush === 'dirt' ? null : 'dirt')}
+              className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                roadBrush === 'dirt'
+                  ? 'bg-amber-600 border-amber-300 text-white'
+                  : 'bg-white/8 border-white/15 text-amber-100 hover:bg-white/15'
+              }`}
+            >
+              <div>ທາງດິນ</div>
+              <div className="text-[9px] text-amber-200/90 font-normal">ຟຣີ • +25%</div>
+            </button>
+            <button
+              type="button"
+              disabled={!hasQuarry}
+              onClick={() => setRoadBrush(roadBrush === 'stone' ? null : 'stone')}
+              title={hasQuarry ? `ປູທາງຫີນ (ມີຫີນ ${Math.floor(stone)})` : 'ຕ້ອງສ້າງໂຮງຂຸດຫີນກ່ອນ'}
+              className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                !hasQuarry
+                  ? 'bg-white/5 border-transparent opacity-45 cursor-not-allowed'
+                  : roadBrush === 'stone'
+                  ? 'bg-slate-600 border-slate-200 text-white cursor-pointer'
+                  : 'bg-white/8 border-white/15 text-slate-100 hover:bg-white/15 cursor-pointer'
+              }`}
+            >
+              <div>ທາງຫີນ</div>
+              <div className="text-[9px] text-slate-300 font-normal">
+                {hasQuarry ? '1 ຫີນ • +45%' : 'ຕ້ອງມີໂຮງຫີນ'}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoadBrush(roadBrush === 'erase' ? null : 'erase')}
+              className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                roadBrush === 'erase'
+                  ? 'bg-rose-600 border-rose-300 text-white'
+                  : 'bg-white/8 border-white/15 text-rose-200 hover:bg-white/15'
+              }`}
+            >
+              <div>ລົບທາງ</div>
+              <div className="text-[9px] text-rose-200/80 font-normal">ລົບຊ່ອງ</div>
+            </button>
+          </div>
+        </div>
+      )}
 
       <ul className="overflow-y-auto p-2 space-y-2">
         {options.map((b) => {
