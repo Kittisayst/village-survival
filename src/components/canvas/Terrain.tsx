@@ -19,6 +19,7 @@ import {
 import { Season } from '../../types/game.types';
 import { buildingUrl, modelUrl, useModelClone } from './GltfModel';
 import { getGameTexture } from '../../utils/textures';
+import { useMobileLayout } from '../../hooks/useMobile';
 import { useGLTF } from '@react-three/drei';
 import { confirmPlacement } from '../ui/confirmPlacement';
 
@@ -88,6 +89,10 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
   const mapId = useGameStore((s) => s.mapId);
   const buildings = useGameStore((s) => s.buildings);
   const roads = useGameStore((s) => s.roads);
+  const { isCompact, isTouch } = useMobileLayout();
+  const isMobileGpu = isCompact || isTouch;
+  const maxTufts = isMobileGpu ? 850 : 1500;
+  const maxFlowers = isMobileGpu ? 120 : 240;
   const tuftRef = useRef<THREE.InstancedMesh>(null);
   const flowerRef = useRef<THREE.InstancedMesh>(null);
 
@@ -131,27 +136,39 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
     [tuftGeo, flowerGeo]
   );
 
-  // Pre-generate deterministic meadow scatter points (filtered out under buildings)
+  // Pre-generate deterministic meadow scatter points with O(1) occupied-cell lookup (smooth road painting!)
   const { tufts, flowers } = useMemo(() => {
     const rand = mulberry32(42077);
     const halfW = GRID_WIDTH / 2 - 0.8;
     const halfH = GRID_HEIGHT / 2 - 0.8;
+
+    const occupied = new Set<number>();
+    for (const b of buildings) {
+      const [bw, bd] = b.size;
+      for (let dx = -1; dx <= bw; dx++) {
+        for (let dz = -1; dz <= bd; dz++) {
+          const cx = b.gridX + dx;
+          const cz = b.gridZ + dz;
+          if (cx >= 0 && cx < GRID_WIDTH && cz >= 0 && cz < GRID_HEIGHT) {
+            occupied.add(cz * GRID_WIDTH + cx);
+          }
+        }
+      }
+    }
+
     const isBlocked = (wx: number, wz: number) => {
       const [gx, gz] = gridManager.worldToGrid(wx, wz);
+      if (occupied.has(gz * GRID_WIDTH + gx)) return true;
+      if (roads[`${gx},${gz}`]) return true;
       if (gridManager.isWaterCell(gx, gz) || (mapId === 'twin_banks' && innerRiverGroundY(wx, wz) < -0.15)) {
         return true;
       }
-      if (roads[`${gx},${gz}`]) return true;
-      return buildings.some((b) => {
-        const [cx, cz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
-        return (
-          Math.abs(wx - cx) < b.size[0] / 2 + 0.35 && Math.abs(wz - cz) < b.size[1] / 2 + 0.35
-        );
-      });
+      return false;
     };
 
     const tList: Array<{ x: number; z: number; rot: number; s: number; shade: number }> = [];
-    for (let i = 0; i < 2400; i++) {
+    const totalAttempts = isMobileGpu ? 1300 : 2400;
+    for (let i = 0; i < totalAttempts && tList.length < maxTufts; i++) {
       const x = (rand() - 0.5) * halfW * 2;
       const z = (rand() - 0.5) * halfH * 2;
       if (isBlocked(x, z)) continue;
@@ -165,14 +182,15 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
     }
 
     const fList: Array<{ x: number; z: number; s: number; idx: number }> = [];
-    for (let i = 0; i < 340; i++) {
+    const flowerAttempts = isMobileGpu ? 180 : 340;
+    for (let i = 0; i < flowerAttempts && fList.length < maxFlowers; i++) {
       const x = (rand() - 0.5) * halfW * 2;
       const z = (rand() - 0.5) * halfH * 2;
       if (isBlocked(x, z)) continue;
       fList.push({ x, z, s: 0.7 + rand() * 0.7, idx: i });
     }
     return { tufts: tList, flowers: fList };
-  }, [mapId, buildings, roads]);
+  }, [mapId, buildings, roads, isMobileGpu, maxTufts, maxFlowers]);
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
@@ -575,6 +593,8 @@ export const Terrain: React.FC = () => {
   }, [selectedBuildType, natureNodes]);
 
   const mapId = useGameStore((s) => s.mapId);
+  const { isCompact, isTouch } = useMobileLayout();
+  const isMobileGpu = isCompact || isTouch;
   const meadowMat = useMemo(() => {
     const cfg = SEASON_MEADOW_MATERIAL[season];
     const landMap = getGameTexture(cfg.key, Math.round(GRID_WIDTH / 5.5), Math.round(GRID_HEIGHT / 5.5));
@@ -612,8 +632,8 @@ export const Terrain: React.FC = () => {
 
   // Carved playable 104x50 meadow geometry: flat y=0 on Map 1 & Map 2, recessed 3D riverbed along the center river
   const meadowGeo = useMemo(() => {
-    const segX = mapId === 'twin_banks' ? 208 : 2;
-    const segZ = mapId === 'twin_banks' ? 100 : 2;
+    const segX = mapId === 'twin_banks' ? (isMobileGpu ? 136 : 208) : 2;
+    const segZ = mapId === 'twin_banks' ? (isMobileGpu ? 68 : 100) : 2;
     const geo = new THREE.PlaneGeometry(GRID_WIDTH, GRID_HEIGHT, segX, segZ);
     geo.rotateX(-Math.PI / 2);
 
@@ -647,7 +667,7 @@ export const Terrain: React.FC = () => {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     return geo;
-  }, [mapId, season]);
+  }, [mapId, season, isMobileGpu]);
   useEffect(() => () => meadowGeo.dispose(), [meadowGeo]);
 
   return (

@@ -41,12 +41,28 @@ const NIGHTFALL = 19 / 24;
 const PROWL = ANIMAL_HOUR / 24;
 
 export class SeasonManager {
+  private liveTime = 0.25;
+  private lastPublishedTime = 0.25;
+  private publishAcc = 0;
+
+  /** Smooth 60fps time-of-day for 3D sun/window shaders without triggering 60Hz React renders. */
+  public getLiveTimeOfDay(): number {
+    const storeTime = useGameStore.getState().timeOfDay;
+    // Detect external resets (initNewGame, loadGame, debug skip)
+    if (Math.abs(storeTime - this.lastPublishedTime) > 0.002) {
+      this.liveTime = storeTime;
+      this.lastPublishedTime = storeTime;
+    }
+    return this.liveTime;
+  }
+
   public update(delta: number): void {
     const state = useGameStore.getState();
     if (state.gameSpeed === 0) return;
 
     const dt = Math.min(delta, 0.1) * state.gameSpeed;
-    let nextTime = state.timeOfDay + dt / SECONDS_PER_DAY;
+    const prevTime = this.getLiveTimeOfDay();
+    let nextTime = prevTime + dt / SECONDS_PER_DAY;
     let nextDay = state.day;
     let nextYear = state.year;
     let dayChanged = false;
@@ -69,13 +85,33 @@ export class SeasonManager {
     const diurnalOffset = Math.sin((nextTime - 0.25) * Math.PI * 2) * 5;
     const nextTemp = Math.round(SEASON_BASE_TEMP[nextSeason] + diurnalOffset);
 
-    useGameStore.setState({
-      timeOfDay: nextTime,
-      day: nextDay,
-      year: nextYear,
-      season: nextSeason,
-      temperature: nextTemp,
-    });
+    this.liveTime = nextTime;
+    this.publishAcc += delta;
+    const hourChanged = Math.floor(prevTime * 24) !== Math.floor(nextTime * 24);
+    const crossedThreshold =
+      (prevTime < DAWN && nextTime >= DAWN) ||
+      (prevTime < NIGHTFALL && nextTime >= NIGHTFALL) ||
+      (prevTime < PROWL && nextTime >= PROWL);
+
+    // Publish to Zustand at ~2Hz (or immediately on day/hour/temp/threshold change) instead of 60Hz
+    if (
+      dayChanged ||
+      seasonChanged ||
+      hourChanged ||
+      crossedThreshold ||
+      nextTemp !== state.temperature ||
+      this.publishAcc >= 0.5
+    ) {
+      this.publishAcc = 0;
+      this.lastPublishedTime = nextTime;
+      useGameStore.setState({
+        timeOfDay: nextTime,
+        day: nextDay,
+        year: nextYear,
+        season: nextSeason,
+        temperature: nextTemp,
+      });
+    }
 
     // Carcasses left too long are gone
     const now = (nextYear - 1) * DAYS_PER_YEAR + nextDay + nextTime;
@@ -93,7 +129,7 @@ export class SeasonManager {
     }
 
     // Late at night the beasts come out
-    const prowling = state.timeOfDay < PROWL && nextTime >= PROWL;
+    const prowling = prevTime < PROWL && nextTime >= PROWL;
     if (prowling) {
       if (bearDay && isFounded(state.buildings)) combatSystem.sendFirstBear();
       combatSystem.onAnimalHour(nextYear, nextDay, nextSeason);
@@ -101,7 +137,7 @@ export class SeasonManager {
 
     // At dawn, relight the fire visually if there is firewood on hand
     if (
-      state.timeOfDay < DAWN &&
+      prevTime < DAWN &&
       nextTime >= DAWN &&
       !state.fireLit &&
       state.resources.firewood > 0 &&
@@ -111,7 +147,7 @@ export class SeasonManager {
     }
 
     // As night falls the village fire takes firewood (or coal as 1:3 winter backup!)
-    if (state.timeOfDay < NIGHTFALL && nextTime >= NIGHTFALL && isFounded(state.buildings)) {
+    if (prevTime < NIGHTFALL && nextTime >= NIGHTFALL && isFounded(state.buildings)) {
       const need = nightBurn(nextSeason);
       const current = useGameStore.getState();
       let fireLit = false;

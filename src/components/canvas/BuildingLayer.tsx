@@ -1,12 +1,13 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useCallback, useMemo } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Html, useGLTF } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
-import { homeCapacity, needsHouse, residentsOf } from '../../data/housing';
+import { homeCapacity, needsHouse } from '../../data/housing';
 import { gridManager } from '../../engine/GridManager';
+import { seasonManager } from '../../engine/SeasonManager';
 import { BuildingEntity, BuildingType, Season } from '../../types/game.types';
 import { deliveryPercent, materialsComplete } from '../../data/construction';
 import { CampfireModel } from './CampfireModel';
@@ -68,7 +69,7 @@ const windowSpillMaterial = makeWindowSpillMaterial();
 /** Updates shared window emissive + soft ground light spill once per frame (O(1) cost). */
 const NightWindowGlowController: React.FC = () => {
   useFrame(({ clock }) => {
-    const timeOfDay = useGameStore.getState().timeOfDay;
+    const timeOfDay = seasonManager.getLiveTimeOfDay();
     const night = nightGlowFactor(timeOfDay);
     const flicker = 1 + Math.sin(clock.getElapsedTime() * 5.2) * 0.05;
     nightWindowMaterial.emissiveIntensity = (0.06 + night * 1.65) * flicker;
@@ -139,13 +140,57 @@ const CampfireMesh: React.FC<{ lit: boolean }> = ({ lit: built }) => {
   );
 };
 
-BUILDING_LIST.filter((config) => config.type !== 'campfire' && config.type !== 'bridge').forEach((config) =>
-  config.levels.forEach(({ level }) => useGLTF.preload(buildingUrl(config.type, level)))
-);
+// Preload starter models immediately, then drip-feed remaining building levels during browser idle time
+// (prevents 85+ concurrent HTTP requests & main-thread parse stalls on startup / GitHub Pages)
 useGLTF.preload(SCAFFOLD_URL);
+['house', 'woodcutter', 'forager_hut', 'farm', 'town_hall'].forEach((type) =>
+  useGLTF.preload(buildingUrl(type, 1))
+);
+if (typeof window !== 'undefined') {
+  const deferredUrls: string[] = [];
+  for (const config of BUILDING_LIST) {
+    if (config.type === 'campfire' || config.type === 'bridge') continue;
+    for (const { level } of config.levels) {
+      deferredUrls.push(buildingUrl(config.type, level));
+    }
+  }
+  let idx = 0;
+  const preloadNextBatch = () => {
+    const batchEnd = Math.min(idx + 3, deferredUrls.length);
+    for (; idx < batchEnd; idx++) {
+      useGLTF.preload(deferredUrls[idx]);
+    }
+    if (idx < deferredUrls.length) {
+      const ric = (
+        window as Window & {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+        }
+      ).requestIdleCallback;
+      if (ric) {
+        ric(preloadNextBatch, { timeout: 2500 });
+      } else {
+        globalThis.setTimeout(preloadNextBatch, 600);
+      }
+    }
+  };
+  window.setTimeout(preloadNextBatch, 1800);
+}
+
+// Shared BridgeMesh geometries (reused across all bridge tiles so 20 bridge tiles don't duplicate 260 geometries)
+const BRIDGE_GEOS = {
+  stonePiling: new THREE.CylinderGeometry(0.11, 0.14, 2.35, 6),
+  woodPiling: new THREE.CylinderGeometry(0.075, 0.09, 2.35, 6),
+  brace: new THREE.BoxGeometry(0.88, 0.08, 0.08),
+  stringer: new THREE.BoxGeometry(1.02, 0.08, 0.1),
+  stoneDeck: new THREE.BoxGeometry(1.02, 0.11, 0.96),
+  woodPlank: new THREE.BoxGeometry(0.13, 0.07, 0.94),
+  stoneRail: new THREE.BoxGeometry(1.0, 0.16, 0.1),
+  woodRail: new THREE.BoxGeometry(1.0, 0.06, 0.06),
+  woodPost: new THREE.BoxGeometry(0.06, 0.22, 0.06),
+};
 
 /** Stylized 3D Bridge tile (Lv.1 hand-painted timber planks, Lv.2 cobblestone & masonry stone bridge). */
-const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season }) => {
+const BridgeMesh: React.FC<{ level: number; season: Season }> = React.memo(({ level, season }) => {
   const isStone = level >= 2;
   const woodTex = getGameTexture('wood_planks', 1, 1);
   const stoneDeckTex = getGameTexture('road_stone', 1, 1);
@@ -170,8 +215,12 @@ const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season
         [-0.4, 0.4],
         [0.4, 0.4],
       ].map(([px, pz], idx) => (
-        <mesh key={idx} position={[px, -0.95, pz]} castShadow receiveShadow>
-          <cylinderGeometry args={[isStone ? 0.11 : 0.075, isStone ? 0.14 : 0.09, 2.35, 6]} />
+        <mesh
+          key={idx}
+          geometry={isStone ? BRIDGE_GEOS.stonePiling : BRIDGE_GEOS.woodPiling}
+          position={[px, -0.95, pz]}
+          receiveShadow
+        >
           <meshStandardMaterial
             map={isStone ? stoneMasonryTex : woodTex}
             color={beamColor}
@@ -182,35 +231,29 @@ const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season
       ))}
 
       {/* Underwater/waterline cross-bracing beams between bridge pilings */}
-      <mesh position={[0, -0.42, -0.4]} castShadow>
-        <boxGeometry args={[0.88, 0.08, 0.08]} />
+      <mesh geometry={BRIDGE_GEOS.brace} position={[0, -0.42, -0.4]}>
         <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
       </mesh>
-      <mesh position={[0, -0.42, 0.4]} castShadow>
-        <boxGeometry args={[0.88, 0.08, 0.08]} />
+      <mesh geometry={BRIDGE_GEOS.brace} position={[0, -0.42, 0.4]}>
         <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
       </mesh>
 
       {/* Under-deck support stringers */}
-      <mesh position={[0, 0.12, -0.34]} castShadow>
-        <boxGeometry args={[1.02, 0.08, 0.1]} />
+      <mesh geometry={BRIDGE_GEOS.stringer} position={[0, 0.12, -0.34]}>
         <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
       </mesh>
-      <mesh position={[0, 0.12, 0.34]} castShadow>
-        <boxGeometry args={[1.02, 0.08, 0.1]} />
+      <mesh geometry={BRIDGE_GEOS.stringer} position={[0, 0.12, 0.34]}>
         <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
       </mesh>
 
       {/* Main bridge deck (timber planks or stone cobble slab) */}
       {isStone ? (
-        <mesh position={[0, 0.19, 0]} castShadow receiveShadow>
-          <boxGeometry args={[1.02, 0.11, 0.96]} />
+        <mesh geometry={BRIDGE_GEOS.stoneDeck} position={[0, 0.19, 0]} castShadow receiveShadow>
           <meshStandardMaterial map={stoneDeckTex} color={deckColor} roughness={0.85} flatShading />
         </mesh>
       ) : (
         [-0.38, -0.22, -0.07, 0.08, 0.23, 0.38].map((px, i) => (
-          <mesh key={i} position={[px, 0.18, 0]} castShadow receiveShadow>
-            <boxGeometry args={[0.13, 0.07, 0.94]} />
+          <mesh key={i} geometry={BRIDGE_GEOS.woodPlank} position={[px, 0.18, 0]} castShadow receiveShadow>
             <meshStandardMaterial
               map={woodTex}
               color={i % 2 === 0 ? deckColor : '#d9be9c'}
@@ -223,8 +266,7 @@ const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season
       {/* Low side railings / stone parapets along North & South edges */}
       {[-0.44, 0.44].map((rz, idx) => (
         <group key={idx} position={[0, 0, rz]}>
-          <mesh position={[0, isStone ? 0.32 : 0.36, 0]} castShadow>
-            <boxGeometry args={[1.0, isStone ? 0.16 : 0.06, isStone ? 0.1 : 0.06]} />
+          <mesh geometry={isStone ? BRIDGE_GEOS.stoneRail : BRIDGE_GEOS.woodRail} position={[0, isStone ? 0.32 : 0.36, 0]} castShadow>
             <meshStandardMaterial
               map={isStone ? stoneMasonryTex : woodTex}
               color={railColor}
@@ -233,12 +275,10 @@ const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season
           </mesh>
           {!isStone && (
             <>
-              <mesh position={[-0.38, 0.28, 0]} castShadow>
-                <boxGeometry args={[0.06, 0.22, 0.06]} />
+              <mesh geometry={BRIDGE_GEOS.woodPost} position={[-0.38, 0.28, 0]}>
                 <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
               </mesh>
-              <mesh position={[0.38, 0.28, 0]} castShadow>
-                <boxGeometry args={[0.06, 0.22, 0.06]} />
+              <mesh geometry={BRIDGE_GEOS.woodPost} position={[0.38, 0.28, 0]}>
                 <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
               </mesh>
             </>
@@ -247,7 +287,7 @@ const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season
       ))}
     </group>
   );
-};
+});
 
 /** Winter snow on roofs and fields; crops change colour with the season. */
 const seasonTints = (building: BuildingEntity, season: Season): MaterialTints => {
@@ -292,8 +332,8 @@ const BuildingMesh: React.FC<{
   isUnmannedTower: boolean;
   houseVacancy?: { residents: number; capacity: number; hasHomeless: boolean };
   isSelected: boolean;
-  onSelect: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ building, season, day, isUnmannedTower, houseVacancy, isSelected, onSelect }) => {
+  onSelectId: (id: string, e: ThreeEvent<MouseEvent>) => void;
+}> = React.memo(({ building, season, day, isUnmannedTower, houseVacancy, isSelected, onSelectId }) => {
   const config = BUILDINGS_CONFIG[building.type];
   const [w, d] = building.size;
   const [wx, wz] = gridManager.gridToWorldCenter(building.gridX, building.gridZ, w, d);
@@ -320,7 +360,7 @@ const BuildingMesh: React.FC<{
     ) : null;
 
   return (
-    <group position={[wx, 0, wz]} onClick={onSelect}>
+    <group position={[wx, 0, wz]} onClick={(e) => onSelectId(building.id, e)}>
       {/* Selection Highlight Border */}
       {isSelected && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
@@ -409,7 +449,7 @@ const BuildingMesh: React.FC<{
       )}
     </group>
   );
-};
+});
 
 /** A bouncing pointer over the building the walkthrough wants clicked. */
 const GuideArrow: React.FC<{ building: BuildingEntity; onClick: () => void }> = ({
@@ -438,21 +478,45 @@ const GuideArrow: React.FC<{ building: BuildingEntity; onClick: () => void }> = 
 
 export const BuildingLayer: React.FC = () => {
   const buildings = useGameStore((s) => s.buildings);
-  const villagers = useGameStore((s) => s.villagers);
   const season = useGameStore((s) => s.season);
   const day = useGameStore((s) => s.day);
+  // Subscribe only to a compact occupancy signature so 0.35s villager AI ticks do NOT re-render all 30-60 buildings!
+  const occupancySig = useGameStore((s) => {
+    let sig = '';
+    let homeless = 0;
+    for (const v of s.villagers) {
+      if (v.homeId) sig += `H:${v.homeId};`;
+      if (v.job === 'archer' && v.workplaceId) sig += `A:${v.workplaceId};`;
+      if (needsHouse(v.job) && !v.homeId) homeless = 1;
+    }
+    return `${homeless}|${sig}`;
+  });
   const selectedBuildingId = useUIStore((s) => s.selectedBuildingId);
-  const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const target = useUIStore((s) => s.guide?.target);
   const pointed = buildings.find((b) => target === `building:${b.id}`);
 
-  const mannedTowerIds = new Set(
-    villagers
-      .filter((v) => v.job === 'archer' && v.workplaceId)
-      .map((v) => v.workplaceId!)
+  const { mannedTowerIds, hasHomeless, residentCounts } = useMemo(() => {
+    const villagers = useGameStore.getState().villagers;
+    const towers = new Set<string>();
+    const resMap = new Map<string, number>();
+    let homeless = false;
+    for (const v of villagers) {
+      if (v.job === 'archer' && v.workplaceId) towers.add(v.workplaceId);
+      if (v.homeId) resMap.set(v.homeId, (resMap.get(v.homeId) ?? 0) + 1);
+      if (needsHouse(v.job) && !v.homeId) homeless = true;
+    }
+    return { mannedTowerIds: towers, hasHomeless: homeless, residentCounts: resMap };
+  }, [occupancySig]);
+
+  const handleSelectBuilding = useCallback(
+    (id: string, e: ThreeEvent<MouseEvent>) => {
+      if (e.delta > 10 || useUIStore.getState().selectedBuildType) return;
+      e.stopPropagation();
+      selectBuilding(id);
+    },
+    [selectBuilding]
   );
-  const hasHomeless = villagers.some((v) => needsHouse(v.job) && !v.homeId);
 
   return (
     <group>
@@ -460,7 +524,7 @@ export const BuildingLayer: React.FC = () => {
       {pointed && <GuideArrow building={pointed} onClick={() => selectBuilding(pointed.id)} />}
       {buildings.map((b) => {
         const cap = b.type === 'house' ? homeCapacity(b) : 0;
-        const residents = cap > 0 ? residentsOf(villagers, b.id).length : 0;
+        const residents = cap > 0 ? residentCounts.get(b.id) ?? 0 : 0;
         const houseVacancy =
           cap > 0 && residents < cap ? { residents, capacity: cap, hasHomeless } : undefined;
         return (
@@ -474,11 +538,7 @@ export const BuildingLayer: React.FC = () => {
             }
             houseVacancy={houseVacancy}
             isSelected={selectedBuildingId === b.id}
-            onSelect={(e) => {
-              if (e.delta > 10 || selectedBuildType) return;
-              e.stopPropagation();
-              selectBuilding(b.id);
-            }}
+            onSelectId={handleSelectBuilding}
           />
         );
       })}

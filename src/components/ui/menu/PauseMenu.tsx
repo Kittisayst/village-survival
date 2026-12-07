@@ -5,6 +5,12 @@ import { useGameStore } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { MenuButton } from './MenuButton';
 import { SettingsPanel } from './SettingsPanel';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  isIOSDevice,
+  useFullscreenState,
+} from '../../../utils/fullscreen';
 
 /** The in-game menu. Time stands still while it is open. */
 export const PauseMenu: React.FC = () => {
@@ -17,6 +23,7 @@ export const PauseMenu: React.FC = () => {
   const day = useGameStore((s) => (s.year - 1) * 20 + s.day);
   const population = useGameStore((s) => s.villagers.length);
   const initNewGame = useGameStore((s) => s.initNewGame);
+  const { isFullscreen, canToggle } = useFullscreenState();
 
   const open = menu !== null;
   const speedBefore = useRef(useGameStore.getState().gameSpeed);
@@ -81,6 +88,26 @@ export const PauseMenu: React.FC = () => {
               ບັນທຶກ
             </MenuButton>
             <MenuButton onClick={() => setMenu('settings')}>ຕັ້ງຄ່າ</MenuButton>
+            {canToggle && (
+              <MenuButton
+                onClick={async () => {
+                  if (isFullscreen) {
+                    await exitFullscreen();
+                  } else {
+                    const res = await enterFullscreen();
+                    if (res !== 'entered') {
+                      showNotification(
+                        isIOSDevice()
+                          ? '📱 ເທິງ iPhone: ກົດ Share (↑) → "Add to Home Screen" ເພື່ອຫຼິ້ນເຕັມຈໍບໍ່ມີແຖບ URL!'
+                          : '📱 ກົດ Add to Home Screen ເພື່ອຫຼິ້ນເຕັມຈໍ'
+                      );
+                    }
+                  }
+                }}
+              >
+                {isFullscreen ? 'ອອກຈາກເຕັມຈໍ' : 'ເປີດເຕັມຈໍ'}
+              </MenuButton>
+            )}
             <MenuButton
               onClick={() => {
                 resetCamera();

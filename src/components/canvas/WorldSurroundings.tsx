@@ -15,6 +15,7 @@ import { useRiverTraderStore } from '../../data/riverTrader';
 import { Season } from '../../types/game.types';
 import { MaterialTints, modelUrl } from './GltfModel';
 import { getGameTexture } from '../../utils/textures';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 const HALF_W = GRID_WIDTH / 2; // 52 (Map 1 = -52..-2, River = -2..+2, Map 2 = +2..+52)
 const HALF_H = GRID_HEIGHT / 2; // 25
@@ -454,8 +455,13 @@ const InstancedEnvPart: React.FC<{
 
 /** Continuous sculpted valley terrain skirt with mottled meadow colors, sandy banks & warm highland ridges. */
 const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
+  const { isCompact, isTouch } = useMobileLayout();
+  const isMobileGpu = isCompact || isTouch;
+
   const geometry = useMemo(() => {
-    const plane = new THREE.PlaneGeometry(WORLD_EXTENT_X, WORLD_EXTENT_Z, 210, 150);
+    const segX = isMobileGpu ? 120 : 210;
+    const segZ = isMobileGpu ? 84 : 150;
+    const plane = new THREE.PlaneGeometry(WORLD_EXTENT_X, WORLD_EXTENT_Z, segX, segZ);
     plane.rotateX(-Math.PI / 2);
 
     const pos = plane.attributes.position;
@@ -468,7 +474,7 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
     const geo = plane.toNonIndexed();
     geo.computeVertexNormals();
     return geo;
-  }, []);
+  }, [isMobileGpu]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -590,14 +596,18 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
 const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
   const matRef = useRef<THREE.ShaderMaterial>(null);
   const mapId = useGameStore((s) => s.mapId);
+  const { isCompact, isTouch } = useMobileLayout();
+  const isMobileGpu = isCompact || isTouch;
 
   const geometry = useMemo(() => {
-    const plane = new THREE.PlaneGeometry(WORLD_EXTENT_X - 4, WORLD_EXTENT_Z - 4, 128, 96);
+    const segX = isMobileGpu ? 64 : 128;
+    const segZ = isMobileGpu ? 48 : 96;
+    const plane = new THREE.PlaneGeometry(WORLD_EXTENT_X - 4, WORLD_EXTENT_Z - 4, segX, segZ);
     plane.rotateX(-Math.PI / 2);
     const geo = plane.toNonIndexed();
     geo.computeVertexNormals();
     return geo;
-  }, []);
+  }, [isMobileGpu]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 

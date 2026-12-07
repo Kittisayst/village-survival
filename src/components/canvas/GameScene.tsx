@@ -17,6 +17,10 @@ import { MAPS } from '../../data/maps';
 import { gridManager } from '../../engine/GridManager';
 import { useMobileLayout } from '../../hooks/useMobile';
 
+const _forward = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _move = new THREE.Vector3();
+
 const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize: number }> = ({
   shadowsEnabled,
   shadowMapSize,
@@ -27,7 +31,8 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
   useFrame((_, delta) => {
     for (let i = 0; i < debugClock.steps; i++) seasonManager.update(delta);
 
-    const { timeOfDay, season } = useGameStore.getState();
+    const { season } = useGameStore.getState();
+    const timeOfDay = seasonManager.getLiveTimeOfDay();
     // Sun arc angle: rises at 0.2, peaks at 0.5, sets at 0.8
     const angle = (timeOfDay - 0.25) * Math.PI * 2;
     const sunHeight = Math.sin(angle);
@@ -125,24 +130,22 @@ const CameraController: React.FC = () => {
     if (!controlsRef.current) return;
 
     const panSpeed = 18 * delta;
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
+    camera.getWorldDirection(_forward);
+    _forward.y = 0;
+    _forward.normalize();
 
-    const right = new THREE.Vector3();
-    right.crossVectors(forward, camera.up).normalize();
+    _right.crossVectors(_forward, camera.up).normalize();
 
-    const move = new THREE.Vector3();
-    if (keysPressed.current['w'] || keysPressed.current['arrowup']) move.add(forward);
-    if (keysPressed.current['s'] || keysPressed.current['arrowdown']) move.sub(forward);
-    if (keysPressed.current['d'] || keysPressed.current['arrowright']) move.add(right);
-    if (keysPressed.current['a'] || keysPressed.current['arrowleft']) move.sub(right);
+    _move.set(0, 0, 0);
+    if (keysPressed.current['w'] || keysPressed.current['arrowup']) _move.add(_forward);
+    if (keysPressed.current['s'] || keysPressed.current['arrowdown']) _move.sub(_forward);
+    if (keysPressed.current['d'] || keysPressed.current['arrowright']) _move.add(_right);
+    if (keysPressed.current['a'] || keysPressed.current['arrowleft']) _move.sub(_right);
 
-    if (move.lengthSq() > 0) {
-      move.normalize().multiplyScalar(panSpeed);
-      controlsRef.current.target.add(move);
-      camera.position.add(move);
+    if (_move.lengthSq() > 0) {
+      _move.normalize().multiplyScalar(panSpeed);
+      controlsRef.current.target.add(_move);
+      camera.position.add(_move);
     }
 
     // Clamp target within the playable 104x50 valley for keyboard, mouse, AND touch panning

@@ -1,7 +1,7 @@
 import { bodyTunicColor, hasCart } from '../../data/equipment';
 import { modelUrl, useModelClone } from './GltfModel';
 import { COAT_COLOUR } from '../../data/hides';
-import React, { Suspense, useRef } from 'react';
+import React, { Suspense, useCallback, useRef } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -80,7 +80,7 @@ const MealProps: React.FC = () => {
   return (
     <group position={[0, 0.22, -0.02]}>
       {/* Wooden soup bowl in lap/hands */}
-      <mesh position={[0.04, 0.14, 0.20]} castShadow>
+      <mesh position={[0.04, 0.14, 0.20]}>
         <cylinderGeometry args={[0.105, 0.072, 0.075, 9]} />
         <meshStandardMaterial color="#784421" roughness={0.85} />
       </mesh>
@@ -99,11 +99,11 @@ const MealProps: React.FC = () => {
       </group>
       {/* Traditional Lao bamboo sticky-rice basket (ຕິບເຂົ້າ / Kratib) beside the villager */}
       <group position={[-0.24, -0.11, 0.16]}>
-        <mesh castShadow>
+        <mesh>
           <cylinderGeometry args={[0.085, 0.075, 0.13, 9]} />
           <meshStandardMaterial color="#cfa056" roughness={0.88} />
         </mesh>
-        <mesh position={[0, 0.075, 0]} castShadow>
+        <mesh position={[0, 0.075, 0]}>
           <cylinderGeometry args={[0.072, 0.09, 0.045, 9]} />
           <meshStandardMaterial color="#b8843b" roughness={0.86} />
         </mesh>
@@ -334,8 +334,8 @@ const VillagerMesh: React.FC<{
   villager: VillagerEntity;
   index: number;
   isSelected: boolean;
-  onSelect: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ villager, index, isSelected, onSelect }) => {
+  onSelectId: (id: string, e: ThreeEvent<MouseEvent>) => void;
+}> = React.memo(({ villager, index, isSelected, onSelectId }) => {
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('idle');
   const carryBundleRef = useRef<THREE.Mesh>(null);
@@ -472,7 +472,7 @@ const VillagerMesh: React.FC<{
     <group
       ref={groupRef}
       position={[villager.x, 0, villager.z]}
-      onClick={onSelect}
+      onClick={(e) => onSelectId(villager.id, e)}
     >
       {isSelected && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
@@ -587,13 +587,13 @@ const VillagerMesh: React.FC<{
     </group>
     </>
   );
-};
+});
 
 const EnemyMesh: React.FC<{
   enemy: EnemyEntity;
   isSelected: boolean;
-  onSelect: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ enemy, isSelected, onSelect }) => {
+  onSelectId: (id: string, e: ThreeEvent<MouseEvent>) => void;
+}> = React.memo(({ enemy, isSelected, onSelectId }) => {
   const groupRef = useRef<THREE.Group>(null);
   const cfg = ENEMY_CONFIG[enemy.type];
   const isAnimal =
@@ -630,7 +630,7 @@ const EnemyMesh: React.FC<{
       ref={groupRef}
       position={[enemy.x, 0, enemy.z]}
       scale={cfg.scale}
-      onClick={onSelect}
+      onClick={(e) => onSelectId(enemy.id, e)}
     >
       {isSelected && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
@@ -671,9 +671,9 @@ const EnemyMesh: React.FC<{
       </Html>
     </group>
   );
-};
+});
 
-const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
+const DeerMesh: React.FC<{ deer: DeerEntity }> = React.memo(({ deer }) => {
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('idle');
   const hpWrapRef = useRef<HTMLDivElement>(null);
@@ -704,11 +704,14 @@ const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
       <Suspense fallback={null}>
         <AnimalModel kind={deer.kind === 'boar' ? 'boar' : 'deer'} getPose={() => poseRef.current} />
       </Suspense>
-      {deer.kind === 'boar' && (
+      {deer.kind === 'boar' &&
+        deer.maxHp !== undefined &&
+        deer.hp !== undefined &&
+        deer.hp < deer.maxHp &&
+        deer.hp > 0 && (
         <Html position={[0, 1.1, 0]} center distanceFactor={24}>
           <div
             ref={hpWrapRef}
-            style={{ display: 'none' }}
             className="w-9 h-1.5 bg-slate-950 border border-amber-700 rounded-full overflow-hidden pointer-events-none"
           >
             <div ref={hpBarRef} className="h-full bg-amber-500 transition-all duration-100" />
@@ -717,9 +720,9 @@ const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
       )}
     </group>
   );
-};
+});
 
-const ProjectileMesh: React.FC<{ projectile: ProjectileEntity }> = ({ projectile }) => {
+const ProjectileMesh: React.FC<{ projectile: ProjectileEntity }> = React.memo(({ projectile }) => {
   const meshRef = useRef<THREE.Mesh>(null);
 
   // progress is advanced in place by CombatSystem, so read it every frame
@@ -736,12 +739,13 @@ const ProjectileMesh: React.FC<{ projectile: ProjectileEntity }> = ({ projectile
   });
 
   return (
-    <mesh ref={meshRef} position={[projectile.fromX, projectile.fromY, projectile.fromZ]}>
-      <sphereGeometry args={[0.11, 8, 8]} />
+    <mesh ref={meshRef} geometry={PROJECTILE_GEO} position={[projectile.fromX, projectile.fromY, projectile.fromZ]}>
       <meshBasicMaterial color={projectile.color} />
     </mesh>
   );
-};
+});
+
+const PROJECTILE_GEO = new THREE.SphereGeometry(0.11, 8, 8);
 
 const VillagerGuideArrow: React.FC<{ villager: VillagerEntity; onClick: () => void }> = ({
   villager,
@@ -778,11 +782,28 @@ export const UnitLayer: React.FC = () => {
 
   const selectedVillagerId = useUIStore((s) => s.selectedVillagerId);
   const selectedEnemyId = useUIStore((s) => s.selectedEnemyId);
-  const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectVillager = useUIStore((s) => s.selectVillager);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
   const guideTarget = useUIStore((s) => s.guide?.target);
   const pointedVillager = villagers.find((v) => guideTarget === `villager:${v.id}`);
+
+  const handleSelectVillager = useCallback(
+    (id: string, e: ThreeEvent<MouseEvent>) => {
+      if (e.delta > 10 || useUIStore.getState().selectedBuildType) return;
+      e.stopPropagation();
+      selectVillager(id);
+    },
+    [selectVillager]
+  );
+
+  const handleSelectEnemy = useCallback(
+    (id: string, e: ThreeEvent<MouseEvent>) => {
+      if (e.delta > 10 || useUIStore.getState().selectedBuildType) return;
+      e.stopPropagation();
+      selectEnemy(id);
+    },
+    [selectEnemy]
+  );
 
   // Run both VillagerAI and CombatSystem in the 60fps loop
   useFrame((_, delta) => {
@@ -832,11 +853,7 @@ export const UnitLayer: React.FC = () => {
           villager={v}
           index={idx}
           isSelected={selectedVillagerId === v.id}
-          onSelect={(e) => {
-            if (e.delta > 10 || selectedBuildType) return;
-            e.stopPropagation();
-            selectVillager(v.id);
-          }}
+          onSelectId={handleSelectVillager}
         />
       ))}
 
@@ -846,11 +863,7 @@ export const UnitLayer: React.FC = () => {
           key={enemy.id}
           enemy={enemy}
           isSelected={selectedEnemyId === enemy.id}
-          onSelect={(e) => {
-            if (e.delta > 10 || selectedBuildType) return;
-            e.stopPropagation();
-            selectEnemy(enemy.id);
-          }}
+          onSelectId={handleSelectEnemy}
         />
       ))}
 
@@ -859,11 +872,11 @@ export const UnitLayer: React.FC = () => {
       {/* Beasts lying where they fell */}
       {carcasses.map((c) => (
         <group key={c.id} position={[c.x, 0.1, c.z]} scale={c.kind === 'bear' ? 1.5 : 1}>
-          <mesh castShadow>
+          <mesh>
             <boxGeometry args={[0.7, 0.18, 0.34]} />
             <meshStandardMaterial color={c.kind === 'bear' ? '#5b3a1e' : '#6b7280'} />
           </mesh>
-          <mesh position={[0.42, 0.02, 0]} castShadow>
+          <mesh position={[0.42, 0.02, 0]}>
             <boxGeometry args={[0.22, 0.16, 0.2]} />
             <meshStandardMaterial color={c.kind === 'bear' ? '#4a2f18' : '#4b5563'} />
           </mesh>

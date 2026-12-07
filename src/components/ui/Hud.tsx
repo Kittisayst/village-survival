@@ -9,8 +9,10 @@ import {
   Gem,
   Hammer,
   Leaf,
+  Maximize2,
   Menu,
   MessageCircle,
+  Minimize2,
   Mountain,
   Pause,
   ScrollText,
@@ -33,6 +35,44 @@ import { resourceCapacity, storageUpgradeHint } from '../../data/storage';
 import { QUESTS } from '../../data/quests';
 import { evaluateVillagerVoices } from '../../data/villagerVoices';
 import { useMobileLayout } from '../../hooks/useMobile';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  isIOSDevice,
+  useFullscreenState,
+} from '../../utils/fullscreen';
+
+/** Isolated conic-gradient sun/moon ring so MobileTopBar & DayClock never re-render between hours. */
+const DayRing: React.FC<{ compact?: boolean }> = React.memo(({ compact = false }) => {
+  // Quantize to 72 steps (5 deg per step) so DOM updates at most ~1x per second
+  const step = useGameStore((s) => Math.round(s.timeOfDay * 72));
+  const hour = useGameStore((s) => Math.floor(s.timeOfDay * 24));
+  const isNight = hour < 6 || hour >= 19;
+  const deg = (step / 72) * 360;
+
+  return (
+    <div
+      role="img"
+      aria-label={isNight ? 'ກາງຄືນ' : 'ກາງວັນ'}
+      className={compact ? 'w-8 h-8 rounded-full p-0.5 shrink-0' : 'w-14 h-14 rounded-full p-1 shrink-0'}
+      style={{
+        background: `conic-gradient(#fbbf24 ${deg}deg, rgb(255 255 255 / 0.25) 0)`,
+      }}
+    >
+      <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center">
+        <span
+          className={`${compact ? 'w-3 h-3' : 'w-5 h-5'} rounded-full ${
+            isNight
+              ? compact
+                ? 'bg-transparent shadow-[inset_-4px_-2px_0_0_#c7d2fe]'
+                : 'bg-transparent shadow-[inset_-6px_-4px_0_0_#c7d2fe]'
+              : 'bg-amber-400'
+          }`}
+        />
+      </div>
+    </div>
+  );
+});
 
 /*
  * A quiet HUD that leaves the village on screen: resources down the right edge,
@@ -213,15 +253,29 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
   const gameSpeed = useGameStore((s) => s.gameSpeed);
   const setGameSpeed = useGameStore((s) => s.setGameSpeed);
   const setMenu = useUIStore((s) => s.setMenu);
+  const showNotification = useUIStore((s) => s.showNotification);
   const day = useGameStore((s) => s.day);
   const year = useGameStore((s) => s.year);
   const season = useGameStore((s) => s.season);
-  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const hour = useGameStore((s) => Math.floor(s.timeOfDay * 24));
   const temperature = useGameStore((s) => s.temperature);
   const { visibleResources, running, buildings } = useVisibleResources();
+  const { isFullscreen, canToggle } = useFullscreenState();
 
-  const hour = Math.floor(timeOfDay * 24);
-  const isNight = hour < 6 || hour >= 19;
+  const handleFullscreenToggle = async () => {
+    if (isFullscreen) {
+      await exitFullscreen();
+      return;
+    }
+    const res = await enterFullscreen();
+    if (res !== 'entered') {
+      showNotification(
+        isIOSDevice()
+          ? '📱 ເທິງ iPhone: ກົດປຸ່ມ Share (↑) → "Add to Home Screen" ເພື່ອຫຼິ້ນເຕັມຈໍບໍ່ມີແຖບ URL!'
+          : '📱 ກົດເພີ່ມລົງໜ້າຈໍຫຼັກ (Add to Home Screen) ເພື່ອຫຼິ້ນເຕັມຈໍ'
+      );
+    }
+  };
 
   const speedBtn = (speed: 0 | 1 | 2, label: string, icon: React.ReactNode) => (
     <button
@@ -263,6 +317,17 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
           {speedBtn(0, 'ຢຸດເວລາ', <Pause className="w-3.5 h-3.5" />)}
           {speedBtn(1, 'ຄວາມໄວປົກກະຕິ', <Play className="w-3.5 h-3.5" />)}
           {speedBtn(2, 'ເລັ່ງຄວາມໄວ 2 ເທົ່າ', <FastForward className="w-3.5 h-3.5" />)}
+          {canToggle && (
+            <button
+              type="button"
+              onClick={handleFullscreenToggle}
+              aria-label={isFullscreen ? 'ອອກຈາກເຕັມຈໍ' : 'ເປີດເຕັມຈໍ'}
+              title={isFullscreen ? 'ອອກຈາກເຕັມຈໍ' : 'ເປີດເຕັມຈໍ'}
+              className="w-8 h-8 flex items-center justify-center rounded-lg border bg-slate-950/65 text-white border-white/25 cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+          )}
         </div>
 
         {/* Right: Compact Day / Season / Temp / Sun-Moon ring */}
@@ -275,22 +340,7 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
               {SEASON_NAMES[season]} • {temperature}°C • {String(hour).padStart(2, '0')}:00
             </div>
           </div>
-          <div
-            role="img"
-            aria-label={isNight ? 'ກາງຄືນ' : 'ກາງວັນ'}
-            className="w-8 h-8 rounded-full p-0.5 shrink-0"
-            style={{
-              background: `conic-gradient(#fbbf24 ${timeOfDay * 360}deg, rgb(255 255 255 / 0.25) 0)`,
-            }}
-          >
-            <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center">
-              <span
-                className={`w-3 h-3 rounded-full ${
-                  isNight ? 'bg-transparent shadow-[inset_-4px_-2px_0_0_#c7d2fe]' : 'bg-amber-400'
-                }`}
-              />
-            </div>
-          </div>
+          <DayRing compact />
         </div>
       </div>
 
@@ -377,9 +427,48 @@ const SystemControls: React.FC = () => {
   );
 };
 
+/** Throttled village voices badge (runs every 1.5s instead of 6x/sec on every villager tick). */
+function useUrgentVoicesBadge(founded: boolean): { count: number; critical: boolean } {
+  const [badge, setBadge] = useState<{ count: number; critical: boolean }>({ count: 0, critical: false });
+
+  useEffect(() => {
+    if (!founded) {
+      setBadge({ count: 0, critical: false });
+      return;
+    }
+    const compute = () => {
+      const voices = evaluateVillagerVoices(useGameStore.getState());
+      let count = 0;
+      let critical = false;
+      for (const v of voices) {
+        if (v.severity === 'critical') {
+          count++;
+          critical = true;
+        } else if (v.severity === 'warning') {
+          count++;
+        }
+      }
+      setBadge((prev) => (prev.count === count && prev.critical === critical ? prev : { count, critical }));
+    };
+    compute();
+    const id = window.setInterval(compute, 1500);
+    return () => window.clearInterval(id);
+  }, [founded]);
+
+  return badge;
+}
+
 const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const villagers = useGameStore((s) => s.villagers);
-  const buildings = useGameStore((s) => s.buildings);
+  const villagerCount = useGameStore((s) => s.villagers.length);
+  const buildingCount = useGameStore((s) => s.buildings.length);
+  const founded = useGameStore((s) => isFounded(s.buildings));
+  const maxPopulation = useGameStore((s) => populationCap(s.buildings));
+  const hasStalledSite = useGameStore((s) =>
+    s.buildings.some((b) => b.type !== 'campfire' && !b.isConstructed && !b.constructionPaused)
+  );
+  const hasBuilders = useGameStore((s) =>
+    s.villagers.some((v) => v.job === 'builder' || v.job === 'laborer')
+  );
   const questsDone = useGameStore((s) => s.questsDone.length);
   const isBuildOpen = useUIStore((s) => s.isBuildOpen);
   const toggleBuild = useUIStore((s) => s.toggleBuild);
@@ -393,36 +482,7 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const isVoicesOpen = useUIStore((s) => s.isVoicesOpen);
   const toggleVoices = useUIStore((s) => s.toggleVoices);
 
-  const resources = useGameStore((s) => s.resources);
-  const season = useGameStore((s) => s.season);
-  const day = useGameStore((s) => s.day);
-  const year = useGameStore((s) => s.year);
-  const storageCapacity = useGameStore((s) => s.storageCapacity);
-  const fireLit = useGameStore((s) => s.fireLit);
-
-  const founded = isFounded(buildings);
-  const maxPopulation = populationCap(buildings);
-  const voices = founded
-    ? evaluateVillagerVoices({
-        ...useGameStore.getState(),
-        villagers,
-        buildings,
-        resources,
-        season,
-        day,
-        year,
-        storageCapacity,
-        fireLit,
-      })
-    : [];
-  const urgentVoices = voices.filter(
-    (v) => v.severity === 'critical' || v.severity === 'warning'
-  );
-  const hasCriticalVoice = urgentVoices.some((v) => v.severity === 'critical');
-  const hasStalledSite = buildings.some(
-    (b) => b.type !== 'campfire' && !b.isConstructed && !b.constructionPaused
-  );
-  const hasBuilders = villagers.some((v) => v.job === 'builder' || v.job === 'laborer');
+  const { count: urgentCount, critical: hasCriticalVoice } = useUrgentVoicesBadge(founded);
   const showNoBuilderAlert = hasStalledSite && !hasBuilders;
 
   const side = compact
@@ -455,18 +515,18 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
         >
           <div className="relative">
             <MessageCircle className={`${iconCls} ${isVoicesOpen ? 'text-amber-200' : ''}`} />
-            {urgentVoices.length > 0 && (
+            {urgentCount > 0 && (
               <span
                 className={`absolute -top-1 -right-1.5 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center tabular-nums shadow ${
                   hasCriticalVoice ? 'bg-rose-500 animate-pulse' : 'bg-amber-500'
                 }`}
               >
-                {urgentVoices.length}
+                {urgentCount}
               </span>
             )}
           </div>
           <span className={numCls}>
-            {urgentVoices.length > 0 ? urgentVoices.length : '✓'}
+            {urgentCount > 0 ? urgentCount : '✓'}
           </span>
           <span className={lblCls}>ສຽງຊາວບ້ານ</span>
         </button>
@@ -507,12 +567,12 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
       >
         <User className={`${iconCls} ${isJobPanelOpen ? 'text-amber-200' : ''}`} />
         <span className={numCls}>
-          {villagers.length}/{maxPopulation}
+          {villagerCount}/{maxPopulation}
         </span>
         <span className={lblCls}>ຊາວບ້ານ</span>
       </button>
 
-      {buildings.length > 0 && (
+      {buildingCount > 0 && (
         <button
           className={side}
           onClick={toggleBuildingsPanel}
@@ -520,7 +580,7 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
           aria-expanded={isBuildingsPanelOpen}
         >
           <Building2 className={`${iconCls} ${isBuildingsPanelOpen ? 'text-amber-200' : ''}`} />
-          <span className={numCls}>{buildings.length}</span>
+          <span className={numCls}>{buildingCount}</span>
           <span className={lblCls}>ອາຄານ</span>
         </button>
       )}
@@ -532,11 +592,8 @@ const DayClock: React.FC = () => {
   const day = useGameStore((s) => s.day);
   const year = useGameStore((s) => s.year);
   const season = useGameStore((s) => s.season);
-  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const hour = useGameStore((s) => Math.floor(s.timeOfDay * 24));
   const temperature = useGameStore((s) => s.temperature);
-
-  const hour = Math.floor(timeOfDay * 24);
-  const isNight = hour < 6 || hour >= 19;
 
   return (
     <div className="pointer-events-auto hud-ink flex flex-col items-end gap-1 text-white">
@@ -550,23 +607,7 @@ const DayClock: React.FC = () => {
             {SEASON_NAMES[season]} • {temperature}°C • {String(hour).padStart(2, '0')}:00
           </div>
         </div>
-        {/* The ring fills as the day passes */}
-        <div
-          role="img"
-          aria-label={isNight ? 'ກາງຄືນ' : 'ກາງວັນ'}
-          className="w-14 h-14 rounded-full p-1 shrink-0"
-          style={{
-            background: `conic-gradient(#fbbf24 ${timeOfDay * 360}deg, rgb(255 255 255 / 0.25) 0)`,
-          }}
-        >
-          <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center">
-            <span
-              className={`w-5 h-5 rounded-full ${
-                isNight ? 'bg-transparent shadow-[inset_-6px_-4px_0_0_#c7d2fe]' : 'bg-amber-400'
-              }`}
-            />
-          </div>
-        </div>
+        <DayRing />
       </div>
     </div>
   );

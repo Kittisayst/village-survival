@@ -3,23 +3,24 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { GRID_HEIGHT, GRID_WIDTH } from '../../engine/GridManager';
-
-const PARTICLE_COUNT = 550;
+import { useMobileLayout } from '../../hooks/useMobile';
 
 export const WeatherFX: React.FC = () => {
   const season = useGameStore((s) => s.season);
   const gameSpeed = useGameStore((s) => s.gameSpeed);
+  const { isCompact, isTouch } = useMobileLayout();
+  const particleCount = isCompact || isTouch ? 220 : 550;
   const pointsRef = useRef<THREE.Points>(null);
 
   const positions = useMemo(() => {
-    const arr = new Float32Array(PARTICLE_COUNT * 3);
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const arr = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
       arr[i * 3] = (Math.random() - 0.5) * GRID_WIDTH;
       arr[i * 3 + 1] = Math.random() * 24 + 1;
       arr[i * 3 + 2] = (Math.random() - 0.5) * GRID_HEIGHT;
     }
     return arr;
-  }, []);
+  }, [particleCount]);
 
   useFrame((_, delta) => {
     if (!pointsRef.current || gameSpeed === 0) return;
@@ -32,7 +33,7 @@ export const WeatherFX: React.FC = () => {
     const fallSpeed = season === 'winter' ? 4.2 : 13.5;
     const windDrift = season === 'winter' ? 1.2 : 0.4;
 
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
+    for (let i = 0; i < particleCount; i++) {
       const idx = i * 3;
       array[idx + 1] -= fallSpeed * dt;
       array[idx] += Math.sin(i + array[idx + 1] * 0.5) * windDrift * dt;
@@ -54,7 +55,7 @@ export const WeatherFX: React.FC = () => {
   const isWinter = season === 'winter';
 
   return (
-    <points ref={pointsRef} raycast={() => null}>
+    <points key={particleCount} ref={pointsRef} raycast={() => null}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>

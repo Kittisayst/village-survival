@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Flame, X } from 'lucide-react';
+import { Flame, Maximize2, Minimize2, X } from 'lucide-react';
 import {
   clearSave,
   getSlotSummary,
@@ -10,6 +10,13 @@ import {
 } from '../../../engine/SaveSystem';
 import { useGameStore } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
+import { useMobileLayout } from '../../../hooks/useMobile';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  isIOSDevice,
+  useFullscreenState,
+} from '../../../utils/fullscreen';
 import { MenuButton } from './MenuButton';
 import { SettingsPanel } from './SettingsPanel';
 import { TitleArt } from './TitleArt';
@@ -25,8 +32,11 @@ const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [confirming, setConfirming] = useState<number | null>(null);
   const setScreen = useUIStore((s) => s.setScreen);
   const initNewGame = useGameStore((s) => s.initNewGame);
+  const { isTouch } = useMobileLayout();
 
   const open = ({ slot, status }: SlotSummary) => {
+    // Automatically request fullscreen on touch devices (hides mobile Chrome URL bar!)
+    if (isTouch) void enterFullscreen();
     if (status === 'ready') {
       if (loadGame(slot)) setScreen('game');
       else setSlots(readSlots());
@@ -107,12 +117,49 @@ export const TitleScreen: React.FC = () => {
   const screen = useUIStore((s) => s.screen);
   const setScreen = useUIStore((s) => s.setScreen);
   const [settings, setSettings] = useState(false);
+  const [iosHint, setIosHint] = useState(false);
+  const { isFullscreen, canToggle } = useFullscreenState();
 
   if (screen === 'game') return null;
+
+  const handleFullscreenClick = async () => {
+    if (isFullscreen) {
+      await exitFullscreen();
+      return;
+    }
+    const res = await enterFullscreen();
+    if (res !== 'entered' && isIOSDevice()) {
+      setIosHint((prev) => !prev);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950">
       <TitleArt />
+
+      {canToggle && (
+        <div
+          className="fixed z-50 flex flex-col items-end gap-2"
+          style={{
+            top: 'max(0.75rem, var(--safe-top))',
+            right: 'max(0.75rem, var(--safe-right))',
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleFullscreenClick}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/80 border border-white/25 text-white text-xs font-medium shadow-lg cursor-pointer hover:bg-slate-800"
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span>{isFullscreen ? 'ອອກເຕັມຈໍ' : 'ເຕັມຈໍ'}</span>
+          </button>
+          {iosHint && (
+            <div className="max-w-[16rem] rounded-xl bg-slate-950/95 border border-amber-400/60 px-3 py-2 text-[11px] text-amber-100 shadow-xl leading-relaxed">
+              📱 <b>iPhone / Safari:</b> ກົດປຸ່ມ <b>Share (↑)</b> ດ້ານລຸ່ມ → ເລືອກ <b>"Add to Home Screen"</b> ແລ້ວເປີດຈາກໜ້າຈໍຫຼັກ ເພື່ອຫຼິ້ນເຕັມຈໍ 100% ແບບບໍ່ມີແຖບ URL!
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="relative w-full flex justify-center">
         {settings ? (
