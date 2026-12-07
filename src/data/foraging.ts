@@ -164,15 +164,17 @@ export function replenishTrees(season: Season): void {
       if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
 
       const id = `tree_${x}_${z}_${Date.now()}_${i}`;
+      const scale = 0.75 + Math.random() * 0.6;
+      const woodAmount = Math.round(20 + ((scale - 0.75) / 0.6) * 20);
       gridManager.occupyRect(x, z, 1, 1, 'tree', id, false);
       added.push({
         id,
         type: 'tree',
         gridX: x,
         gridZ: z,
-        amount: 60,
-        maxAmount: 60,
-        scale: 0.85 + Math.random() * 0.45,
+        amount: woodAmount,
+        maxAmount: woodAmount,
+        scale,
         rotation: Math.random() * Math.PI * 2,
       });
       break;

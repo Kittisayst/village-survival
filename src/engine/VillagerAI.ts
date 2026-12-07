@@ -39,6 +39,7 @@ import {
   VillagerEntity,
 } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
+import { playSfx } from '../utils/audioManager';
 import { PACE, WORK_PACE } from '../data/pace';
 import { isNight, isSleepTime } from '../data/restPose';
 import {
@@ -216,6 +217,19 @@ export class VillagerAIManager {
 
   private updateSingleVillager(v: VillagerEntity, dt: number, index: number): void {
     const state = useGameStore.getState();
+    // Maintain tower garrison invariant: climb down if eating, sleeping, healing, or unassigned
+    if (v.garrisonedBuildingId) {
+      const stillManned =
+        v.job === 'archer' &&
+        v.workplaceId === v.garrisonedBuildingId &&
+        (v.state === 'IDLE' || v.state === 'COMBAT') &&
+        state.buildings.some(
+          (b) => b.id === v.garrisonedBuildingId && b.type === 'watchtower' && b.isConstructed
+        );
+      if (!stillManned) {
+        v.garrisonedBuildingId = undefined;
+      }
+    }
     const jobCfg = JOBS_CONFIG[v.job];
     const winterMultiplier = state.season === 'winter' ? 0.85 : 1.0;
     const effectiveSpeed =
@@ -542,11 +556,129 @@ export class VillagerAIManager {
     v.rotationY = Math.atan2(cx - v.x, cz - v.z);
   }
 
+  /** Returns this archer's constructed Watchtower if they are assigned to one. */
+  private assignedWatchtower(
+    v: VillagerEntity,
+    buildings: BuildingEntity[]
+  ): BuildingEntity | undefined {
+    if (v.job !== 'archer' || !v.workplaceId) return undefined;
+    return buildings.find(
+      (b) => b.id === v.workplaceId && b.type === 'watchtower' && b.isConstructed
+    );
+  }
+
+  /** Computes the archer's standing position on top of their Watchtower platform (side-by-side for 2 slots). */
+  private towerPlatformPos(
+    v: VillagerEntity,
+    tower: BuildingEntity,
+    villagers: VillagerEntity[]
+  ): [number, number] {
+    const [tx, tz] = gridManager.gridToWorldCenter(
+      tower.gridX,
+      tower.gridZ,
+      tower.size[0],
+      tower.size[1]
+    );
+    const crew = villagers
+      .filter((o) => o.workplaceId === tower.id && o.job === 'archer')
+      .map((o) => o.id)
+      .sort();
+    if (crew.length <= 1) return [tx, tz];
+    const slotIdx = crew.indexOf(v.id);
+    const offset = slotIdx === 0 ? -0.22 : 0.22;
+    return [tx + offset, tz];
+  }
+
+  /**
+   * Watchtower Archer Combat: rush onto the tower platform if not yet stationed,
+   * then fire arrows from elevated cover using the archer's own stats/bow + tower bonus.
+   */
+  private handleWatchtowerCombat(
+    v: VillagerEntity,
+    tower: BuildingEntity,
+    speed: number,
+    dt: number
+  ): void {
+    const state = useGameStore.getState();
+    if (state.enemies.length === 0) {
+      this.resetToIdle(v, 'ສັດຕູຖືກຂັບໄລ່ໝົດແລ້ວ');
+      return;
+    }
+
+    const [px, pz] = this.towerPlatformPos(v, tower, state.villagers);
+    const distToTower = Math.hypot(px - v.x, pz - v.z);
+
+    if (v.garrisonedBuildingId !== tower.id) {
+      if (distToTower <= 1.35) {
+        v.garrisonedBuildingId = tower.id;
+        v.x = px;
+        v.z = pz;
+        v.path = [];
+      } else {
+        v.statusText = '🏃 ກຳລັງແລ່ນຂຶ້ນຫໍຄອຍຍິງທະນູ';
+        const wallBetween = gridManager.findWallOnLine(v.x, v.z, px, pz) !== null;
+        const goal: [number, number] | null = wallBetween
+          ? gridManager.findStepWorld(v.x, v.z, px, pz, 'villager')
+          : [px, pz];
+        if (!goal) return;
+        const gx = goal[0] - v.x;
+        const gz = goal[1] - v.z;
+        const gd = Math.hypot(gx, gz);
+        if (gd > 0.01) {
+          const move = Math.min(speed * dt, gd);
+          v.x += (gx / gd) * move;
+          v.z += (gz / gd) * move;
+          v.rotationY = Math.atan2(gx, gz);
+        }
+        return;
+      }
+    }
+
+    // Stationed on top of the tower: stay anchored & shoot enemies within tower range
+    v.x = px;
+    v.z = pz;
+    const lvlCfg = BUILDINGS_CONFIG.watchtower.levels.find((l) => l.level === tower.level);
+    const towerRange = lvlCfg?.attackRange ?? 9;
+    const towerBonusDmg = lvlCfg?.attackDamage ?? 4;
+
+    const enemy = this.findNearestEnemy(v, state.enemies, towerRange);
+    if (!enemy) {
+      v.statusText = '🏹 ລໍຖ້າສັດຕູເຂົ້າໄລຍະຫໍຄອຍ';
+      return;
+    }
+
+    const jobCfg = JOBS_CONFIG[v.job];
+    const barracksBonus = state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
+    const archerDamage = Math.round(
+      ((jobCfg.attackDamage ?? 16) + strDamageBonus(v)) *
+        barracksBonus *
+        attackDamageMultiplier(v) *
+        traitDamageMultiplier(v)
+    );
+    const totalDamage = archerDamage + towerBonusDmg;
+
+    v.rotationY = Math.atan2(enemy.x - v.x, enemy.z - v.z);
+    v.statusText = `🏹 ຍິງຈາກຫໍຄອຍໃສ່ ${enemy.nameLao}`;
+
+    if (v.attackCooldown <= 0) {
+      v.attackCooldown = 1.15;
+      combatSystem.spawnProjectile(v.x, 3.2, v.z, enemy.x, 0.5, enemy.z, '#fbbf24');
+      const hpBefore = enemy.hp;
+      combatSystem.damageEnemy(enemy.id, totalDamage);
+      this.rewardXp(v, hpBefore <= totalDamage ? COMBAT_KILL_XP : COMBAT_HIT_XP);
+    }
+  }
+
   /**
    * Phase 4.1 & 4.4: Soldier / Archer / Villager Combat Behavior
    */
   private handleCombatState(v: VillagerEntity, speed: number, dt: number): void {
     const state = useGameStore.getState();
+    const tower = this.assignedWatchtower(v, state.buildings);
+    if (tower) {
+      this.handleWatchtowerCombat(v, tower, speed, dt);
+      return;
+    }
     const isMilitary = isFighter(v.job);
     const maxChaseRadius = isMilitary ? 35 : 5;
     const candidates = isMilitary ? state.enemies : this.visibleEnemies(v, state.enemies);
@@ -792,6 +924,33 @@ export class VillagerAIManager {
       if (v.job === 'guard') {
         if (this.goToCarcass(v)) return;
         this.patrol(v);
+        return;
+      }
+
+      // Watchtower archers climb onto their assigned Watchtower and keep watch from above
+      const tower = this.assignedWatchtower(v, state.buildings);
+      if (tower) {
+        const [px, pz] = this.towerPlatformPos(v, tower, state.villagers);
+        const distToTower = Math.hypot(px - v.x, pz - v.z);
+        if (distToTower <= 1.35) {
+          v.garrisonedBuildingId = tower.id;
+          v.x = px;
+          v.z = pz;
+          v.path = [];
+          v.statusText = '🏹 ເຝົ້າຍາມເທິງຫໍຄອຍ';
+          return;
+        }
+        v.garrisonedBuildingId = undefined;
+        const path = gridManager.findPathWorld(v.x, v.z, tower.gridX, tower.gridZ, tower.size[0], tower.size[1]);
+        if (path) {
+          v.path = path;
+          v.targetEntityId = tower.id;
+          v.targetType = 'storage';
+          v.state = 'MOVE_TO_TARGET';
+          v.statusText = '🏹 ກຳລັງຍ່າງໄປປະຈຳຫໍຄອຍ';
+          return;
+        }
+        v.statusText = '🧱 ໄປຫໍຄອຍບໍ່ໄດ້ (ທາງຖືກກັ້ນ)';
         return;
       }
 
@@ -1134,12 +1293,13 @@ export class VillagerAIManager {
       lodge.size[0],
       lodge.size[1]
     );
-    // Two hunters never go after the same animal
+    // Two hunters never go after the same animal; wounded hunters (<40% HP) avoid wild boars
     const claimed = new Set(
       state.villagers.filter((o) => o.id !== v.id && o.targetType === 'deer').map((o) => o.targetEntityId)
     );
+    const avoidBoar = v.hp < v.maxHp * 0.4;
     const nearest = state.deer
-      .filter((d) => !claimed.has(d.id))
+      .filter((d) => !claimed.has(d.id) && (!avoidBoar || d.kind !== 'boar'))
       .sort((a, b) => Math.hypot(a.x - lx, a.z - lz) - Math.hypot(b.x - lx, b.z - lz));
 
     for (const d of nearest.slice(0, 3)) {
@@ -1150,33 +1310,62 @@ export class VillagerAIManager {
       v.targetEntityId = d.id;
       v.targetType = 'deer';
       v.state = 'MOVE_TO_TARGET';
-      v.statusText = '🏹 ກຳລັງຕາມຮອຍກວາງ';
+      v.statusText = d.kind === 'boar' ? '🏹 ກຳລັງຕາມລ່າໝູປ່າ' : '🏹 ກຳລັງຕາມຮອຍກວາງ';
       return true;
     }
     return false;
   }
 
-  /** The arrow flies: the deer becomes meat to carry home. */
+  /** The arrow flies: deer fall in one shot; wild boars have HP and charge back! */
   private shootDeer(v: VillagerEntity): void {
     const state = useGameStore.getState();
     const target = state.deer.find((d) => d.id === v.targetEntityId);
-    if (!target || Math.hypot(target.x - v.x, target.z - v.z) > 4) {
-      this.resetToIdle(v, 'ກວາງຍ່າງໄປໄກແລ້ວ');
+    if (!target || Math.hypot(target.x - v.x, target.z - v.z) > 6.5) {
+      if (target && target.aggroHunterId === v.id) target.aggroHunterId = undefined;
+      this.resetToIdle(v, 'ສັດລ່າຍ່າງໄປໄກແລ້ວ');
       return;
     }
+
+    const isBoar = target.kind === 'boar';
+    if (isBoar && v.hp < v.maxHp * 0.25) {
+      // Wounded hunter retreats from a dangerous boar instead of dying needlessly
+      target.aggroHunterId = undefined;
+      state.sayVillager(v.id, '🐗 ໝູປ່າດຸໂພດ! ຖອຍໄປປິ່ນປົວກ່ອນ');
+      this.resetToIdle(v, 'ຖອຍໜີຈາກໝູປ່າ');
+      return;
+    }
+
+    v.rotationY = Math.atan2(target.x - v.x, target.z - v.z);
     combatSystem.spawnProjectile(v.x, 0.6, v.z, target.x, 0.5, target.z, '#fde68a');
+
+    if (isBoar) {
+      const maxHp = target.maxHp ?? 35;
+      const curHp = target.hp ?? maxHp;
+      const arrowDamage = Math.round(
+        (14 + strDamageBonus(v) * 0.5) * attackDamageMultiplier(v) * traitDamageMultiplier(v)
+      );
+      target.maxHp = maxHp;
+      target.hp = curHp - arrowDamage;
+
+      if (target.hp > 0) {
+        // Boar survives, turns around and charges back while hunter reloads for next shot
+        target.aggroHunterId = v.id;
+        v.state = 'WORK';
+        v.workTimer = 0;
+        v.workDuration = 1.15;
+        v.statusText = '🏹 ກຳລັງສູ້ກັບໝູປ່າ!';
+        this.rewardXp(v, COMBAT_HIT_XP);
+        return;
+      }
+      this.rewardXp(v, COMBAT_KILL_XP);
+    }
+
     useGameStore.setState({ deer: state.deer.filter((d) => d.id !== target.id) });
 
     const lodge = state.buildings.find((b) => b.id === v.workplaceId);
     const bonus =
       BUILDINGS_CONFIG.hunting_lodge.levels.find((l) => l.level === lodge?.level)
         ?.productionBonus ?? 1;
-    const isBoar = target.kind === 'boar';
-    if (isBoar) {
-      // Wild boars fight back briefly before falling, testing hunter gear & apothecary
-      const recoil = Math.max(2, Math.round(8 * damageTakenMultiplier(v)));
-      v.hp = Math.max(1, v.hp - recoil);
-    }
     const baseMeat = isBoar ? 3 : MEAT_PER_DEER;
     v.carryingResource = 'food';
     v.carryingAmount = Math.round(baseMeat * bonus) + huntMeatBonus(v);
@@ -1510,6 +1699,7 @@ export class VillagerAIManager {
         }
       }
       state.sayVillager(v.id, usedHerb ? '🌿 ຮັກສາຫາຍດີແລ້ວ!' : 'ພັກຟື້ນດີຂຶ້ນແລ້ວ');
+      playSfx('heal_chime');
       this.resetToIdle(v, 'ຮັກສາຢູ່ໂຮງຢາແລ້ວ');
       return;
     }

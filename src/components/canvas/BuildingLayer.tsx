@@ -5,6 +5,7 @@ import { Html, useGLTF } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
+import { homeCapacity, needsHouse, residentsOf } from '../../data/housing';
 import { gridManager } from '../../engine/GridManager';
 import { BuildingEntity, BuildingType, Season } from '../../types/game.types';
 import { deliveryPercent, materialsComplete } from '../../data/construction';
@@ -32,6 +33,8 @@ const LIT_BUILDINGS = new Set<BuildingType>([
   'barracks',
   'watchtower',
   'coal_mine',
+  'gate',
+  'pier',
 ]);
 
 /** Soft radial golden glow texture for warm window light spilling onto the ground at night. */
@@ -148,12 +151,43 @@ const seasonTints = (building: BuildingEntity, season: Season): MaterialTints =>
   return { Crop: building.level >= 2 ? '#84cc16' : '#65a30d' };
 };
 
+/** 3-stage seasonal farm crop overlay (1: sprouts, 2: lush stalks, 3: golden harvest). */
+const FarmCropOverlay: React.FC<{ season: Season; day: number; w: number; d: number }> = ({
+  season,
+  day,
+  w,
+  d,
+}) => {
+  if (season === 'winter') return null;
+  // Day within season (0..4): gives smooth growth within spring/summer/autumn
+  const seasonDay = (day - 1) % 5;
+  const stage: 1 | 2 | 3 =
+    season === 'autumn' ? 3 : season === 'summer' ? (seasonDay >= 3 ? 3 : 2) : seasonDay >= 3 ? 2 : 1;
+  const cropH = stage === 1 ? 0.14 : stage === 2 ? 0.30 : 0.44;
+  const color = stage === 1 ? '#86efac' : stage === 2 ? '#22c55e' : '#eab308';
+
+  const rows = [-0.32, 0, 0.32];
+  return (
+    <group position={[0, 0.06, 0]} raycast={() => null}>
+      {rows.map((rz, idx) => (
+        <mesh key={idx} position={[0, cropH / 2, rz * d]} castShadow>
+          <boxGeometry args={[w * 0.72, cropH, 0.22]} />
+          <meshStandardMaterial color={color} roughness={0.88} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
 const BuildingMesh: React.FC<{
   building: BuildingEntity;
   season: Season;
+  day: number;
+  isUnmannedTower: boolean;
+  houseVacancy?: { residents: number; capacity: number; hasHomeless: boolean };
   isSelected: boolean;
   onSelect: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ building, season, isSelected, onSelect }) => {
+}> = ({ building, season, day, isUnmannedTower, houseVacancy, isSelected, onSelect }) => {
   const config = BUILDINGS_CONFIG[building.type];
   const [w, d] = building.size;
   const [wx, wz] = gridManager.gridToWorldCenter(building.gridX, building.gridZ, w, d);
@@ -211,6 +245,9 @@ const BuildingMesh: React.FC<{
       ) : (
         <>
           {model}
+          {building.type === 'farm' && (
+            <FarmCropOverlay season={season} day={day} w={w} d={d} />
+          )}
           {LIT_BUILDINGS.has(building.type) && (
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
@@ -225,6 +262,30 @@ const BuildingMesh: React.FC<{
 
       {!building.isConstructed && building.type !== 'campfire' && (
         <SiteBar building={building} name={config.nameLao} y={h + 0.8} />
+      )}
+
+      {/* Warning badge over constructed Watchtower with no assigned Archer */}
+      {isUnmannedTower && !isSelected && (
+        <Html position={[0, h + 1.15, 0]} center distanceFactor={26}>
+          <div className="px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/80 text-amber-200 text-[10px] font-bold whitespace-nowrap shadow pointer-events-none">
+            ⚠️ ຂາດທະຫານທະນູ
+          </div>
+        </Html>
+      )}
+
+      {/* Vacancy badge over constructed House that is not yet full of residents */}
+      {houseVacancy && !isSelected && (
+        <Html position={[0, h + 1.05, 0]} center distanceFactor={26}>
+          <div
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shadow pointer-events-none border ${
+              houseVacancy.hasHomeless
+                ? 'bg-sky-950/90 border-sky-400/85 text-sky-200'
+                : 'bg-slate-900/85 border-slate-400/60 text-slate-200'
+            }`}
+          >
+            🏠 ຜູ້ອາໄສ {houseVacancy.residents}/{houseVacancy.capacity}
+          </div>
+        </Html>
       )}
 
       {/* Floating Badge when selected */}
@@ -266,30 +327,50 @@ const GuideArrow: React.FC<{ building: BuildingEntity; onClick: () => void }> = 
 
 export const BuildingLayer: React.FC = () => {
   const buildings = useGameStore((s) => s.buildings);
+  const villagers = useGameStore((s) => s.villagers);
   const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
   const selectedBuildingId = useUIStore((s) => s.selectedBuildingId);
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const target = useUIStore((s) => s.guide?.target);
   const pointed = buildings.find((b) => target === `building:${b.id}`);
 
+  const mannedTowerIds = new Set(
+    villagers
+      .filter((v) => v.job === 'archer' && v.workplaceId)
+      .map((v) => v.workplaceId!)
+  );
+  const hasHomeless = villagers.some((v) => needsHouse(v.job) && !v.homeId);
+
   return (
     <group>
       <NightWindowGlowController />
       {pointed && <GuideArrow building={pointed} onClick={() => selectBuilding(pointed.id)} />}
-      {buildings.map((b) => (
-        <BuildingMesh
-          key={b.id}
-          building={b}
-          season={season}
-          isSelected={selectedBuildingId === b.id}
-          onSelect={(e) => {
-            if (selectedBuildType) return;
-            e.stopPropagation();
-            selectBuilding(b.id);
-          }}
-        />
-      ))}
+      {buildings.map((b) => {
+        const cap = b.type === 'house' ? homeCapacity(b) : 0;
+        const residents = cap > 0 ? residentsOf(villagers, b.id).length : 0;
+        const houseVacancy =
+          cap > 0 && residents < cap ? { residents, capacity: cap, hasHomeless } : undefined;
+        return (
+          <BuildingMesh
+            key={b.id}
+            building={b}
+            season={season}
+            day={day}
+            isUnmannedTower={
+              b.type === 'watchtower' && b.isConstructed && !mannedTowerIds.has(b.id)
+            }
+            houseVacancy={houseVacancy}
+            isSelected={selectedBuildingId === b.id}
+            onSelect={(e) => {
+              if (selectedBuildType) return;
+              e.stopPropagation();
+              selectBuilding(b.id);
+            }}
+          />
+        );
+      })}
     </group>
   );
 };

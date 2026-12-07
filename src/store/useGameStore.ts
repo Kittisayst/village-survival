@@ -1,4 +1,5 @@
 import { firewoodCapacity } from '../data/firewood';
+import { resourceCapacity } from '../data/storage';
 import {
   homeCapacity,
   needsHouse,
@@ -186,7 +187,7 @@ const LAO_NAMES = [
 
 export const useGameStore = create<GameState>((set, get) => ({
   resources: { ...INITIAL_RESOURCES },
-  storageCapacity: 500,
+  storageCapacity: 100,
   day: 1,
   year: 1,
   season: 'spring',
@@ -265,7 +266,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     set({
       resources: { ...INITIAL_RESOURCES },
-      storageCapacity: 500,
+      storageCapacity: 100,
       day: 1,
       year: 1,
       season: 'spring',
@@ -339,6 +340,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     const [w, d] = state.getEffectiveSize(type, rotation);
     if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) return false;
+    if (
+      type === 'pier' &&
+      gridZ + d < gridManager.size - 3 &&
+      gridX + w < gridManager.size - 3
+    ) {
+      return false;
+    }
     return isNearMatchingDeposit(type, gridX, gridZ, w, d, state.natureNodes);
   },
 
@@ -387,6 +395,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       return {
         ok: false,
         reason: `ຕ້ອງວາງໃກ້ ${depositNameLao(reqDeposit)} (ພາຍໃນ ${MINING_PROXIMITY_RADIUS} ຊ່ອງ)!`,
+      };
+    }
+    if (
+      type === 'pier' &&
+      gridZ + d < gridManager.size - 3 &&
+      gridX + w < gridManager.size - 3
+    ) {
+      return {
+        ok: false,
+        reason: 'ຕ້ອງວາງທ່າເຮືອລຽບແຄມແມ່ນ້ຳທິດໃຕ້ ຫຼື ທິດຕາເວັນອອກ!',
       };
     }
 
@@ -663,15 +681,18 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!node) return;
 
     const newResources = { ...state.resources };
-    const mCap = mineralCapacity(state.buildings);
     if (node.type === 'tree') {
-      newResources.wood = Math.min(state.storageCapacity, newResources.wood + 20);
+      const cap = resourceCapacity('wood', state.buildings);
+      newResources.wood = Math.min(Math.max(newResources.wood, cap), newResources.wood + 20);
     } else if (node.type === 'rock') {
-      newResources.stone = Math.min(Math.max(newResources.stone, mCap), newResources.stone + 20);
+      const cap = resourceCapacity('stone', state.buildings);
+      newResources.stone = Math.min(Math.max(newResources.stone, cap), newResources.stone + 20);
     } else if (node.type === 'iron_ore') {
-      newResources.iron = Math.min(Math.max(newResources.iron, mCap), newResources.iron + 15);
+      const cap = resourceCapacity('iron', state.buildings);
+      newResources.iron = Math.min(Math.max(newResources.iron, cap), newResources.iron + 15);
     } else if (node.type === 'berry') {
-      newResources.food = Math.min(state.storageCapacity, newResources.food + 15);
+      const cap = resourceCapacity('food', state.buildings);
+      newResources.food = Math.min(Math.max(newResources.food, cap), newResources.food + 15);
     }
 
     if (node.infinite) {
@@ -735,20 +756,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (amount <= 0) return;
     const state = get();
     const current = state.resources[resource] ?? 0;
+    const cap = resourceCapacity(resource, state.buildings);
     set({
       resources: {
         ...state.resources,
-        // Firewood needs a dry stack; stone/iron/minerals need a Gear Store (ສາງເກັບເຄື່ອງ)
-        [resource]: Math.min(
-          resource === 'firewood'
-            ? Math.max(current, firewoodCapacity(state.buildings))
-            : isMineralResource(resource)
-            ? Math.max(current, mineralCapacity(state.buildings))
-            : resource === 'food'
-            ? Math.max(current, foodStorageCapacity(state.buildings))
-            : Math.max(current, generalStorageCapacity(state.buildings)),
-          current + amount
-        ),
+        [resource]: Math.min(Math.max(current, cap), current + amount),
       },
     });
   },

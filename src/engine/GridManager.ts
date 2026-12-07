@@ -74,6 +74,11 @@ export class GridManager {
     return this.getCell(x, z)?.occupantId?.startsWith('building_wall_') ?? false;
   }
 
+  private isEnemyBarrierCell(x: number, z: number): boolean {
+    const id = this.getCell(x, z)?.occupantId;
+    return Boolean(id && (id.startsWith('building_wall_') || id.startsWith('building_gate_')));
+  }
+
   public isWalkableWorld(worldX: number, worldZ: number): boolean {
     const [gx, gz] = this.worldToGrid(worldX, worldZ);
     return this.cells[gz][gx].walkable;
@@ -83,7 +88,13 @@ export class GridManager {
    * Id of the first wall crossed by the straight line between two world points.
    * Diagonal cell changes also check both side cells so nothing slips between corners.
    */
-  public findWallOnLine(x0: number, z0: number, x1: number, z1: number): string | null {
+  public findWallOnLine(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    includeGates = false
+  ): string | null {
     const dx = x1 - x0;
     const dz = z1 - z0;
     const dist = Math.hypot(dx, dz);
@@ -104,7 +115,8 @@ export class GridManager {
           : [[gx, gz]];
 
       for (const [cx, cz] of crossed) {
-        if (this.isWallCell(cx, cz)) return this.cells[cz][cx].occupantId!;
+        const blocked = includeGates ? this.isEnemyBarrierCell(cx, cz) : this.isWallCell(cx, cz);
+        if (blocked) return this.cells[cz][cx].occupantId!;
       }
 
       prevX = gx;
@@ -133,7 +145,7 @@ export class GridManager {
 
     const matrix = this.cells.map((row, z) =>
       row.map((cell, x) => {
-        if (mode === 'enemy') return this.isWallCell(x, z) ? 1 : 0;
+        if (mode === 'enemy') return this.isEnemyBarrierCell(x, z) ? 1 : 0;
         return cell.walkable ? 0 : 1;
       })
     );
@@ -249,10 +261,10 @@ export class GridManager {
     this.syncPathfinderGrid();
   }
 
-  /** Marks a building's footprint. Farms are walkable; a campfire only blocks the fire itself. */
+  /** Marks a building's footprint. Farms and gates are walkable for villagers; campfire blocks center. */
   public occupyBuilding(b: BuildingEntity): void {
     const [w, d] = b.size;
-    const walkable = b.type === 'farm' || b.type === 'campfire';
+    const walkable = b.type === 'farm' || b.type === 'campfire' || b.type === 'gate';
     this.occupyRect(b.gridX, b.gridZ, w, d, 'building', b.id, walkable);
     if (b.type === 'campfire') {
       this.occupyRect(b.gridX + 1, b.gridZ + 1, 1, 1, 'building', b.id, false);
@@ -407,8 +419,9 @@ export class GridManager {
       return (seed - 1) / 2147483646;
     };
 
-    // Place dedicated 2×2 infinite mineral deposits (4 Stone + 3 Iron + 2 Coal)
-    // spread around the village so miners work at real deposit sites instead of roaming everywhere.
+    // Place dedicated 2×2 infinite mineral deposits along the North–West mountain foothills:
+    // 2 Stone (Tier 1, 10–14 tiles) + 1 Iron (Tier 2, 14–18 tiles) + 1 Coal (Tier 3, 17–21 tiles)
+    // Leaves South & East riverbanks open for farms, village expansion, and the River Pier.
     const placeDeposit = (
       type: 'rock' | 'iron_ore' | 'coal_ore',
       angle: number,
@@ -416,8 +429,8 @@ export class GridManager {
       maxDist: number,
       idx: number
     ) => {
-      for (let attempt = 0; attempt < 40; attempt++) {
-        const a = angle + (rand() - 0.5) * 0.7;
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const a = angle + (rand() - 0.5) * 0.34;
         const dist = minDist + rand() * (maxDist - minDist);
         const gx = Math.round(center + Math.cos(a) * dist) - 1;
         const gz = Math.round(center + Math.sin(a) * dist) - 1;
@@ -445,18 +458,11 @@ export class GridManager {
       }
     };
 
-    const baseStoneAngle = rand() * Math.PI * 2;
-    for (let i = 0; i < 4; i++) {
-      placeDeposit('rock', baseStoneAngle + (i * Math.PI) / 2, 10, 15, i + 1);
-    }
-    const baseIronAngle = baseStoneAngle + Math.PI / 4;
-    for (let i = 0; i < 3; i++) {
-      placeDeposit('iron_ore', baseIronAngle + (i * Math.PI * 2) / 3, 15, 20, i + 1);
-    }
-    const baseCoalAngle = baseIronAngle + Math.PI / 3;
-    for (let i = 0; i < 2; i++) {
-      placeDeposit('coal_ore', baseCoalAngle + i * Math.PI, 17, 21, i + 1);
-    }
+    // North (-PI/2) & West (-PI) mountain belt angles, separated cleanly by tier
+    placeDeposit('rock', -0.46 * Math.PI, 10, 14, 1); // North-Northeast foothill
+    placeDeposit('rock', -1.02 * Math.PI, 10, 14, 2); // West foothill
+    placeDeposit('iron_ore', -0.68 * Math.PI, 14, 18, 1); // North-Northwest mid-mountain
+    placeDeposit('coal_ore', -0.88 * Math.PI, 17, 21, 1); // Deep West-Northwest mountain rim
 
     for (let z = 1; z < this.size - 1; z++) {
       for (let x = 1; x < this.size - 1; x++) {
@@ -470,14 +476,15 @@ export class GridManager {
 
         if (r < forestDensity) {
           const id = `tree_${x}_${z}`;
-          const scale = 0.85 + rand() * 0.45;
+          const scale = 0.75 + rand() * 0.6; // 0.75 (small) .. 1.35 (large)
+          const woodAmount = Math.round(20 + ((scale - 0.75) / 0.6) * 20); // 20..40 wood by tree size
           nodes.push({
             id,
             type: 'tree',
             gridX: x,
             gridZ: z,
-            amount: 60,
-            maxAmount: 60,
+            amount: woodAmount,
+            maxAmount: woodAmount,
             scale,
             rotation: rand() * Math.PI * 2,
           });

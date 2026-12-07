@@ -19,8 +19,8 @@ export const SPLIT_SECONDS = 12;
 /** Picking up the night's firewood at the hut. */
 export const FETCH_SECONDS = 2;
 /** What fits in the pile beside the campfire. */
-const CAMPFIRE_PILE = 10;
-const HUT_STORE = [50, 80];
+const CAMPFIRE_PILE = 15;
+const HUT_STORE = [40, 80];
 
 export const nightBurn = (season: Season): number =>
   season === 'winter' ? WINTER_NIGHT_BURN : NIGHT_BURN;
@@ -30,8 +30,7 @@ export const finishedHuts = (buildings: BuildingEntity[]) =>
 
 export const firewoodCapacity = (buildings: BuildingEntity[]): number => {
   const huts = finishedHuts(buildings);
-  if (huts.length === 0) return CAMPFIRE_PILE;
-  return huts.reduce((total, b) => total + (HUT_STORE[b.level - 1] ?? HUT_STORE[0]), 0);
+  return CAMPFIRE_PILE + huts.reduce((total, b) => total + (HUT_STORE[b.level - 1] ?? HUT_STORE[0]), 0);
 };
 
 export const splitYield = (hut: BuildingEntity): number => {

@@ -236,7 +236,7 @@ export const itemsForBuilding = (type: BuildingType, level = 1): EquipmentConfig
   EQUIPMENT_LIST.filter((item) => item.craftedAt === type && item.tier <= level);
 
 const GEAR_STORE_CAPACITY = [20, 45];
-const MINERAL_STORE_CAPACITY = [100, 250];
+const MINERAL_STORE_CAPACITY = [120, 260];
 
 /** Resources that require a Gear Store (ສາງເກັບເຄື່ອງ) to be stockpiled. */
 export const MINERAL_RESOURCES: ResourceType[] = ['stone', 'iron', 'coal'];

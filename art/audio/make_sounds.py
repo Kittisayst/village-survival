@@ -144,6 +144,79 @@ def effects():
             mix(s, tone(f * detune, length, 0.8, attack=0.12, shape="saw"), at)
     save("raid_horn", s, 0.7)
 
+    # Phase 8.1 new SFX
+    s = silence(0.45)  # wild boar grunt / charge
+    mix(s, tone(125, 0.32, 9.0, attack=0.015, shape="saw", slide=-0.35), 0.0, 0.85)
+    mix(s, tone(92, 0.28, 11.0, attack=0.02, shape="triangle", slide=-0.25), 0.04, 0.7)
+    mix(s, noise(0.22, 18.0, 0.3, 0.05), 0.02, 0.5)
+    save("boar_grunt", s, 0.65)
+
+    s = silence(1.8)  # river trader boat bell (two warm brass rings)
+    for at in (0.0, 0.42):
+        for f, g in ((587.3, 0.7), (1174.6, 0.35), (1618.0, 0.22)):
+            mix(s, tone(f, 1.2, 3.2, attack=0.008), at, g)
+    save("boat_bell", s, 0.55)
+
+    s = silence(0.55)  # barter / trade chime
+    for i, f in enumerate((880.0, 1174.6, 1568.0)):
+        mix(s, tone(f, 0.32, 10.0, shape="triangle"), i * 0.075, 0.55)
+    save("trade_coin", s, 0.55)
+
+    s = silence(0.85)  # warm herbal heal chime
+    for i, f in enumerate((523.25, 659.25, 783.99, 987.77)):
+        mix(s, tone(f, 0.55, 5.5, attack=0.02), i * 0.08, 0.45)
+    save("heal_chime", s, 0.5)
+
+    s = silence(0.32)  # wooden gate latch/creak
+    mix(s, tone(210, 0.24, 14.0, shape="saw", slide=0.22), 0.0, 0.5)
+    mix(s, noise(0.14, 24.0, 0.35, 0.08), 0.02, 0.45)
+    save("gate_creak", s, 0.45)
+
+
+def seamless_noise(seconds, low=0.07, high=0.015, fade_sec=2.5):
+    """Click-free, gapless looping filtered noise via equal-power tail-to-head crossfade."""
+    n = int(seconds * RATE)
+    fade_n = int(fade_sec * RATE)
+    total = n + fade_n
+    raw, lp, slow = [], 0.0, 0.0
+    # Warm up filter for 1s so initial transient is gone
+    for _ in range(RATE):
+        lp += low * (rng.uniform(-1, 1) - lp)
+        slow += high * (lp - slow)
+    for _ in range(total):
+        lp += low * (rng.uniform(-1, 1) - lp)
+        slow += high * (lp - slow)
+        raw.append(lp - slow)
+
+    out = raw[:n]
+    tail = raw[n:]
+    for i in range(fade_n):
+        p = i / fade_n
+        out[i] = out[i] * math.sin(p * math.pi * 0.5) + tail[i] * math.cos(p * math.pi * 0.5)
+    return out
+
+
+def ambient():
+    """Seamless, slow, gentle ambient soundscapes (zero loop stutter/click)."""
+    dur = 12.0
+    s = silence(dur)
+    # Slow, soft babbling river water (1 gentle swell per 12s, seamless crossfaded noise)
+    water = seamless_noise(dur, low=0.065, high=0.012, fade_sec=2.5)
+    for i, v in enumerate(water):
+        lfo = 0.85 + 0.15 * math.sin(2 * math.pi * 1.0 * i / len(water))
+        s[i] += v * 0.45 * lfo
+    # Very soft distant birdsong chirps
+    for at, f0 in ((2.4, 2050), (2.72, 2380), (7.8, 1950), (8.12, 2260)):
+        mix(s, tone(f0, 0.18, 14.0, attack=0.02, slide=0.15), at, 0.10, loop=True)
+    save("ambient_river", s, 0.22)
+
+    w = silence(dur)
+    wind = seamless_noise(dur, low=0.045, high=0.008, fade_sec=2.5)
+    for i, v in enumerate(wind):
+        gust = 0.72 + 0.28 * math.sin(2 * math.pi * 1.0 * i / len(wind))
+        w[i] += v * 0.48 * gust
+    save("ambient_winter", w, 0.24)
+
 
 # ---------- music (seamless loops) ----------
 
@@ -221,18 +294,27 @@ def compress_music():
     """Long loops go to Ogg Vorbis (gapless, unlike MP3); short effects stay WAV."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise SystemExit("ffmpeg not found: install it to compress the music")
-    for wav in OUT.glob("music_*.wav"):
-        ogg = wav.with_suffix(".ogg")
-        subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav),
-                        "-c:a", "libvorbis", "-q:a", "3", str(ogg)], check=True)
-        wav.unlink()
-        print(f"{ogg.name:18s} {ogg.stat().st_size / 1024:7.0f} KB")
+        print("ffmpeg not found: keeping WAV files as-is")
+        return
+    for pattern in ("music_*.wav", "ambient_*.wav"):
+        for wav in OUT.glob(pattern):
+            ogg = wav.with_suffix(".ogg")
+            subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav),
+                            "-c:a", "libvorbis", "-q:a", "3", str(ogg)], check=True)
+            wav.unlink()
+            print(f"{ogg.name:18s} {ogg.stat().st_size / 1024:7.0f} KB")
 
 
 if __name__ == "__main__":
-    effects()
-    music_village()
-    music_winter()
-    music_raid()
-    compress_music()
+    import sys
+    if "--phase8" in sys.argv:
+        effects()
+        ambient()
+        compress_music()
+    else:
+        effects()
+        ambient()
+        music_village()
+        music_winter()
+        music_raid()
+        compress_music()

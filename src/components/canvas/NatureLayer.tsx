@@ -1,12 +1,13 @@
-import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { ThreeEvent } from '@react-three/fiber';
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { gridManager } from '../../engine/GridManager';
+import { GRID_SIZE, gridManager } from '../../engine/GridManager';
 import { NatureNodeEntity, Season } from '../../types/game.types';
-import { MaterialTints, modelUrl } from './GltfModel';
+import { MaterialTints, modelUrl, useModelClone } from './GltfModel';
+import { playSfx } from '../../utils/audioManager';
 
 // Built in art/blender/nature.blend
 const MODELS = {
@@ -26,12 +27,22 @@ type ModelKey = keyof typeof MODELS;
 const MODEL_KEYS = Object.keys(MODELS) as ModelKey[];
 MODEL_KEYS.forEach((key) => useGLTF.preload(MODELS[key]));
 
+const FOREST_PROP_MODELS = {
+  dead_tree: modelUrl('nature/dead_tree.glb'),
+  fallen_log: modelUrl('nature/fallen_log.glb'),
+  tree_stump: modelUrl('nature/tree_stump.glb'),
+  forest_fern: modelUrl('nature/forest_fern.glb'),
+};
+type ForestPropKey = keyof typeof FOREST_PROP_MODELS;
+const FOREST_PROP_KEYS = Object.keys(FOREST_PROP_MODELS) as ForestPropKey[];
+FOREST_PROP_KEYS.forEach((k) => useGLTF.preload(FOREST_PROP_MODELS[k]));
+
 // Keys are material names inside the models
 const SEASON_TINTS: Record<Season, MaterialTints> = {
-  spring: { Foliage: '#15803d', FoliageTop: '#22c55e', Leaves: '#15803d' },
-  summer: { Foliage: '#166534', FoliageTop: '#15803d', Leaves: '#15803d' },
-  autumn: { Foliage: '#c2410c', FoliageTop: '#ea580c', Leaves: '#b45309' },
-  winter: { Foliage: '#cbd5e1', FoliageTop: '#f8fafc', Leaves: '#cbd5e1' },
+  spring: { Foliage: '#15803d', FoliageTop: '#22c55e', Leaves: '#15803d', Moss: '#4a783c' },
+  summer: { Foliage: '#166534', FoliageTop: '#15803d', Leaves: '#15803d', Moss: '#3f6e2d' },
+  autumn: { Foliage: '#c2410c', FoliageTop: '#ea580c', Leaves: '#b45309', Moss: '#7c6b32' },
+  winter: { Foliage: '#cbd5e1', FoliageTop: '#f8fafc', Leaves: '#cbd5e1', Moss: '#cbd5e1' },
 };
 
 const modelFor = (node: NatureNodeEntity): ModelKey => {
@@ -179,12 +190,287 @@ const InstancedModel: React.FC<{
   );
 };
 
+interface FallingTreeItem {
+  id: string;
+  x: number;
+  z: number;
+  rotation: number;
+  scale: number;
+  modelKey: 'tree_a' | 'tree_b';
+  fallDir: number;
+  elapsed: number;
+  thudded: boolean;
+}
+
+const FALL_DURATION = 1.65;
+
+/** Single falling tree with gravity-accelerated tip, impact bounce, brief rest & fade-out. */
+const FallingTreeMesh: React.FC<{
+  item: FallingTreeItem;
+  season: Season;
+  onDone: (id: string) => void;
+}> = ({ item, season, onDone }) => {
+  const pivotRef = useRef<THREE.Group>(null);
+  const treeClone = useModelClone(MODELS[item.modelKey], SEASON_TINTS[season]);
+  const stumpClone = useModelClone(FOREST_PROP_MODELS.tree_stump, SEASON_TINTS[season]);
+  const doneRef = useRef(false);
+
+  useFrame((_, delta) => {
+    if (!pivotRef.current || doneRef.current) return;
+    const speed = useGameStore.getState().gameSpeed;
+    if (speed === 0) return;
+    item.elapsed += Math.min(delta, 0.08) * Math.max(1, speed * 0.75);
+    const t = item.elapsed;
+
+    if (t < 0.62) {
+      // Accelerating gravity fall from 0 -> ~88 deg
+      const p = t / 0.62;
+      const tilt = p * p * (Math.PI * 0.49);
+      pivotRef.current.rotation.x = tilt;
+      pivotRef.current.position.y = 0;
+      pivotRef.current.scale.setScalar(item.scale);
+    } else if (t < 0.80) {
+      // Impact thud + subtle bounce on forest floor
+      if (!item.thudded) {
+        item.thudded = true;
+        playSfx('place');
+      }
+      const p = (t - 0.62) / 0.18;
+      const bounce = Math.sin(p * Math.PI) * 0.10;
+      pivotRef.current.rotation.x = Math.PI * 0.49 - bounce;
+    } else if (t < 1.25) {
+      pivotRef.current.rotation.x = Math.PI * 0.49;
+    } else if (t < FALL_DURATION) {
+      // Smoothly sink into ground
+      const p = (t - 1.25) / (FALL_DURATION - 1.25);
+      pivotRef.current.rotation.x = Math.PI * 0.49;
+      pivotRef.current.position.y = -p * 0.55;
+      pivotRef.current.scale.setScalar(item.scale * Math.max(0.01, 1 - p * 0.65));
+    } else {
+      doneRef.current = true;
+      onDone(item.id);
+    }
+  });
+
+  return (
+    <group position={[item.x, 0, item.z]} rotation={[0, item.fallDir, 0]}>
+      <group ref={pivotRef} scale={item.scale}>
+        <primitive object={treeClone} rotation={[0, item.rotation - item.fallDir, 0]} />
+      </group>
+      {/* Brief freshly cut stump at the base while the trunk falls */}
+      <primitive object={stumpClone} scale={item.scale * 0.85} />
+    </group>
+  );
+};
+
+interface PropSpot {
+  x: number;
+  z: number;
+  rot: number;
+  scale: number;
+}
+
+const propDummy = new THREE.Object3D();
+
+const InstancedForestProp: React.FC<{
+  propKey: ForestPropKey;
+  spots: PropSpot[];
+  season: Season;
+}> = ({ propKey, spots, season }) => {
+  const { scene } = useGLTF(FOREST_PROP_MODELS[propKey]);
+
+  const parts = useMemo(() => {
+    const found: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[] = [];
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      found.push({
+        geometry: mesh.geometry,
+        material: mesh.material as THREE.MeshStandardMaterial,
+      });
+    });
+    return found;
+  }, [scene]);
+
+  if (spots.length === 0) return null;
+
+  return (
+    <>
+      {parts.map((part, idx) => (
+        <InstancedForestPropPart
+          key={`${propKey}_${part.material.name}_${idx}`}
+          geometry={part.geometry}
+          source={part.material}
+          tint={SEASON_TINTS[season][part.material.name]}
+          spots={spots}
+        />
+      ))}
+    </>
+  );
+};
+
+const InstancedForestPropPart: React.FC<{
+  geometry: THREE.BufferGeometry;
+  source: THREE.MeshStandardMaterial;
+  tint?: string;
+  spots: PropSpot[];
+}> = ({ geometry, source, tint, spots }) => {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const material = useMemo(() => {
+    const m = source.clone();
+    m.flatShading = true;
+    return m;
+  }, [source]);
+  useEffect(() => () => material.dispose(), [material]);
+
+  useLayoutEffect(() => {
+    material.color.copy(source.color);
+    if (tint) material.color.set(tint);
+  }, [material, source, tint]);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    spots.forEach((s, i) => {
+      propDummy.position.set(s.x, 0, s.z);
+      propDummy.rotation.set(0, s.rot, 0);
+      propDummy.scale.setScalar(s.scale);
+      propDummy.updateMatrix();
+      mesh.setMatrixAt(i, propDummy.matrix);
+    });
+    mesh.count = spots.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [spots]);
+
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[geometry, material, spots.length]}
+      dispose={null}
+      castShadow
+      receiveShadow
+      raycast={() => null}
+    />
+  );
+};
+
+/** Decorative non-blocking woodland props (dead trees, mossy fallen logs, stumps, ferns) for rich forest mood. */
+const ForestAtmosphereProps: React.FC<{ season: Season }> = ({ season }) => {
+  const buildings = useGameStore((s) => s.buildings);
+  const roads = useGameStore((s) => s.roads);
+
+  const byProp = useMemo(() => {
+    let seed = 91427;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const half = GRID_SIZE / 2 - 1.2;
+    const isBlocked = (wx: number, wz: number) => {
+      const [gx, gz] = gridManager.worldToGrid(wx, wz);
+      if (roads[`${gx},${gz}`]) return true;
+      return buildings.some((b) => {
+        const [cx, cz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
+        return (
+          Math.abs(wx - cx) < b.size[0] / 2 + 0.65 && Math.abs(wz - cz) < b.size[1] / 2 + 0.65
+        );
+      });
+    };
+
+    const lists: Record<ForestPropKey, PropSpot[]> = {
+      dead_tree: [],
+      fallen_log: [],
+      tree_stump: [],
+      forest_fern: [],
+    };
+
+    const scatter = (
+      key: ForestPropKey,
+      target: number,
+      minR: number,
+      maxR: number,
+      minS: number,
+      maxS: number
+    ) => {
+      for (let i = 0; i < target * 4 && lists[key].length < target; i++) {
+        const wx = (rand() - 0.5) * half * 2;
+        const wz = (rand() - 0.5) * half * 2;
+        const r = Math.hypot(wx, wz);
+        if (r < minR || r > maxR) continue;
+        if (isBlocked(wx, wz)) continue;
+        lists[key].push({
+          x: wx,
+          z: wz,
+          rot: rand() * Math.PI * 2,
+          scale: minS + rand() * (maxS - minS),
+        });
+      }
+    };
+
+    scatter('dead_tree', 24, 10.5, 23.5, 0.85, 1.25);
+    scatter('fallen_log', 32, 8.5, 23.5, 0.85, 1.25);
+    scatter('tree_stump', 28, 7.5, 22.5, 0.85, 1.20);
+    scatter('forest_fern', 110, 7.0, 23.5, 0.80, 1.35);
+
+    return lists;
+  }, [buildings, roads]);
+
+  return (
+    <Suspense fallback={null}>
+      {FOREST_PROP_KEYS.map((key) => (
+        <InstancedForestProp key={key} propKey={key} spots={byProp[key]} season={season} />
+      ))}
+    </Suspense>
+  );
+};
+
 export const NatureLayer: React.FC = () => {
   const natureNodes = useGameStore((s) => s.natureNodes);
   const season = useGameStore((s) => s.season);
   const selectedNatureId = useUIStore((s) => s.selectedNatureId);
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectNature = useUIStore((s) => s.selectNature);
+
+  const [fallingTrees, setFallingTrees] = useState<FallingTreeItem[]>([]);
+  const prevTreesRef = useRef<Map<string, NatureNodeEntity>>(new Map());
+
+  // Detect felled trees (1..6 removed at once) and trigger their falling animation
+  useEffect(() => {
+    const currTrees = new Map<string, NatureNodeEntity>();
+    for (const n of natureNodes) {
+      if (n.type === 'tree') currTrees.set(n.id, n);
+    }
+
+    const removed: NatureNodeEntity[] = [];
+    if (prevTreesRef.current.size > 0) {
+      prevTreesRef.current.forEach((node, id) => {
+        if (!currTrees.has(id)) removed.push(node);
+      });
+    }
+    prevTreesRef.current = currTrees;
+
+    // Ignore full map resets/loads where many trees disappear simultaneously
+    if (removed.length > 0 && removed.length <= 6) {
+      const spawned: FallingTreeItem[] = removed.map((n) => {
+        const [x, , z] = nodePosition(n);
+        return {
+          id: `${n.id}_fall_${Date.now()}`,
+          x,
+          z,
+          rotation: n.rotation,
+          scale: n.scale,
+          modelKey: modelFor(n) === 'tree_b' ? 'tree_b' : 'tree_a',
+          fallDir: Math.random() * Math.PI * 2,
+          elapsed: 0,
+          thudded: false,
+        };
+      });
+      setFallingTrees((prev) => [...prev, ...spawned]);
+    }
+  }, [natureNodes]);
 
   const groups = useMemo(() => {
     const byModel = new Map<ModelKey, NatureNodeEntity[]>(MODEL_KEYS.map((k) => [k, []]));
@@ -212,7 +498,17 @@ export const NatureLayer: React.FC = () => {
             onSelect={handleSelect}
           />
         ))}
+        {fallingTrees.map((item) => (
+          <FallingTreeMesh
+            key={item.id}
+            item={item}
+            season={season}
+            onDone={(id) => setFallingTrees((prev) => prev.filter((f) => f.id !== id))}
+          />
+        ))}
       </Suspense>
+
+      <ForestAtmosphereProps season={season} />
 
       {selected && (
         <group position={nodePosition(selected)} scale={selected.scale}>

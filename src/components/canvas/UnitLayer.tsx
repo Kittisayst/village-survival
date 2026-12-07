@@ -168,6 +168,168 @@ const Torch: React.FC<{ villager: VillagerEntity }> = ({ villager }) => {
   );
 };
 
+/**
+ * 3D Lao woven bamboo backpack (ຖົງຕິດຕົວ) with distinct 3D resource contents
+ * (wood logs, stone chunks, blue/rust iron ore, glossy black coal, food, herbs, hides).
+ * Toggles active resource mesh in place via ref for zero React re-renders.
+ */
+const ResourcePack3D: React.FC<{
+  packRef: React.RefObject<THREE.Group>;
+  contentsRef: React.RefObject<THREE.Group>;
+  position: [number, number, number];
+  showStraps?: boolean;
+}> = ({ packRef, contentsRef, position, showStraps = true }) => (
+  <group ref={packRef} position={position} visible={false}>
+    {/* Woven Lao bamboo pack basket */}
+    <mesh position={[0, 0.14, 0]} castShadow>
+      <cylinderGeometry args={[0.155, 0.115, 0.28, 8]} />
+      <meshStandardMaterial color="#c99c52" roughness={0.9} flatShading />
+    </mesh>
+    {/* Dark bamboo top & bottom weave rims */}
+    <mesh position={[0, 0.275, 0]}>
+      <cylinderGeometry args={[0.165, 0.16, 0.032, 8]} />
+      <meshStandardMaterial color="#875b28" roughness={0.9} flatShading />
+    </mesh>
+    <mesh position={[0, 0.02, 0]}>
+      <cylinderGeometry args={[0.122, 0.118, 0.03, 8]} />
+      <meshStandardMaterial color="#7a5122" roughness={0.92} flatShading />
+    </mesh>
+    {showStraps && (
+      <>
+        <mesh position={[-0.085, 0.17, 0.11]} rotation={[0.15, 0, 0]}>
+          <boxGeometry args={[0.032, 0.24, 0.024]} />
+          <meshStandardMaterial color="#5c3a1e" roughness={0.92} />
+        </mesh>
+        <mesh position={[0.085, 0.17, 0.11]} rotation={[0.15, 0, 0]}>
+          <boxGeometry args={[0.032, 0.24, 0.024]} />
+          <meshStandardMaterial color="#5c3a1e" roughness={0.92} />
+        </mesh>
+      </>
+    )}
+
+    {/* Resource-specific 3D contents protruding from basket top */}
+    <group ref={contentsRef} position={[0, 0.26, 0]}>
+      {/* 0: wood — 3 round timber logs with pale cut ends */}
+      <group name="wood" visible={false}>
+        {[
+          [-0.055, 0.08, 0.02, 0.08, -0.14],
+          [0.055, 0.09, -0.02, -0.06, 0.12],
+          [0.0, 0.11, 0.04, -0.12, 0.04],
+        ].map(([x, y, z, rx, rz], i) => (
+          <group key={i} position={[x, y, z]} rotation={[rx, 0, rz]}>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.042, 0.045, 0.24, 6]} />
+              <meshStandardMaterial color="#7a4622" roughness={0.92} flatShading />
+            </mesh>
+            <mesh position={[0, 0.122, 0]}>
+              <cylinderGeometry args={[0.038, 0.038, 0.01, 6]} />
+              <meshStandardMaterial color="#d4aa72" roughness={0.85} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* 1: firewood — split warm orange-brown billets */}
+      <group name="firewood" visible={false}>
+        {[
+          [-0.05, 0.08, 0.03, 0.1, -0.15],
+          [0.05, 0.08, -0.02, -0.08, 0.14],
+          [0.01, 0.10, -0.04, 0.06, 0.02],
+        ].map(([x, y, z, rx, rz], i) => (
+          <mesh key={i} position={[x, y, z]} rotation={[rx, 0.4, rz]} castShadow>
+            <boxGeometry args={[0.065, 0.22, 0.055]} />
+            <meshStandardMaterial color={i === 1 ? '#c25920' : '#9a4418'} roughness={0.9} flatShading />
+          </mesh>
+        ))}
+      </group>
+
+      {/* 2: stone — chunky angular pale-grey limestone boulders */}
+      <group name="stone" visible={false}>
+        <mesh position={[-0.045, 0.05, 0.02]} rotation={[0.3, 0.5, 0.2]} castShadow>
+          <dodecahedronGeometry args={[0.095, 0]} />
+          <meshStandardMaterial color="#bdb7ae" roughness={0.9} flatShading />
+        </mesh>
+        <mesh position={[0.06, 0.045, -0.025]} rotation={[0.8, 0.2, 0.4]} castShadow>
+          <dodecahedronGeometry args={[0.082, 0]} />
+          <meshStandardMaterial color="#918b82" roughness={0.92} flatShading />
+        </mesh>
+        <mesh position={[0.01, 0.12, 0.0]} rotation={[0.4, 1.1, 0.1]} castShadow>
+          <dodecahedronGeometry args={[0.072, 0]} />
+          <meshStandardMaterial color="#d1cbc2" roughness={0.88} flatShading />
+        </mesh>
+      </group>
+
+      {/* 3: iron — gleaming steel-blue & rust-orange metallic ore chunks */}
+      <group name="iron" visible={false}>
+        <mesh position={[-0.045, 0.07, 0.02]} rotation={[0.4, 0.3, 0.5]} castShadow>
+          <octahedronGeometry args={[0.095, 0]} />
+          <meshStandardMaterial color="#67b8e8" metalness={0.82} roughness={0.25} flatShading />
+        </mesh>
+        <mesh position={[0.055, 0.06, -0.02]} rotation={[0.2, 0.8, -0.3]} castShadow>
+          <octahedronGeometry args={[0.085, 0]} />
+          <meshStandardMaterial color="#d96b27" metalness={0.45} roughness={0.42} flatShading />
+        </mesh>
+        <mesh position={[0.01, 0.13, 0.01]} rotation={[0.6, 0.2, 0.2]} castShadow>
+          <octahedronGeometry args={[0.072, 0]} />
+          <meshStandardMaterial color="#90d5f7" metalness={0.85} roughness={0.22} flatShading />
+        </mesh>
+      </group>
+
+      {/* 4: coal — glossy jet-black faceted coal chunks */}
+      <group name="coal" visible={false}>
+        <mesh position={[-0.045, 0.055, 0.025]} rotation={[0.4, 0.7, 0.2]} castShadow>
+          <dodecahedronGeometry args={[0.092, 0]} />
+          <meshStandardMaterial color="#181b22" metalness={0.55} roughness={0.18} flatShading />
+        </mesh>
+        <mesh position={[0.055, 0.05, -0.02]} rotation={[0.9, 0.3, 0.5]} castShadow>
+          <dodecahedronGeometry args={[0.085, 0]} />
+          <meshStandardMaterial color="#242933" metalness={0.45} roughness={0.24} flatShading />
+        </mesh>
+        <mesh position={[0.01, 0.125, -0.01]} rotation={[0.2, 1.0, 0.3]} castShadow>
+          <dodecahedronGeometry args={[0.075, 0]} />
+          <meshStandardMaterial color="#14171d" metalness={0.6} roughness={0.16} flatShading />
+        </mesh>
+      </group>
+
+      {/* 5: food — lush green & golden harvest bundle */}
+      <group name="food" visible={false}>
+        <mesh position={[-0.04, 0.06, 0.02]} castShadow>
+          <dodecahedronGeometry args={[0.08, 0]} />
+          <meshStandardMaterial color="#84cc16" roughness={0.85} flatShading />
+        </mesh>
+        <mesh position={[0.05, 0.06, -0.02]} castShadow>
+          <dodecahedronGeometry args={[0.075, 0]} />
+          <meshStandardMaterial color="#eab308" roughness={0.85} flatShading />
+        </mesh>
+        <mesh position={[0.0, 0.11, 0.01]} castShadow>
+          <dodecahedronGeometry args={[0.06, 0]} />
+          <meshStandardMaterial color="#dc2626" roughness={0.6} flatShading />
+        </mesh>
+      </group>
+
+      {/* 6: herb — bright emerald medicinal leaves */}
+      <group name="herb" visible={false}>
+        <mesh position={[-0.03, 0.08, 0.02]} rotation={[0.3, 0, 0.3]} castShadow>
+          <coneGeometry args={[0.07, 0.18, 5]} />
+          <meshStandardMaterial color="#10b981" roughness={0.85} flatShading />
+        </mesh>
+        <mesh position={[0.04, 0.08, -0.02]} rotation={[-0.25, 0.5, -0.3]} castShadow>
+          <coneGeometry args={[0.065, 0.17, 5]} />
+          <meshStandardMaterial color="#34d399" roughness={0.85} flatShading />
+        </mesh>
+      </group>
+
+      {/* 7: hide — rolled leather hide */}
+      <group name="hide" visible={false}>
+        <mesh position={[0, 0.07, 0]} rotation={[0, 0.2, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.068, 0.068, 0.24, 7]} />
+          <meshStandardMaterial color={COAT_COLOUR} roughness={0.85} flatShading />
+        </mesh>
+      </group>
+    </group>
+  </group>
+);
+
 const VillagerMesh: React.FC<{
   villager: VillagerEntity;
   index: number;
@@ -177,7 +339,10 @@ const VillagerMesh: React.FC<{
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('idle');
   const carryBundleRef = useRef<THREE.Mesh>(null);
-  const pouchRef = useRef<THREE.Mesh>(null);
+  const pouchRef = useRef<THREE.Group>(null);
+  const pouchContentsRef = useRef<THREE.Group>(null);
+  const groundPackRef = useRef<THREE.Group>(null);
+  const groundContentsRef = useRef<THREE.Group>(null);
 
   const jobCfg = JOBS_CONFIG[villager.job];
   const kind: CharacterKind =
@@ -211,6 +376,9 @@ const VillagerMesh: React.FC<{
 
     if (isIndoors(villager)) {
       groupRef.current.position.y = -50;
+    } else if (villager.garrisonedBuildingId) {
+      // Standing visibly on top of the Watchtower's wooden platform
+      groupRef.current.position.y = 2.45;
     } else if (isMoving && gameSpeed > 0) {
       groupRef.current.position.y = Math.abs(Math.sin(t * 10)) * 0.08;
     } else {
@@ -254,17 +422,29 @@ const VillagerMesh: React.FC<{
       carryBundleRef.current.visible = villager.carryingAmount > 0;
     }
 
-    // The pouch rides on the back and grows as it fills
-    const pouch = pouchRef.current;
-    if (pouch) {
-      const held = villager.pouchAmount ?? 0;
-      pouch.visible = held > 0;
-      if (held > 0 && villager.pouchResource) {
-        pouch.scale.y = 0.4 + 0.6 * Math.min(1, held / HAUL_LOAD);
-        (pouch.material as THREE.MeshStandardMaterial).color.set(
-          RESOURCE_BUNDLE_COLORS[villager.pouchResource]
-        );
+    // Sync 3D backpack (ຖົງຕິດຕົວ): worn on back while awake, set neatly upright outside campfire while sleeping!
+    const held = villager.pouchAmount ?? 0;
+    const res = villager.pouchResource;
+    const isSleepingOutdoors =
+      isAtFire(villager) && restPoseFor(villager.job, useGameStore.getState().timeOfDay) === 'sleep';
+    const hasPack = held > 0 && Boolean(res) && !isIndoors(villager);
+    const fillScale = 0.65 + 0.45 * Math.min(1, held / HAUL_LOAD);
+
+    const syncContents = (contents: THREE.Group | null) => {
+      if (!contents || !res) return;
+      contents.scale.set(1, fillScale, 1);
+      for (const child of contents.children) {
+        child.visible = child.name === res;
       }
+    };
+
+    if (pouchRef.current) {
+      pouchRef.current.visible = hasPack && !isSleepingOutdoors;
+      if (pouchRef.current.visible) syncContents(pouchContentsRef.current);
+    }
+    if (groundPackRef.current) {
+      groundPackRef.current.visible = hasPack && isSleepingOutdoors;
+      if (groundPackRef.current.visible) syncContents(groundContentsRef.current);
     }
   });
 
@@ -368,11 +548,21 @@ const VillagerMesh: React.FC<{
         <meshStandardMaterial color={bundleColor} roughness={0.8} />
       </mesh>
 
-      {/* Pouch of building material */}
-      <mesh ref={pouchRef} position={[0, 0.56, -0.24]} visible={false} castShadow>
-        <boxGeometry args={[0.34, 0.28, 0.18]} />
-        <meshStandardMaterial roughness={0.8} />
-      </mesh>
+      {/* 3D Lao Bamboo Backpack (ຖົງຕິດຕົວ) worn on back while working/walking */}
+      <ResourcePack3D
+        packRef={pouchRef}
+        contentsRef={pouchContentsRef}
+        position={[0, 0.36, -0.24]}
+        showStraps
+      />
+
+      {/* Same 3D Backpack set neatly upright on the ground outside the campfire while sleeping */}
+      <ResourcePack3D
+        packRef={groundPackRef}
+        contentsRef={groundContentsRef}
+        position={[0.38, 0.0, -0.82]}
+        showStraps={false}
+      />
 
       {/* Floating HP Bar & Info Tag */}
       {showHpBar && (
@@ -486,12 +676,27 @@ const EnemyMesh: React.FC<{
 const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('idle');
+  const hpWrapRef = useRef<HTMLDivElement>(null);
+  const hpBarRef = useRef<HTMLDivElement>(null);
 
   useFrame(() => {
     if (!groupRef.current) return;
-    poseRef.current = deer.rest > 0 ? 'idle' : 'walk';
+    if (deer.kind === 'boar' && deer.aggroHunterId) {
+      poseRef.current = (deer.attackCooldown ?? 0) > 0.7 ? 'attack' : 'walk';
+    } else {
+      poseRef.current = deer.rest > 0 ? 'idle' : 'walk';
+    }
     groupRef.current.position.set(deer.x, 0, deer.z);
     groupRef.current.rotation.y = deer.rotationY;
+    if (hpWrapRef.current && hpBarRef.current && deer.kind === 'boar') {
+      const maxHp = deer.maxHp ?? 35;
+      const hp = deer.hp ?? maxHp;
+      const injured = hp < maxHp && hp > 0;
+      hpWrapRef.current.style.display = injured ? 'block' : 'none';
+      if (injured) {
+        hpBarRef.current.style.width = `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%`;
+      }
+    }
   });
 
   return (
@@ -499,6 +704,17 @@ const DeerMesh: React.FC<{ deer: DeerEntity }> = ({ deer }) => {
       <Suspense fallback={null}>
         <AnimalModel kind={deer.kind === 'boar' ? 'boar' : 'deer'} getPose={() => poseRef.current} />
       </Suspense>
+      {deer.kind === 'boar' && (
+        <Html position={[0, 1.1, 0]} center distanceFactor={24}>
+          <div
+            ref={hpWrapRef}
+            style={{ display: 'none' }}
+            className="w-9 h-1.5 bg-slate-950 border border-amber-700 rounded-full overflow-hidden pointer-events-none"
+          >
+            <div ref={hpBarRef} className="h-full bg-amber-500 transition-all duration-100" />
+          </div>
+        </Html>
+      )}
     </group>
   );
 };

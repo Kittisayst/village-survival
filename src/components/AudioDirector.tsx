@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../store/useGameStore';
-import { playMusic, playSfx } from '../utils/audioManager';
+import { playAmbient, playMusic, playSfx } from '../utils/audioManager';
 
 /*
  * The engine changes some values in place, so sounds are found by comparing
@@ -65,6 +65,7 @@ const updateMusic = () => {
   const { enemies, season } = useGameStore.getState();
   const raided = enemies.some((e) => e.type === 'bandit' || e.type === 'bandit_boss');
   playMusic(raided ? 'music_raid' : season === 'winter' ? 'music_winter' : 'music_village');
+  playAmbient(season === 'winter' ? 'ambient_winter' : 'ambient_river');
 };
 
 export const AudioDirector: React.FC = () => {

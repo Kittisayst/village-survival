@@ -11,6 +11,7 @@ import { PauseMenu } from './components/ui/menu/PauseMenu';
 import { Notifications } from './components/ui/Notifications';
 import { Quests } from './components/ui/Quests';
 import { VillagerVoices } from './components/ui/VillagerVoices';
+import { TraderModal } from './components/ui/TraderModal';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
@@ -72,6 +73,9 @@ export const App: React.FC = () => {
 
           {/* Placement banners and the build panel */}
           <BuildMenu />
+
+          {/* River Trader Barter Modal & Docked Alert */}
+          <TraderModal />
 
           {/* Victory / Game Over Modal */}
           <GameOverModal />

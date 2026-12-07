@@ -13,9 +13,15 @@ export type Sfx =
   | 'sword'
   | 'bow'
   | 'wolf_howl'
-  | 'raid_horn';
+  | 'raid_horn'
+  | 'boar_grunt'
+  | 'boat_bell'
+  | 'trade_coin'
+  | 'heal_chime'
+  | 'gate_creak';
 
 export type Track = 'music_village' | 'music_winter' | 'music_raid';
+export type AmbientTrack = 'ambient_river' | 'ambient_winter';
 
 /** Shortest gap in ms between two plays, so a crowd does not turn into noise. */
 const MIN_GAP: Record<Sfx, number> = {
@@ -29,6 +35,11 @@ const MIN_GAP: Record<Sfx, number> = {
   bow: 180,
   wolf_howl: 6000,
   raid_horn: 8000,
+  boar_grunt: 900,
+  boat_bell: 4000,
+  trade_coin: 180,
+  heal_chime: 600,
+  gate_creak: 600,
 };
 
 const FADE_MS = 1200;
@@ -72,16 +83,24 @@ const url = (name: string) =>
 
 const effects = new Map<Sfx, Howl>();
 const tracks = new Map<Track, Howl>();
+const ambients = new Map<AmbientTrack, Howl>();
 const lastPlayed = new Map<Sfx, number>();
 let currentTrack: Track | null = null;
+let currentAmbient: AmbientTrack | null = null;
 
 const musicVolume = () => {
   const { music, muted } = useAudioSettings.getState();
   return muted ? 0 : music;
 };
 
+const ambientVolume = () => {
+  const { sfx, muted } = useAudioSettings.getState();
+  return muted ? 0 : sfx * 0.14;
+};
+
 function applyMusicVolume(): void {
   if (currentTrack) tracks.get(currentTrack)?.volume(musicVolume());
+  if (currentAmbient) ambients.get(currentAmbient)?.volume(ambientVolume());
 }
 
 export const playSfx = (name: Sfx): void => {
@@ -124,4 +143,27 @@ export const playMusic = (name: Track): void => {
   next.off('fade');
   if (!next.playing()) next.play();
   next.fade(0, musicVolume(), FADE_MS);
+};
+
+/** Crossfades seasonal ambient nature soundscape (river water / winter wind). */
+export const playAmbient = (name: AmbientTrack): void => {
+  if (currentAmbient === name) return;
+
+  const previous = currentAmbient ? ambients.get(currentAmbient) : undefined;
+  if (previous) {
+    previous.fade(previous.volume(), 0, FADE_MS);
+    previous.once('fade', () => {
+      if (ambients.get(currentAmbient as AmbientTrack) !== previous) previous.stop();
+    });
+  }
+
+  currentAmbient = name;
+  let next = ambients.get(name);
+  if (!next) {
+    next = new Howl({ src: [url(name)], loop: true, volume: 0 });
+    ambients.set(name, next);
+  }
+  next.off('fade');
+  if (!next.playing()) next.play();
+  next.fade(0, ambientVolume(), FADE_MS);
 };

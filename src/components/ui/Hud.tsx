@@ -27,8 +27,9 @@ import { ResourceType, Season } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import { Countdowns } from './Countdowns';
 import { foodForADay } from '../../data/food';
-import { firewoodCapacity, nightBurn } from '../../data/firewood';
-import { hasGearStore, isMineralResource, mineralCapacity } from '../../data/equipment';
+import { nightBurn } from '../../data/firewood';
+import { hasGearStore, isMineralResource } from '../../data/equipment';
+import { resourceCapacity, storageUpgradeHint } from '../../data/storage';
 import { QUESTS } from '../../data/quests';
 import { evaluateVillagerVoices } from '../../data/villagerVoices';
 
@@ -58,15 +59,17 @@ const SEASON_NAMES: Record<Season, string> = {
 };
 
 /** One resource figure, which says how much just came in. */
-const ResourceRow: React.FC<{ type: ResourceType; low: boolean; limit?: number }> = ({
-  type,
-  low,
-  limit,
-}) => {
+const ResourceRow: React.FC<{
+  type: ResourceType;
+  low: boolean;
+  limit?: number;
+  hint?: string;
+}> = ({ type, low, limit, hint }) => {
   const value = useGameStore((s) => s.resources[type]);
   const previous = useRef(value);
   const [gain, setGain] = useState<{ key: number; amount: number } | null>(null);
   const Icon = RESOURCE_ICONS[type];
+  const full = limit !== undefined && limit > 0 && value >= limit;
 
   useEffect(() => {
     const amount = value - previous.current;
@@ -80,10 +83,20 @@ const ResourceRow: React.FC<{ type: ResourceType; low: boolean; limit?: number }
     return () => window.clearTimeout(timer);
   }, [gain]);
 
+  const tooltip = [
+    `${RESOURCE_LABELS[type].name}: ${value}${limit !== undefined ? `/${limit}` : ''}`,
+    full ? '⚠️ ເຕັມສາງແລ້ວ!' : '',
+    hint ?? '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return (
     <li
-      title={RESOURCE_LABELS[type].name}
-      className={`pointer-events-auto relative flex items-center gap-2 ${low ? 'text-rose-300' : ''}`}
+      title={tooltip}
+      className={`pointer-events-auto relative flex items-center gap-2 ${
+        low ? 'text-rose-300' : full ? 'text-amber-300' : ''
+      }`}
     >
       {gain && (
         <span key={gain.key} aria-live="polite" className="absolute right-full mr-2 gather-popup">
@@ -94,18 +107,21 @@ const ResourceRow: React.FC<{ type: ResourceType; low: boolean; limit?: number }
       <span className="sr-only">{RESOURCE_LABELS[type].name}</span>
       <span className="min-w-12 text-xl font-light tabular-nums">
         {value}
-        {limit !== undefined && <span className="text-sm opacity-70">/{limit}</span>}
+        {limit !== undefined && <span className="text-xs opacity-75">/{limit}</span>}
       </span>
-      {/* Shape as well as colour marks a shortage */}
+      {/* Shape as well as colour marks a shortage or full storage */}
       {low && <span className="sr-only">ໃກ້ໝົດ</span>}
-      <span className={`w-1.5 h-1.5 rotate-45 ${low ? 'bg-rose-400' : 'bg-transparent'}`} />
+      <span
+        className={`w-1.5 h-1.5 rotate-45 ${
+          low ? 'bg-rose-400' : full ? 'bg-amber-400' : 'bg-transparent'
+        }`}
+      />
     </li>
   );
 };
 
 const ResourceColumn: React.FC = () => {
   const resources = useGameStore((s) => s.resources);
-  const storageCapacity = useGameStore((s) => s.storageCapacity);
   const season = useGameStore((s) => s.season);
   const buildings = useGameStore((s) => s.buildings);
   const villagers = useGameStore((s) => s.villagers.length);
@@ -122,7 +138,6 @@ const ResourceColumn: React.FC = () => {
     showMinerals &&
     (resources.coal > 0 ||
       buildings.some((b) => (b.type === 'town_hall' || b.type === 'coal_mine') && b.isConstructed));
-  const mCap = mineralCapacity(buildings);
   const visibleResources = (Object.keys(RESOURCE_ICONS) as ResourceType[]).filter((type) => {
     if (type === 'herb') return showHerb;
     if (type === 'coal') return showCoal;
@@ -140,16 +155,10 @@ const ResourceColumn: React.FC = () => {
           key={type}
           type={type}
           low={running(type)}
-          limit={
-            type === 'firewood'
-              ? firewoodCapacity(buildings)
-              : isMineralResource(type)
-              ? mCap
-              : undefined
-          }
+          limit={resourceCapacity(type, buildings)}
+          hint={storageUpgradeHint(type)}
         />
       ))}
-      <li className="text-xs opacity-80 pr-3.5">ສາງ {storageCapacity}</li>
     </ul>
   );
 };

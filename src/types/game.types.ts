@@ -30,7 +30,9 @@ export type BuildingType =
   | 'toolsmith'
   | 'barracks'
   | 'watchtower'
-  | 'wall';
+  | 'wall'
+  | 'gate'
+  | 'pier';
 
 export type BuildingCategory = 'housing' | 'economy' | 'defense';
 
@@ -276,6 +278,8 @@ export interface VillagerEntity {
   made?: { resource: ResourceType; amount: number; count: number };
   /** Set while the current work is building a site. */
   constructing?: boolean;
+  /** Watchtower ID when this archer is physically stationed on top of a tower. */
+  garrisonedBuildingId?: string;
   attackCooldown: number;
 }
 
@@ -311,6 +315,11 @@ export interface DeerEntity {
   targetX: number;
   targetZ: number;
   rest: number; // Seconds left grazing before moving again
+  /** Wild boars have HP and fight back against the hunter who shot them. */
+  hp?: number;
+  maxHp?: number;
+  aggroHunterId?: string;
+  attackCooldown?: number;
 }
 
 export interface ProjectileEntity {

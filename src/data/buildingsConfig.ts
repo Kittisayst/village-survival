@@ -44,23 +44,29 @@ export function missingBuildings(
   return missing;
 }
 
-/** General resource storage capacity (wood, hide, herb) from Campfire / Town Hall. */
+/** General wood storage capacity from Campfire (100) / Town Hall (250 / 500 / 900). */
 export function generalStorageCapacity(buildings: BuildingEntity[]): number {
   const hall = buildings.find((b) => b.type === 'town_hall' && b.isConstructed);
   if (hall) {
     return (
-      BUILDINGS_CONFIG.town_hall.levels.find((l) => l.level === hall.level)?.storageBonus ?? 500
+      BUILDINGS_CONFIG.town_hall.levels.find((l) => l.level === hall.level)?.storageBonus ?? 250
     );
   }
-  return 250;
+  return 100;
 }
 
-/** Food storage capacity: general storage + Forager Hut bonuses (+50 Lv.1 / +100 Lv.2). */
+/** Food storage capacity: Town Hall / Campfire base + food buildings (+40 Lv.1 / +80 Lv.2). */
 export function foodStorageCapacity(buildings: BuildingEntity[]): number {
+  const hall = buildings.find((b) => b.type === 'town_hall' && b.isConstructed);
+  const base = hall ? ([200, 450, 800][hall.level - 1] ?? 200) : 80;
   const bonus = buildings
-    .filter((b) => b.type === 'forager_hut' && b.isConstructed)
-    .reduce((sum, b) => sum + (b.level >= 2 ? 100 : 50), 0);
-  return generalStorageCapacity(buildings) + bonus;
+    .filter(
+      (b) =>
+        b.isConstructed &&
+        (b.type === 'forager_hut' || b.type === 'hunting_lodge' || b.type === 'farm')
+    )
+    .reduce((sum, b) => sum + (b.level >= 2 ? 80 : 40), 0);
+  return base + bonus;
 }
 
 export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
@@ -96,26 +102,26 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 500,
         cost: { wood: 0, stone: 0 },
-        description: 'ຈຸດໃຈກາງໝູ່ບ້ານ ແລະ ສາງເກັບຊັບພະຍາກອນຫຼັກ (ຄວາມຈຸ 500)',
-        storageBonus: 500,
+        description: 'ສາງກາງໝູ່ບ້ານ: ໄມ້ 250, ອາຫານ 200, ໜັງ 60, ສະໝຸນໄພ 50',
+        storageBonus: 250,
         housingCapacity: 4,
       },
       {
         level: 2,
         maxHp: 900,
         cost: { wood: 120, stone: 80, iron: 30 },
-        description: 'ເພີ່ມຄວາມຈຸສາງເປັນ 900 ແລະ ປົດລັອກອາຄານຂັ້ນສູງ',
-        storageBonus: 900,
+        description: 'ຂະຫຍາຍສາງ: ໄມ້ 500, ອາຫານ 450, ໜັງ 120, ສະໝຸນໄພ 100 ແລະ ປົດລັອກອາຄານຂັ້ນສູງ',
+        storageBonus: 500,
         housingCapacity: 6,
       },
       {
         level: 3,
         maxHp: 1500,
         cost: { wood: 200, stone: 140, iron: 60, coal: 30 },
-        description: 'ປ້ອມສາງກາງລະດັບສູງສຸດ (ຄວາມຈຸ 1,500)',
+        description: 'ປ້ອມສາງກາງສູງສຸດ: ໄມ້ 900, ອາຫານ 800, ໜັງ 200, ສະໝຸນໄພ 180',
         requiresBuildings: ['coal_mine'],
         requiresLevel: { barracks: 2 },
-        storageBonus: 1500,
+        storageBonus: 900,
         housingCapacity: 8,
       },
     ],
@@ -326,7 +332,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
     color: '#475569',
     accentColor: '#38bdf8',
     height: 1.6,
-    maxCount: 2,
+    maxCount: 1,
     requiresBuildings: ['gear_store'],
     levels: [
       {
@@ -352,7 +358,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
     color: '#1e293b',
     accentColor: '#f97316',
     height: 1.7,
-    maxCount: 2,
+    maxCount: 1,
     requiresBuildings: ['town_hall', 'gear_store'],
     levels: [
       {
@@ -523,17 +529,17 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 240,
         cost: { wood: 40, stone: 20 },
-        description: 'ຍິງທະນູໂຈມຕີສັດປ່າ ແລະ ໂຈນປ່າອັດຕະໂນມັດ (ໄລຍະ 9 ຊ່ອງ, ດາເມຈ 16)',
-        attackDamage: 16,
+        description: 'ຕ້ອງໃສ່ທະຫານທະນູປະຈຳ 1 ຄົນ (ໄລຍະ 9 ຊ່ອງ, +4 ດາເມຈ, ປອດໄພຈາກການຕີໃກ້)',
+        attackDamage: 4,
         attackRange: 9,
       },
       {
         level: 2,
         maxHp: 420,
         cost: { wood: 60, stone: 60, iron: 15 },
-        description: 'ເພີ່ມໄລຍະຍິງເປັນ 12 ຊ່ອງ ແລະ ຄວາມແຮງ 28',
+        description: 'ຮັບທະຫານທະນູໄດ້ 2 ຄົນ, ເພີ່ມໄລຍະຍິງ 12 ຊ່ອງ ແລະ +10 ດາເມຈ',
         requiresBuildings: ['town_hall'],
-        attackDamage: 28,
+        attackDamage: 10,
         attackRange: 12,
       },
     ],
@@ -560,6 +566,59 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         maxHp: 750,
         cost: { stone: 20 },
         description: 'ກຳແພງຫີນແຂງແກ່ນ ທົນທານຂຶ້ນ 3 ເທົ່າ',
+        requiresBuildings: ['town_hall'],
+      },
+    ],
+  },
+  gate: {
+    type: 'gate',
+    nameLao: 'ປະຕູກຳແພງ',
+    nameEn: 'Gate',
+    category: 'defense',
+    size: [1, 1],
+    color: '#92400e',
+    accentColor: '#451a03',
+    height: 1.7,
+    maxCount: 12,
+    levels: [
+      {
+        level: 1,
+        maxHp: 220,
+        cost: { wood: 18 },
+        description: 'ປະຕູໄມ້ສຳລັບກຳແພງ ຊາວບ້ານຍ່າງຜ່ານໄດ້ ແຕ່ກັ້ນສັດຮ້າຍ ແລະ ໂຈນປ່າ',
+      },
+      {
+        level: 2,
+        maxHp: 620,
+        cost: { stone: 24, iron: 6 },
+        description: 'ປະຕູຫີນເສີມເຫຼັກແຂງແກ່ນ ກັ້ນສັດຕູໄດ້ດົນຂຶ້ນ',
+        requiresBuildings: ['town_hall'],
+      },
+    ],
+  },
+  pier: {
+    type: 'pier',
+    nameLao: 'ທ່າເຮືອ',
+    nameEn: 'River Pier',
+    category: 'economy',
+    size: [2, 2],
+    color: '#92400e',
+    accentColor: '#f59e0b',
+    height: 2.0,
+    maxCount: 1,
+    requiresBuildings: ['gear_store'],
+    levels: [
+      {
+        level: 1,
+        maxHp: 220,
+        cost: { wood: 45, stone: 15 },
+        description: 'ວາງລຽບແຄມແມ່ນ້ຳທິດໃຕ້/ຕາເວັນອອກ ເພື່ອໃຫ້ເຮືອພໍ່ຄ້າມາຈອດແລກປ່ຽນສິນຄ້າ (ທຸກ 3 ມື້, 4 ລາຍການ)',
+      },
+      {
+        level: 2,
+        maxHp: 380,
+        cost: { wood: 65, stone: 40, iron: 10 },
+        description: 'ທ່າເຮືອຫີນມີສາລາຕະຫຼາດ: ເຮືອມາໄວຂຶ້ນ (ທຸກ 2 ມື້) ພ້ອມ 6 ລາຍການ ແລະ ອຸປະກອນເຫຼັກກ້າ',
         requiresBuildings: ['town_hall'],
       },
     ],

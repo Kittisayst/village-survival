@@ -15,7 +15,7 @@ import { gridManager } from './GridManager';
 
 const DAYS_BETWEEN_VISITS = 1;
 const WINTER_DAYS_BETWEEN_VISITS = 2;
-const DAYS_PER_YEAR = 20;
+import { DAYS_PER_YEAR } from './SeasonManager';
 const SPEED = 2.4;
 const FOREST_RADIUS = 20;
 

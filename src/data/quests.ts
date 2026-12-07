@@ -101,9 +101,9 @@ export const QUESTS: Quest[] = [
   // === ACT 2: Workshops, Gear, Apothecary & Mines (Quests 11–20) ===
   {
     id: 'gear_store',
-    unlocks: ['gear_store'],
+    unlocks: ['gear_store', 'pier'],
     title: 'ສ້າງສາງເກັບເຄື່ອງ',
-    hint: 'ໄມ້ 25, ຫີນ 10. ເກັບອຸປະກອນ ແລະ ແຮ່ທາດ (ຫີນ, ເຫຼັກ, ຖ່ານຫີນ)',
+    hint: 'ໄມ້ 25, ຫີນ 10. ເກັບອຸປະກອນ ແລະ ແຮ່ທາດ (ປົດລັອກທ່າເຮືອຄ້າຂາຍທາງນ້ຳພ້ອມ)',
     goal: 1,
     progress: (s) => built(s, 'gear_store'),
   },
@@ -217,9 +217,9 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'tower',
-    unlocks: ['watchtower', 'wall'],
+    unlocks: ['watchtower', 'wall', 'gate'],
     title: 'ສ້າງຫໍຄອຍຍິງທະນູ',
-    hint: 'ໄມ້ 40, ຫີນ 20. ຫໍຄອຍຍິງສັດຕູອັດຕະໂນມັດ (ປົດລັອກກຳແພງກັ້ນພ້ອມ)',
+    hint: 'ໄມ້ 40, ຫີນ 20. ໃສ່ທະຫານທະນູປະຈຳຫໍຄອຍເພື່ອຍິງສັດຕູ (ປົດລັອກກຳແພງ & ປະຕູກຳແພງພ້ອມ)',
     goal: 1,
     progress: (s) => built(s, 'watchtower'),
   },

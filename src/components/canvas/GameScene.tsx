@@ -4,7 +4,7 @@ import { OrbitControls, Sky } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Terrain } from './Terrain';
-import { WorldSurroundings } from './WorldSurroundings';
+import { SEASON_FOG_COLORS, WorldSurroundings } from './WorldSurroundings';
 import { NatureLayer } from './NatureLayer';
 import { BuildingLayer } from './BuildingLayer';
 import { UnitLayer } from './UnitLayer';
@@ -166,6 +166,7 @@ const CameraController: React.FC = () => {
 };
 
 export const GameScene: React.FC = () => {
+  const season = useGameStore((s) => s.season);
   return (
     <div
       // z-0 keeps in-world labels underneath the HUD panels
@@ -177,7 +178,7 @@ export const GameScene: React.FC = () => {
         camera={{ position: [0, 22, 22], fov: 45, near: 0.5, far: 380 }}
       >
         <color attach="background" args={['#1e293b']} />
-        <fog attach="fog" args={['#7da2b8', 75, 220]} />
+        <fog attach="fog" args={[SEASON_FOG_COLORS[season], 78, 225]} />
 
         <Sky sunPosition={[30, 40, 20]} turbidity={0.4} rayleigh={0.5} />
 

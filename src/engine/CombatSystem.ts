@@ -129,49 +129,8 @@ export class CombatSystem {
     }
   }
 
-  private updateWatchtowers(dt: number): void {
-    const state = useGameStore.getState();
-    if (state.enemies.length === 0) return;
-
-    const towers = state.buildings.filter(
-      (b) => b.type === 'watchtower' && b.isConstructed
-    );
-
-    for (const tower of towers) {
-      tower.attackCooldown = Math.max(0, (tower.attackCooldown ?? 0) - dt);
-      if (tower.attackCooldown > 0) continue;
-
-      const lvlCfg = BUILDINGS_CONFIG.watchtower.levels.find(
-        (l) => l.level === tower.level
-      );
-      const range = lvlCfg?.attackRange ?? 9;
-      const damage = lvlCfg?.attackDamage ?? 16;
-
-      const [tx, tz] = gridManager.gridToWorldCenter(
-        tower.gridX,
-        tower.gridZ,
-        tower.size[0],
-        tower.size[1]
-      );
-
-      let nearestEnemy: EnemyEntity | null = null;
-      let nearestDist = range;
-
-      for (const enemy of state.enemies) {
-        if (enemy.hp <= 0) continue;
-        const d = Math.hypot(enemy.x - tx, enemy.z - tz);
-        if (d <= nearestDist) {
-          nearestDist = d;
-          nearestEnemy = enemy;
-        }
-      }
-
-      if (nearestEnemy) {
-        tower.attackCooldown = 1.25;
-        this.spawnProjectile(tx, 3.2, tz, nearestEnemy.x, 0.5, nearestEnemy.z, '#fbbf24');
-        this.damageEnemy(nearestEnemy.id, damage);
-      }
-    }
+  private updateWatchtowers(_dt: number): void {
+    // Watchtowers no longer fire automatically: stationed archers fire from the platform in VillagerAI.
   }
 
   private updateEnemies(dt: number): void {
@@ -197,7 +156,8 @@ export class CombatSystem {
       let targetBuilding: BuildingEntity | null = null;
 
       for (const v of villagers) {
-        if (v.hp <= 0) continue;
+        // Archers stationed on top of a watchtower are sheltered; enemies attack the tower instead
+        if (v.hp <= 0 || v.garrisonedBuildingId) continue;
         const d = Math.hypot(v.x - enemy.x, v.z - enemy.z);
         // Animals prefer attacking villagers; bandits attack nearby defenders or buildings
         const weight = enemy.type === 'wolf' || enemy.type === 'bear' ? d * 0.75 : d;
@@ -229,17 +189,19 @@ export class CombatSystem {
         }
       }
 
-      // A wall in the way: walk around through an opening, or break it if that is shorter
+      // A wall or gate in the way: walk around through an opening, or break it if that is shorter
       let detouring = false;
       if (
         (targetVillager || targetBuilding) &&
-        gridManager.findWallOnLine(enemy.x, enemy.z, targetX, targetZ)
+        gridManager.findWallOnLine(enemy.x, enemy.z, targetX, targetZ, true)
       ) {
         const step = gridManager.findStepWorld(enemy.x, enemy.z, targetX, targetZ, 'enemy');
         if (step) {
           const [gx, gz] = gridManager.worldToGrid(step[0], step[1]);
           const id = gridManager.getCell(gx, gz)?.occupantId;
-          const wall = buildings.find((b) => b.id === id && b.type === 'wall' && b.hp > 0);
+          const wall = buildings.find(
+            (b) => b.id === id && (b.type === 'wall' || b.type === 'gate') && b.hp > 0
+          );
           [targetX, targetZ] = step;
           targetDist = Math.hypot(targetX - enemy.x, targetZ - enemy.z);
           targetVillager = null;
@@ -322,6 +284,12 @@ export class CombatSystem {
         }
 
         gridManager.clearRect(b.gridX, b.gridZ, b.size[0], b.size[1]);
+        // Safely drop any archers stationed on a destroyed watchtower back to ground level
+        for (const v of currentState.villagers) {
+          if (v.garrisonedBuildingId === bid) {
+            v.garrisonedBuildingId = undefined;
+          }
+        }
         useUIStore
           .getState()
           .showNotification(`💥 ${BUILDINGS_CONFIG[b.type].nameLao} ຖືກສັດຕູທຳລາຍ!`);

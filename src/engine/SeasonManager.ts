@@ -9,6 +9,7 @@ import { saveGame } from './SaveSystem';
 import { SECONDS_PER_DAY } from '../data/pace';
 import { replenishForageNodes, replenishTrees } from '../data/foraging';
 import { replenishDeer } from './Wildlife';
+import { useRiverTraderStore } from '../data/riverTrader';
 
 /**
  * Phase 3.1 & 3.4:
@@ -18,7 +19,8 @@ import { replenishDeer } from './Wildlife';
  * - Handles daily population growth check when housing & food are plentiful
  */
 export const DAYS_PER_SEASON = 5;
-export const DAYS_PER_YEAR = 20;
+export const WINTER_DAYS = 10;
+export const DAYS_PER_YEAR = DAYS_PER_SEASON * 3 + WINTER_DAYS; // 25 days (Spring 5, Summer 5, Autumn 5, Winter 10)
 
 const SEASON_BASE_TEMP: Record<Season, number> = {
   spring: 20,
@@ -77,6 +79,7 @@ export class SeasonManager {
 
     // Carcasses left too long are gone
     const now = (nextYear - 1) * DAYS_PER_YEAR + nextDay + nextTime;
+    useRiverTraderStore.getState().tick(dt, now, nextSeason);
     const { carcasses } = useGameStore.getState();
     if (carcasses.some((c) => c.expiresAt <= now)) {
       useGameStore.setState({ carcasses: carcasses.filter((c) => c.expiresAt > now) });
