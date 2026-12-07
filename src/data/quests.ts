@@ -389,6 +389,8 @@ export const isUnlocked = (
   owned: BuildingType[],
   mapId: MapId = 'twin_banks'
 ): boolean => {
+  // Bridges are basic traversal infrastructure on river maps, always available once founded
+  if (type === 'bridge' && (MAPS[mapId]?.hasInnerRiver ?? false)) return true;
   const list = questsForMap(mapId);
   const current = list.find((q) => !done.includes(q.id));
   if (!current || owned.includes(type)) return true;

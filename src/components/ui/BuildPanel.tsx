@@ -65,7 +65,11 @@ export const BuildPanel: React.FC = () => {
   const owns = buildings.map((b) => b.type);
   const options = buildable
     .filter((b) => !founded || isUnlocked(b.type, questsDone, owns, mapId))
-    .sort((a, b) => Number(wanted.includes(b.type)) - Number(wanted.includes(a.type)));
+    .sort((a, b) => {
+      const aScore = (wanted.includes(a.type) ? 2 : 0) + (a.type === 'bridge' ? 1 : 0);
+      const bScore = (wanted.includes(b.type) ? 2 : 0) + (b.type === 'bridge' ? 1 : 0);
+      return bScore - aScore;
+    });
   const locked = buildable.length - options.length;
 
   return (
