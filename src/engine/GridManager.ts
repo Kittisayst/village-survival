@@ -3,23 +3,38 @@ import {
   BuildingEntity,
   CellOccupantType,
   GridCell,
+  MapId,
   NatureNodeEntity,
   RoadType,
 } from '../types/game.types';
+import {
+  GRID_HEIGHT,
+  GRID_SIZE,
+  GRID_WIDTH,
+  isInnerRiverCell,
+  MAP2_COAL_MINESHAFT_GRID,
+  MAP2_IRON_MINESHAFT_GRID,
+  MAPS,
+} from '../data/maps';
 
-export const GRID_SIZE = 50; // 50x50 cells (from 0 to 49)
+export { GRID_WIDTH, GRID_HEIGHT, GRID_SIZE };
 // An enemy walks up to this many extra cells to an opening before breaking a wall instead
 const ENEMY_WALL_COST = 30;
-// Tile codes for EasyStar: 0 = grass, 1 = blocked/wall, 2 = dirt road, 3 = stone road
+// Tile codes for EasyStar: 0 = grass, 1 = blocked/wall, 2 = dirt road, 3 = stone road, 4 = impassable water
 const TILE_GRASS = 0;
 const TILE_BLOCKED = 1;
 const TILE_DIRT_ROAD = 2;
 const TILE_STONE_ROAD = 3;
+const TILE_WATER = 4;
 type StepMode = 'enemy' | 'villager';
 
 export class GridManager {
-  public readonly size: number = GRID_SIZE;
+  public readonly width: number = GRID_WIDTH;
+  public readonly height: number = GRID_HEIGHT;
+  public readonly size: number = GRID_HEIGHT;
+  public mapId: MapId = 'twin_banks';
   private cells: GridCell[][] = [];
+  private stoneBridges = new Set<string>();
   private easystar: EasyStar.js;
   private stepFinders: Record<StepMode, EasyStar.js> = {
     enemy: new EasyStar.js(),
@@ -48,21 +63,51 @@ export class GridManager {
     this.resetGrid();
   }
 
-  public resetGrid(): void {
+  public resetGrid(mapId: MapId = 'twin_banks'): void {
+    this.mapId = mapId;
+    this.stoneBridges.clear();
     this.cells = [];
-    for (let z = 0; z < this.size; z++) {
+    for (let z = 0; z < this.height; z++) {
       const row: GridCell[] = [];
-      for (let x = 0; x < this.size; x++) {
+      for (let x = 0; x < this.width; x++) {
+        const isWater = isInnerRiverCell(mapId, x, z);
         row.push({
           x,
           z,
-          occupantType: 'empty',
-          walkable: true,
+          terrain: isWater ? 'water' : 'land',
+          occupantType: isWater ? 'water' : 'empty',
+          walkable: !isWater,
         });
       }
       this.cells.push(row);
     }
     this.syncPathfinderGrid();
+  }
+
+  public isWaterCell(x: number, z: number): boolean {
+    return this.getCell(x, z)?.terrain === 'water';
+  }
+
+  public isWaterWorld(worldX: number, worldZ: number): boolean {
+    const [gx, gz] = this.worldToGrid(worldX, worldZ);
+    return this.isWaterCell(gx, gz);
+  }
+
+  public canPlaceBridge(gridX: number, gridZ: number): boolean {
+    const cell = this.getCell(gridX, gridZ);
+    if (!cell || cell.terrain !== 'water' || cell.occupantType !== 'water') return false;
+    const neighbors: Array<[number, number]> = [
+      [gridX + 1, gridZ],
+      [gridX - 1, gridZ],
+      [gridX, gridZ + 1],
+      [gridX, gridZ - 1],
+    ];
+    return neighbors.some(([nx, nz]) => {
+      const n = this.getCell(nx, nz);
+      if (!n) return false;
+      if (n.terrain === 'land') return true;
+      return n.occupantType === 'building' && Boolean(n.occupantId?.startsWith('building_bridge_'));
+    });
   }
 
   private syncPathfinderGrid(): void {
@@ -125,6 +170,39 @@ export class GridManager {
     return null;
   }
 
+  /** True if the straight line between two world points crosses any unwalkable water cell. */
+  public hasWaterOnLine(x0: number, z0: number, x1: number, z1: number): boolean {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    if (dist === 0) return false;
+    for (let travelled = 0.25; travelled <= dist; travelled += 0.35) {
+      const [gx, gz] = this.worldToGrid(
+        x0 + (dx / dist) * travelled,
+        z0 + (dz / dist) * travelled
+      );
+      const cell = this.cells[gz]?.[gx];
+      if (cell && cell.terrain === 'water' && !cell.walkable) return true;
+    }
+    return false;
+  }
+
+  /**
+   * True when a villager at (fromX, fromZ) can walk across the inner river to the East bank
+   * (always true on maps without an inner river).
+   */
+  public isEastBankReachable(fromX: number, fromZ: number): boolean {
+    if (this.mapId !== 'twin_banks') return true;
+    const reach = this.getReachable(fromX, fromZ);
+    // Check clear Map 2 (East valley) cells
+    for (const gz of [14, 25, 36]) {
+      for (const gx of [62, 76, 90]) {
+        if (reach[gz * this.width + gx] === 1) return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * World centre of the next cell on the way to a target, for chasing around walls.
    * Enemies only care about walls and may choose to go through one (high cost);
@@ -145,8 +223,11 @@ export class GridManager {
 
     const matrix = this.cells.map((row, z) =>
       row.map((cell, x) => {
-        if (mode === 'enemy') return this.isEnemyBarrierCell(x, z) ? 1 : 0;
-        return cell.walkable ? 0 : 1;
+        if (mode === 'enemy') {
+          if (cell.terrain === 'water' && !cell.walkable) return TILE_WATER;
+          return this.isEnemyBarrierCell(x, z) ? TILE_BLOCKED : TILE_GRASS;
+        }
+        return cell.walkable ? TILE_GRASS : TILE_BLOCKED;
       })
     );
     if (mode === 'villager') {
@@ -184,10 +265,10 @@ export class GridManager {
    * 4-connected is enough: diagonal moves require both side cells to be walkable.
    */
   public getReachable(worldX: number, worldZ: number): Uint8Array {
-    const reach = new Uint8Array(this.size * this.size);
+    const reach = new Uint8Array(this.width * this.height);
     const [sx, sz] = this.nearestWalkableCell(...this.worldToGrid(worldX, worldZ));
     const stack: Array<[number, number]> = [[sx, sz]];
-    reach[sz * this.size + sx] = 1;
+    reach[sz * this.width + sx] = 1;
 
     while (stack.length > 0) {
       const [x, z] = stack.pop()!;
@@ -198,8 +279,8 @@ export class GridManager {
         [x, z - 1],
       ];
       for (const [nx, nz] of neighbours) {
-        if (!this.getCell(nx, nz)?.walkable || reach[nz * this.size + nx]) continue;
-        reach[nz * this.size + nx] = 1;
+        if (!this.getCell(nx, nz)?.walkable || reach[nz * this.width + nx]) continue;
+        reach[nz * this.width + nx] = 1;
         stack.push([nx, nz]);
       }
     }
@@ -214,12 +295,12 @@ export class GridManager {
     depth = 1
   ): boolean {
     return this.getApproachCells(targetGridX, targetGridZ, width, depth).some(
-      ([x, z]) => reach[z * this.size + x] === 1
+      ([x, z]) => reach[z * this.width + x] === 1
     );
   }
 
   public isInBounds(x: number, z: number): boolean {
-    return x >= 0 && x < this.size && z >= 0 && z < this.size;
+    return x >= 0 && x < this.width && z >= 0 && z < this.height;
   }
 
   public getCell(x: number, z: number): GridCell | null {
@@ -261,9 +342,16 @@ export class GridManager {
     this.syncPathfinderGrid();
   }
 
-  /** Marks a building's footprint. Farms and gates are walkable for villagers; campfire blocks center. */
+  /** Marks a building's footprint. Farms, gates, and constructed bridges are walkable; campfire blocks center. */
   public occupyBuilding(b: BuildingEntity): void {
     const [w, d] = b.size;
+    if (b.type === 'bridge') {
+      const key = `${b.gridX},${b.gridZ}`;
+      if (b.isConstructed && b.level >= 2) this.stoneBridges.add(key);
+      else this.stoneBridges.delete(key);
+      this.occupyRect(b.gridX, b.gridZ, w, d, 'building', b.id, b.isConstructed);
+      return;
+    }
     const walkable = b.type === 'farm' || b.type === 'campfire' || b.type === 'gate';
     this.occupyRect(b.gridX, b.gridZ, w, d, 'building', b.id, walkable);
     if (b.type === 'campfire') {
@@ -272,7 +360,23 @@ export class GridManager {
   }
 
   public clearRect(gridX: number, gridZ: number, width: number, depth: number): void {
-    this.occupyRect(gridX, gridZ, width, depth, 'empty', undefined, true);
+    for (let dz = 0; dz < depth; dz++) {
+      for (let dx = 0; dx < width; dx++) {
+        const cell = this.getCell(gridX + dx, gridZ + dz);
+        if (!cell) continue;
+        this.stoneBridges.delete(`${cell.x},${cell.z}`);
+        if (cell.terrain === 'water') {
+          cell.occupantType = 'water';
+          cell.occupantId = undefined;
+          cell.walkable = false;
+        } else {
+          cell.occupantType = 'empty';
+          cell.occupantId = undefined;
+          cell.walkable = true;
+        }
+      }
+    }
+    this.syncPathfinderGrid();
   }
 
   public setRoad(gx: number, gz: number, road: RoadType | null): void {
@@ -283,8 +387,8 @@ export class GridManager {
   }
 
   public syncRoads(roads: Record<string, RoadType>): void {
-    for (let z = 0; z < this.size; z++) {
-      for (let x = 0; x < this.size; x++) {
+    for (let z = 0; z < this.height; z++) {
+      for (let x = 0; x < this.width; x++) {
         this.cells[z][x].road = roads[`${x},${z}`];
       }
     }
@@ -295,9 +399,10 @@ export class GridManager {
     return this.getCell(gx, gz)?.road;
   }
 
-  /** Speed multiplier for villagers walking on roads: +25% dirt, +45% stone. */
+  /** Speed multiplier for villagers walking on roads or stone bridges: +25% dirt, +35% stone bridge, +45% stone road. */
   public getRoadSpeedMultiplier(worldX: number, worldZ: number): number {
     const [gx, gz] = this.worldToGrid(worldX, worldZ);
+    if (this.stoneBridges.has(`${gx},${gz}`)) return 1.35;
     const road = this.cells[gz]?.[gx]?.road;
     if (road === 'stone') return 1.45;
     if (road === 'dirt') return 1.25;
@@ -307,8 +412,8 @@ export class GridManager {
   public getWalkableMatrix(): number[][] {
     return this.cells.map((row) =>
       row.map((cell) => {
-        if (!cell.walkable) return TILE_BLOCKED;
-        if (cell.road === 'stone') return TILE_STONE_ROAD;
+        if (!cell.walkable) return cell.terrain === 'water' ? TILE_WATER : TILE_BLOCKED;
+        if (cell.road === 'stone' || this.stoneBridges.has(`${cell.x},${cell.z}`)) return TILE_STONE_ROAD;
         if (cell.road === 'dirt') return TILE_DIRT_ROAD;
         return TILE_GRASS;
       })
@@ -316,11 +421,11 @@ export class GridManager {
   }
 
   /**
-   * Convert world position (centered at 0,0) to grid coordinates [0..49]
+   * Convert world position (centered at 0,0) to grid coordinates [0..width-1, 0..height-1]
    */
   public worldToGrid(worldX: number, worldZ: number): [number, number] {
-    const gx = Math.max(0, Math.min(this.size - 1, Math.floor(worldX + this.size / 2)));
-    const gz = Math.max(0, Math.min(this.size - 1, Math.floor(worldZ + this.size / 2)));
+    const gx = Math.max(0, Math.min(this.width - 1, Math.floor(worldX + this.width / 2)));
+    const gz = Math.max(0, Math.min(this.height - 1, Math.floor(worldZ + this.height / 2)));
     return [gx, gz];
   }
 
@@ -328,8 +433,8 @@ export class GridManager {
    * Convert top-left grid cell + building footprint to centered world coordinates
    */
   public gridToWorldCenter(gridX: number, gridZ: number, width = 1, depth = 1): [number, number] {
-    const wx = gridX - this.size / 2 + width / 2;
-    const wz = gridZ - this.size / 2 + depth / 2;
+    const wx = gridX - this.width / 2 + width / 2;
+    const wz = gridZ - this.height / 2 + depth / 2;
     return [wx, wz];
   }
 
@@ -377,7 +482,7 @@ export class GridManager {
     const reach = this.getReachable(startWorldX, startWorldZ);
 
     const candidates = this.getApproachCells(targetGridX, targetGridZ, targetWidth, targetDepth)
-      .filter(([x, z]) => reach[z * this.size + x] === 1)
+      .filter(([x, z]) => reach[z * this.width + x] === 1)
       .sort(
         (a, b) =>
           Math.hypot(a[0] - startGX, a[1] - startGZ) -
@@ -408,20 +513,61 @@ export class GridManager {
   /**
    * Generate initial forest, rock clusters, iron ore, and berry bushes around the village center
    */
-  public generateNatureNodes(): NatureNodeEntity[] {
+  public generateNatureNodes(mapId: MapId = this.mapId): NatureNodeEntity[] {
     const nodes: NatureNodeEntity[] = [];
-    const center = Math.floor(this.size / 2); // 25
+    const [startGX, startGZ] = MAPS[mapId].startGrid;
     const clearingRadius = 6;
 
-    let seed = 1337;
+    let seed = mapId === 'twin_banks' ? 2026 : 1337;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
-    // Place dedicated 2×2 infinite mineral deposits along the North–West mountain foothills:
-    // 2 Stone (Tier 1, 10–14 tiles) + 1 Iron (Tier 2, 14–18 tiles) + 1 Coal (Tier 3, 17–21 tiles)
-    // Leaves South & East riverbanks open for farms, village expansion, and the River Pier.
+    const tryCommitDeposit = (
+      type: 'rock' | 'iron_ore' | 'coal_ore',
+      gx: number,
+      gz: number,
+      idx: number
+    ): boolean => {
+      if (gx < 3 || gz < 3 || gx > this.width - 5 || gz > this.height - 5) return false;
+      // Leave a 1-tile walkable land ring around the 2×2 deposit so miners can always reach it
+      if (!this.canPlaceRect(gx - 1, gz - 1, 4, 4)) return false;
+
+      const prefix =
+        type === 'rock' ? 'stone_deposit' : type === 'iron_ore' ? 'iron_deposit' : 'coal_deposit';
+      const id = `${prefix}_${idx}_${gx}_${gz}`;
+      nodes.push({
+        id,
+        type,
+        gridX: gx,
+        gridZ: gz,
+        size: [2, 2],
+        infinite: true,
+        amount: 9999,
+        maxAmount: 9999,
+        scale: 1.0,
+        rotation: rand() * Math.PI * 2,
+      });
+      this.occupyRect(gx, gz, 2, 2, type, id, false);
+      return true;
+    };
+
+    const placeDepositInBox = (
+      type: 'rock' | 'iron_ore' | 'coal_ore',
+      minX: number,
+      maxX: number,
+      minZ: number,
+      maxZ: number,
+      idx: number
+    ) => {
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const gx = minX + Math.floor(rand() * (maxX - minX + 1));
+        const gz = minZ + Math.floor(rand() * (maxZ - minZ + 1));
+        if (tryCommitDeposit(type, gx, gz, idx)) return;
+      }
+    };
+
     const placeDeposit = (
       type: 'rock' | 'iron_ore' | 'coal_ore',
       angle: number,
@@ -432,47 +578,72 @@ export class GridManager {
       for (let attempt = 0; attempt < 50; attempt++) {
         const a = angle + (rand() - 0.5) * 0.34;
         const dist = minDist + rand() * (maxDist - minDist);
-        const gx = Math.round(center + Math.cos(a) * dist) - 1;
-        const gz = Math.round(center + Math.sin(a) * dist) - 1;
-        if (gx < 3 || gz < 3 || gx > this.size - 5 || gz > this.size - 5) continue;
-        // Leave a 1-tile walkable ring around the 2×2 deposit so miners can always reach it
-        if (!this.canPlaceRect(gx - 1, gz - 1, 4, 4)) continue;
-
-        const prefix =
-          type === 'rock' ? 'stone_deposit' : type === 'iron_ore' ? 'iron_deposit' : 'coal_deposit';
-        const id = `${prefix}_${idx}_${gx}_${gz}`;
-        nodes.push({
-          id,
-          type,
-          gridX: gx,
-          gridZ: gz,
-          size: [2, 2],
-          infinite: true,
-          amount: 9999,
-          maxAmount: 9999,
-          scale: 1.0,
-          rotation: rand() * Math.PI * 2,
-        });
-        this.occupyRect(gx, gz, 2, 2, type, id, false);
-        return;
+        const gx = Math.round(startGX + Math.cos(a) * dist) - 1;
+        const gz = Math.round(startGZ + Math.sin(a) * dist) - 1;
+        if (tryCommitDeposit(type, gx, gz, idx)) return;
       }
     };
 
-    // North (-PI/2) & West (-PI) mountain belt angles, separated cleanly by tier
-    placeDeposit('rock', -0.46 * Math.PI, 10, 14, 1); // North-Northeast foothill
-    placeDeposit('rock', -1.02 * Math.PI, 10, 14, 2); // West foothill
-    placeDeposit('iron_ore', -0.68 * Math.PI, 14, 18, 1); // North-Northwest mid-mountain
-    placeDeposit('coal_ore', -0.88 * Math.PI, 17, 21, 1); // Deep West-Northwest mountain rim
+    const placeWallMineshaft = (
+      type: 'iron_ore' | 'coal_ore',
+      gx: number,
+      gz: number,
+      rotation: number
+    ) => {
+      const prefix = type === 'iron_ore' ? 'iron_deposit' : 'coal_deposit';
+      const id = `${prefix}_1_${gx}_${gz}`;
+      nodes.push({
+        id,
+        type,
+        gridX: gx,
+        gridZ: gz,
+        size: [2, 2],
+        infinite: true,
+        amount: 9999,
+        maxAmount: 9999,
+        scale: 1.0,
+        rotation,
+      });
+      this.occupyRect(gx, gz, 2, 2, type, id, false);
+    };
 
-    for (let z = 1; z < this.size - 1; z++) {
-      for (let x = 1; x < this.size - 1; x++) {
-        const distFromCenter = Math.hypot(x - center, z - center);
-        if (distFromCenter < clearingRadius) continue;
+    if (mapId === 'twin_banks') {
+      // Map 1 (West 50x50 valley): 1 Stone deposit in NW foothill so players can quarry & upgrade bridges early
+      placeDepositInBox('rock', 6, 22, 5, 16, 1);
+      // Map 2 (East 50x50 valley): 2nd Stone deposit + mountain-embedded Iron (North wall) & Coal (East wall) mineshafts!
+      placeDepositInBox('rock', 58, 65, 6, 16, 2);
+      const [ironGX, ironGZ] = MAP2_IRON_MINESHAFT_GRID;
+      const [coalGX, coalGZ] = MAP2_COAL_MINESHAFT_GRID;
+      // Iron mineshaft embedded in North mountain wall (rotation = 0 → tunnel opens South into Map 2)
+      placeWallMineshaft('iron_ore', ironGX, ironGZ, 0);
+      // Coal mineshaft embedded in East mountain wall (rotation = -PI/2 → tunnel opens West into Map 2)
+      placeWallMineshaft('coal_ore', coalGX, coalGZ, -Math.PI / 2);
+    } else {
+      // North (-PI/2) & West (-PI) mountain belt angles, separated cleanly by tier
+      placeDeposit('rock', -0.46 * Math.PI, 10, 14, 1); // North-Northeast foothill
+      placeDeposit('rock', -1.02 * Math.PI, 10, 14, 2); // West foothill
+      placeDeposit('iron_ore', -0.68 * Math.PI, 14, 18, 1); // North-Northwest mid-mountain
+      placeDeposit('coal_ore', -0.88 * Math.PI, 17, 21, 1); // Deep West-Northwest mountain rim
+    }
+
+    for (let z = 1; z < this.height - 1; z++) {
+      for (let x = 1; x < this.width - 1; x++) {
+        const distFromStart = Math.hypot(x - startGX, z - startGZ);
+        if (distFromStart < clearingRadius) continue;
+        // Keep clear walkable forecourts in front of Map 2's North Iron & East Coal mineshaft tunnels
+        if (mapId === 'twin_banks') {
+          const [ironGX, ironGZ] = MAP2_IRON_MINESHAFT_GRID;
+          const [coalGX, coalGZ] = MAP2_COAL_MINESHAFT_GRID;
+          if (Math.hypot(x - (ironGX + 0.5), z - (ironGZ + 3.0)) < 3.6) continue;
+          if (Math.hypot(x - (coalGX - 2.0), z - (coalGZ + 0.5)) < 3.6) continue;
+        }
 
         if (!this.canPlaceRect(x, z, 1, 1)) continue;
 
+        // Also keep a cozy forest clearing feel on Map 2 around its center so it feels inviting
+        const map2CenterDist = Math.hypot(x - 79, z - 25);
         const r = rand();
-        const forestDensity = distFromCenter > 15 ? 0.22 : 0.11;
+        const forestDensity = distFromStart > 15 && map2CenterDist > 10 ? 0.21 : 0.11;
 
         if (r < forestDensity) {
           const id = `tree_${x}_${z}`;
@@ -490,9 +661,9 @@ export class GridManager {
           });
           this.occupyRect(x, z, 1, 1, 'tree', id, false);
         } else if (
-          distFromCenter >= clearingRadius &&
-          distFromCenter < 14 &&
-          r < forestDensity + 0.02
+          distFromStart >= clearingRadius &&
+          distFromStart < 14 &&
+          r < forestDensity + 0.024
         ) {
           const id = `berry_${x}_${z}`;
           nodes.push({
@@ -507,9 +678,9 @@ export class GridManager {
           });
           this.occupyRect(x, z, 1, 1, 'berry', id, true);
         } else if (
-          distFromCenter >= clearingRadius + 1 &&
-          distFromCenter < 17 &&
-          r < forestDensity + 0.028
+          distFromStart >= clearingRadius + 1 &&
+          distFromStart < 17 &&
+          r < forestDensity + 0.032
         ) {
           const id = `herb_${x}_${z}`;
           nodes.push({
@@ -524,9 +695,9 @@ export class GridManager {
           });
           this.occupyRect(x, z, 1, 1, 'herb', id, true);
         } else if (
-          distFromCenter >= clearingRadius + 2 &&
-          distFromCenter < 18 &&
-          r < forestDensity + 0.034
+          distFromStart >= clearingRadius + 2 &&
+          distFromStart < 18 &&
+          r < forestDensity + 0.038
         ) {
           const id = `mushroom_${x}_${z}`;
           nodes.push({

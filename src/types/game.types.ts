@@ -12,6 +12,8 @@ export type Resources = Record<ResourceType, number>;
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
+export type MapId = 'river_valley' | 'twin_banks';
+
 export type BuildingType =
   | 'campfire'
   | 'town_hall'
@@ -32,7 +34,8 @@ export type BuildingType =
   | 'watchtower'
   | 'wall'
   | 'gate'
-  | 'pier';
+  | 'pier'
+  | 'bridge';
 
 export type BuildingCategory = 'housing' | 'economy' | 'defense';
 
@@ -119,9 +122,12 @@ export type CellOccupantType =
 
 export type RoadType = 'dirt' | 'stone';
 
+export type TerrainType = 'land' | 'water';
+
 export interface GridCell {
   x: number;
   z: number;
+  terrain: TerrainType;
   occupantType: CellOccupantType;
   occupantId?: string;
   walkable: boolean;

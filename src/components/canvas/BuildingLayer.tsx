@@ -18,6 +18,7 @@ import {
   nightGlowFactor,
   nightWindowMaterial,
 } from './GltfModel';
+import { getGameTexture } from '../../utils/textures';
 
 const LIT_BUILDINGS = new Set<BuildingType>([
   'house',
@@ -138,10 +139,115 @@ const CampfireMesh: React.FC<{ lit: boolean }> = ({ lit: built }) => {
   );
 };
 
-BUILDING_LIST.filter((config) => config.type !== 'campfire').forEach((config) =>
+BUILDING_LIST.filter((config) => config.type !== 'campfire' && config.type !== 'bridge').forEach((config) =>
   config.levels.forEach(({ level }) => useGLTF.preload(buildingUrl(config.type, level)))
 );
 useGLTF.preload(SCAFFOLD_URL);
+
+/** Stylized 3D Bridge tile (Lv.1 hand-painted timber planks, Lv.2 cobblestone & masonry stone bridge). */
+const BridgeMesh: React.FC<{ level: number; season: Season }> = ({ level, season }) => {
+  const isStone = level >= 2;
+  const woodTex = getGameTexture('wood_planks', 1, 1);
+  const stoneDeckTex = getGameTexture('road_stone', 1, 1);
+  const stoneMasonryTex = getGameTexture('stone_masonry', 1, 1);
+
+  const deckColor = isStone
+    ? season === 'winter'
+      ? '#e2ebf5'
+      : '#dce2e8'
+    : season === 'winter'
+      ? '#ddd6cf'
+      : '#f0dec6';
+  const beamColor = isStone ? '#aeb8c4' : '#9c7856';
+  const railColor = isStone ? '#ccd4de' : '#c9a37a';
+
+  return (
+    <group>
+      {/* 4 tall corner pilings extending down through the recessed river water into the riverbed */}
+      {[
+        [-0.4, -0.4],
+        [0.4, -0.4],
+        [-0.4, 0.4],
+        [0.4, 0.4],
+      ].map(([px, pz], idx) => (
+        <mesh key={idx} position={[px, -0.95, pz]} castShadow receiveShadow>
+          <cylinderGeometry args={[isStone ? 0.11 : 0.075, isStone ? 0.14 : 0.09, 2.35, 6]} />
+          <meshStandardMaterial
+            map={isStone ? stoneMasonryTex : woodTex}
+            color={beamColor}
+            roughness={0.9}
+            flatShading
+          />
+        </mesh>
+      ))}
+
+      {/* Underwater/waterline cross-bracing beams between bridge pilings */}
+      <mesh position={[0, -0.42, -0.4]} castShadow>
+        <boxGeometry args={[0.88, 0.08, 0.08]} />
+        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
+      </mesh>
+      <mesh position={[0, -0.42, 0.4]} castShadow>
+        <boxGeometry args={[0.88, 0.08, 0.08]} />
+        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
+      </mesh>
+
+      {/* Under-deck support stringers */}
+      <mesh position={[0, 0.12, -0.34]} castShadow>
+        <boxGeometry args={[1.02, 0.08, 0.1]} />
+        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.12, 0.34]} castShadow>
+        <boxGeometry args={[1.02, 0.08, 0.1]} />
+        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
+      </mesh>
+
+      {/* Main bridge deck (timber planks or stone cobble slab) */}
+      {isStone ? (
+        <mesh position={[0, 0.19, 0]} castShadow receiveShadow>
+          <boxGeometry args={[1.02, 0.11, 0.96]} />
+          <meshStandardMaterial map={stoneDeckTex} color={deckColor} roughness={0.85} flatShading />
+        </mesh>
+      ) : (
+        [-0.38, -0.22, -0.07, 0.08, 0.23, 0.38].map((px, i) => (
+          <mesh key={i} position={[px, 0.18, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.13, 0.07, 0.94]} />
+            <meshStandardMaterial
+              map={woodTex}
+              color={i % 2 === 0 ? deckColor : '#d9be9c'}
+              roughness={0.9}
+            />
+          </mesh>
+        ))
+      )}
+
+      {/* Low side railings / stone parapets along North & South edges */}
+      {[-0.44, 0.44].map((rz, idx) => (
+        <group key={idx} position={[0, 0, rz]}>
+          <mesh position={[0, isStone ? 0.32 : 0.36, 0]} castShadow>
+            <boxGeometry args={[1.0, isStone ? 0.16 : 0.06, isStone ? 0.1 : 0.06]} />
+            <meshStandardMaterial
+              map={isStone ? stoneMasonryTex : woodTex}
+              color={railColor}
+              roughness={0.88}
+            />
+          </mesh>
+          {!isStone && (
+            <>
+              <mesh position={[-0.38, 0.28, 0]} castShadow>
+                <boxGeometry args={[0.06, 0.22, 0.06]} />
+                <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
+              </mesh>
+              <mesh position={[0.38, 0.28, 0]} castShadow>
+                <boxGeometry args={[0.06, 0.22, 0.06]} />
+                <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
+              </mesh>
+            </>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+};
 
 /** Winter snow on roofs and fields; crops change colour with the season. */
 const seasonTints = (building: BuildingEntity, season: Season): MaterialTints => {
@@ -195,18 +301,23 @@ const BuildingMesh: React.FC<{
   const levelScale = 1 + (building.level - 1) * 0.18;
   const h = config.height * levelScale;
 
-  const model = building.type !== 'campfire' && (
-    // The footprint is already swapped for rotated buildings; turn the model to match
-    <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
-      <Suspense fallback={null}>
-        <GltfModel
-          url={buildingUrl(building.type, building.level)}
-          tints={seasonTints(building, season)}
-          hidden={season === 'winter' ? 'Crop' : undefined}
-        />
-      </Suspense>
-    </group>
-  );
+  const model =
+    building.type === 'bridge' ? (
+      <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
+        <BridgeMesh level={building.level} season={season} />
+      </group>
+    ) : building.type !== 'campfire' ? (
+      // The footprint is already swapped for rotated buildings; turn the model to match
+      <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
+        <Suspense fallback={null}>
+          <GltfModel
+            url={buildingUrl(building.type, building.level)}
+            tints={seasonTints(building, season)}
+            hidden={season === 'winter' ? 'Crop' : undefined}
+          />
+        </Suspense>
+      </group>
+    ) : null;
 
   return (
     <group position={[wx, 0, wz]} onClick={onSelect}>

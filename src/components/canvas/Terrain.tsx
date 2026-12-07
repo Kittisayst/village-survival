@@ -1,7 +1,14 @@
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GRID_SIZE, gridManager } from '../../engine/GridManager';
+import { GRID_HEIGHT, GRID_WIDTH, gridManager } from '../../engine/GridManager';
+import {
+  innerRiverCenterWorldX,
+  innerRiverGroundY,
+  innerRiverHalfWidthWorld,
+  WATER_LEVEL,
+} from '../../data/maps';
+import { MountainWaterfall } from './MountainWaterfall';
 import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
@@ -10,7 +17,9 @@ import {
   REQUIRED_DEPOSIT_FOR_BUILDING,
 } from '../../data/deposits';
 import { Season } from '../../types/game.types';
-import { buildingUrl, useModelClone } from './GltfModel';
+import { buildingUrl, modelUrl, useModelClone } from './GltfModel';
+import { getGameTexture } from '../../utils/textures';
+import { useGLTF } from '@react-three/drei';
 import { confirmPlacement } from '../ui/confirmPlacement';
 
 const SEASON_PALETTES: Record<
@@ -51,7 +60,7 @@ const SEASON_PALETTES: Record<
   },
 };
 
-/** Deterministic pseudo-random helper so terrain grass looks consistent across reloads. */
+/** Deterministic pseudo-random helper so terrain tufts & props stay consistent across reloads. */
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -63,76 +72,20 @@ function mulberry32(seed: number) {
   };
 }
 
-/** Generates a seamless painterly grass/meadow texture for a given season. */
-function buildSeasonGrassTexture(season: Season): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const pal = SEASON_PALETTES[season];
-  const rand = mulberry32(season.charCodeAt(0) * 997 + 13);
-
-  if (ctx) {
-    ctx.fillStyle = pal.base;
-    ctx.fillRect(0, 0, size, size);
-
-    // Soft organic meadow blotches (wrapped across edges for seamless tiling)
-    for (let i = 0; i < 90; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const r = 24 + rand() * 54;
-      const color = i % 2 === 0 ? pal.patchA : pal.patchB;
-      for (const ox of [-size, 0, size]) {
-        for (const oy of [-size, 0, size]) {
-          if (x + ox + r < 0 || x + ox - r > size || y + oy + r < 0 || y + oy - r > size) continue;
-          const g = ctx.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, r);
-          g.addColorStop(0, color + '55');
-          g.addColorStop(1, color + '00');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-
-    // Painterly short grass strokes / snow grain
-    ctx.lineCap = 'round';
-    const strokes = season === 'winter' ? 900 : 2400;
-    for (let i = 0; i < strokes; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const len = season === 'winter' ? 4 + rand() * 8 : 5 + rand() * 11;
-      const ang = -Math.PI / 2 + (rand() - 0.5) * 0.9;
-      ctx.strokeStyle = i % 2 === 0 ? pal.bladeA + '88' : pal.bladeB + '99';
-      ctx.lineWidth = 1.2 + rand() * 1.4;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      ctx.stroke();
-    }
-
-    // Subtle dirt / pebble flecks
-    if (season !== 'winter') {
-      ctx.fillStyle = '#4a3a2244';
-      for (let i = 0; i < 240; i++) {
-        ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 2, 2 + rand() * 2);
-      }
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(10, 10);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
+/** Season meadow texture & tint so hand-painted meadow adapts naturally to all 4 seasons. */
+const SEASON_MEADOW_MATERIAL: Record<
+  Season,
+  { key: 'grass_meadow' | 'mountain_slope' | 'riverbank_sand'; tint: string }
+> = {
+  spring: { key: 'grass_meadow', tint: '#e4f5cf' },
+  summer: { key: 'grass_meadow', tint: '#cee8ae' },
+  autumn: { key: 'mountain_slope', tint: '#d9a45b' },
+  winter: { key: 'riverbank_sand', tint: '#eef5fc' },
+};
 
 /** Stylized 3D grass tufts & tiny wildflowers scattered across open meadow tiles (2 draw calls total). */
 const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
+  const mapId = useGameStore((s) => s.mapId);
   const buildings = useGameStore((s) => s.buildings);
   const roads = useGameStore((s) => s.roads);
   const tuftRef = useRef<THREE.InstancedMesh>(null);
@@ -181,9 +134,13 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
   // Pre-generate deterministic meadow scatter points (filtered out under buildings)
   const { tufts, flowers } = useMemo(() => {
     const rand = mulberry32(42077);
-    const half = GRID_SIZE / 2 - 0.8;
+    const halfW = GRID_WIDTH / 2 - 0.8;
+    const halfH = GRID_HEIGHT / 2 - 0.8;
     const isBlocked = (wx: number, wz: number) => {
       const [gx, gz] = gridManager.worldToGrid(wx, wz);
+      if (gridManager.isWaterCell(gx, gz) || (mapId === 'twin_banks' && innerRiverGroundY(wx, wz) < -0.15)) {
+        return true;
+      }
       if (roads[`${gx},${gz}`]) return true;
       return buildings.some((b) => {
         const [cx, cz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
@@ -194,9 +151,9 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
     };
 
     const tList: Array<{ x: number; z: number; rot: number; s: number; shade: number }> = [];
-    for (let i = 0; i < 1500; i++) {
-      const x = (rand() - 0.5) * half * 2;
-      const z = (rand() - 0.5) * half * 2;
+    for (let i = 0; i < 2400; i++) {
+      const x = (rand() - 0.5) * halfW * 2;
+      const z = (rand() - 0.5) * halfH * 2;
       if (isBlocked(x, z)) continue;
       tList.push({
         x,
@@ -208,14 +165,14 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
     }
 
     const fList: Array<{ x: number; z: number; s: number; idx: number }> = [];
-    for (let i = 0; i < 240; i++) {
-      const x = (rand() - 0.5) * half * 2;
-      const z = (rand() - 0.5) * half * 2;
+    for (let i = 0; i < 340; i++) {
+      const x = (rand() - 0.5) * halfW * 2;
+      const z = (rand() - 0.5) * halfH * 2;
       if (isBlocked(x, z)) continue;
       fList.push({ x, z, s: 0.7 + rand() * 0.7, idx: i });
     }
     return { tufts: tList, flowers: fList };
-  }, [buildings, roads]);
+  }, [mapId, buildings, roads]);
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
@@ -279,11 +236,13 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
   );
 };
 
-/** Auto-connecting 4-direction 3D roads (dirt packed earth & sculpted stone pavers) in 3 draw calls. */
+/** Auto-connecting 4-direction 3D roads (textured dirt packed earth & cobblestone stone pavers). */
 const RoadLayer: React.FC<{ season: Season }> = ({ season }) => {
   const roads = useGameStore((s) => s.roads);
-  const hubRef = useRef<THREE.InstancedMesh>(null);
-  const linkRef = useRef<THREE.InstancedMesh>(null);
+  const dirtHubRef = useRef<THREE.InstancedMesh>(null);
+  const dirtLinkRef = useRef<THREE.InstancedMesh>(null);
+  const stoneHubRef = useRef<THREE.InstancedMesh>(null);
+  const stoneLinkRef = useRef<THREE.InstancedMesh>(null);
   const paverRef = useRef<THREE.InstancedMesh>(null);
 
   const hubGeo = useMemo(() => new THREE.CylinderGeometry(0.42, 0.45, 0.024, 8), []);
@@ -298,6 +257,10 @@ const RoadLayer: React.FC<{ season: Season }> = ({ season }) => {
     [hubGeo, linkGeo, paverGeo]
   );
 
+  const dirtTex = useMemo(() => getGameTexture('road_dirt', 1, 1), []);
+  const stoneTex = useMemo(() => getGameTexture('road_stone', 1, 1), []);
+  const paverTex = useMemo(() => getGameTexture('road_stone', 0.45, 0.45), []);
+
   const entries = useMemo(
     () =>
       Object.entries(roads).map(([key, type]) => {
@@ -309,29 +272,40 @@ const RoadLayer: React.FC<{ season: Season }> = ({ season }) => {
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
-    const dirtColor = new THREE.Color(season === 'winter' ? '#9c8c78' : '#9c784c');
-    const stoneBase = new THREE.Color(season === 'winter' ? '#b8c4d0' : '#858a91');
-    const paverA = new THREE.Color(season === 'winter' ? '#d4dee8' : '#a8adb5');
-    const paverB = new THREE.Color(season === 'winter' ? '#c2cedb' : '#949aa3');
+    const dirtColor = new THREE.Color(season === 'winter' ? '#d8d2cb' : '#f2e5d5');
+    const stoneBase = new THREE.Color(season === 'winter' ? '#dfe8f2' : '#eef1f4');
+    const paverA = new THREE.Color(season === 'winter' ? '#e8f0f8' : '#f5f6f8');
+    const paverB = new THREE.Color(season === 'winter' ? '#d4e0ec' : '#dfe3e8');
 
-    let hubCount = 0;
-    let linkCount = 0;
+    let dirtHubCount = 0;
+    let dirtLinkCount = 0;
+    let stoneHubCount = 0;
+    let stoneLinkCount = 0;
     let paverCount = 0;
 
     for (const { gx, gz, type } of entries) {
-      if (hubCount >= 1200) break;
       const [wx, wz] = gridManager.gridToWorldCenter(gx, gz, 1, 1);
-      const col = type === 'stone' ? stoneBase : dirtColor;
+      const isStone = type === 'stone';
 
       // Center rounded road pad
-      if (hubRef.current) {
+      if (isStone) {
+        if (stoneHubRef.current && stoneHubCount < 1200) {
+          dummy.position.set(wx, 0.012, wz);
+          dummy.rotation.set(0, Math.PI / 8, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          stoneHubRef.current.setMatrixAt(stoneHubCount, dummy.matrix);
+          stoneHubRef.current.setColorAt(stoneHubCount, stoneBase);
+          stoneHubCount++;
+        }
+      } else if (dirtHubRef.current && dirtHubCount < 1200) {
         dummy.position.set(wx, 0.012, wz);
         dummy.rotation.set(0, Math.PI / 8, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
-        hubRef.current.setMatrixAt(hubCount, dummy.matrix);
-        hubRef.current.setColorAt(hubCount, col);
-        hubCount++;
+        dirtHubRef.current.setMatrixAt(dirtHubCount, dummy.matrix);
+        dirtHubRef.current.setColorAt(dirtHubCount, dirtColor);
+        dirtHubCount++;
       }
 
       // Auto-connect North (-Z), South (+Z), West (-X), East (+X)
@@ -342,20 +316,26 @@ const RoadLayer: React.FC<{ season: Season }> = ({ season }) => {
         [1, 0, Math.PI / 2],
       ];
       for (const [dx, dz, rotY] of dirs) {
-        if (!roads[`${gx + dx},${gz + dz}`] || linkCount >= 2400) continue;
-        if (linkRef.current) {
-          dummy.position.set(wx + dx * 0.28, 0.011, wz + dz * 0.28);
-          dummy.rotation.set(0, rotY, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          linkRef.current.setMatrixAt(linkCount, dummy.matrix);
-          linkRef.current.setColorAt(linkCount, col);
-          linkCount++;
+        if (!roads[`${gx + dx},${gz + dz}`]) continue;
+        dummy.position.set(wx + dx * 0.28, 0.011, wz + dz * 0.28);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        if (isStone) {
+          if (stoneLinkRef.current && stoneLinkCount < 2400) {
+            stoneLinkRef.current.setMatrixAt(stoneLinkCount, dummy.matrix);
+            stoneLinkRef.current.setColorAt(stoneLinkCount, stoneBase);
+            stoneLinkCount++;
+          }
+        } else if (dirtLinkRef.current && dirtLinkCount < 2400) {
+          dirtLinkRef.current.setMatrixAt(dirtLinkCount, dummy.matrix);
+          dirtLinkRef.current.setColorAt(dirtLinkCount, dirtColor);
+          dirtLinkCount++;
         }
       }
 
       // Cobblestone pavers on stone roads
-      if (type === 'stone' && paverRef.current) {
+      if (isStone && paverRef.current) {
         const offsets = [
           [-0.2, -0.18, 0.08],
           [0.19, -0.16, -0.12],
@@ -375,33 +355,35 @@ const RoadLayer: React.FC<{ season: Season }> = ({ season }) => {
       }
     }
 
-    if (hubRef.current) {
-      hubRef.current.count = hubCount;
-      hubRef.current.instanceMatrix.needsUpdate = true;
-      if (hubRef.current.instanceColor) hubRef.current.instanceColor.needsUpdate = true;
-    }
-    if (linkRef.current) {
-      linkRef.current.count = linkCount;
-      linkRef.current.instanceMatrix.needsUpdate = true;
-      if (linkRef.current.instanceColor) linkRef.current.instanceColor.needsUpdate = true;
-    }
-    if (paverRef.current) {
-      paverRef.current.count = paverCount;
-      paverRef.current.instanceMatrix.needsUpdate = true;
-      if (paverRef.current.instanceColor) paverRef.current.instanceColor.needsUpdate = true;
-    }
+    const sync = (mesh: THREE.InstancedMesh | null, count: number) => {
+      if (!mesh) return;
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    };
+    sync(dirtHubRef.current, dirtHubCount);
+    sync(dirtLinkRef.current, dirtLinkCount);
+    sync(stoneHubRef.current, stoneHubCount);
+    sync(stoneLinkRef.current, stoneLinkCount);
+    sync(paverRef.current, paverCount);
   }, [entries, roads, season]);
 
   return (
     <>
-      <instancedMesh ref={hubRef} args={[hubGeo, undefined, 1200]} receiveShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.94} metalness={0.02} />
+      <instancedMesh ref={dirtHubRef} args={[hubGeo, undefined, 1200]} receiveShadow raycast={() => null}>
+        <meshStandardMaterial map={dirtTex} roughness={0.94} metalness={0.02} />
       </instancedMesh>
-      <instancedMesh ref={linkRef} args={[linkGeo, undefined, 2400]} receiveShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.94} metalness={0.02} />
+      <instancedMesh ref={dirtLinkRef} args={[linkGeo, undefined, 2400]} receiveShadow raycast={() => null}>
+        <meshStandardMaterial map={dirtTex} roughness={0.94} metalness={0.02} />
+      </instancedMesh>
+      <instancedMesh ref={stoneHubRef} args={[hubGeo, undefined, 1200]} receiveShadow raycast={() => null}>
+        <meshStandardMaterial map={stoneTex} roughness={0.88} metalness={0.04} />
+      </instancedMesh>
+      <instancedMesh ref={stoneLinkRef} args={[linkGeo, undefined, 2400]} receiveShadow raycast={() => null}>
+        <meshStandardMaterial map={stoneTex} roughness={0.88} metalness={0.04} />
       </instancedMesh>
       <instancedMesh ref={paverRef} args={[paverGeo, undefined, 2400]} receiveShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.86} metalness={0.05} />
+        <meshStandardMaterial map={paverTex} roughness={0.84} metalness={0.05} />
       </instancedMesh>
     </>
   );
@@ -588,24 +570,107 @@ export const Terrain: React.FC = () => {
       });
   }, [selectedBuildType, natureNodes]);
 
-  const grassTexture = useMemo(() => buildSeasonGrassTexture(season), [season]);
-  useEffect(() => () => grassTexture.dispose(), [grassTexture]);
+  const mapId = useGameStore((s) => s.mapId);
+  const meadowMat = useMemo(() => {
+    const cfg = SEASON_MEADOW_MATERIAL[season];
+    const landMap = getGameTexture(cfg.key, Math.round(GRID_WIDTH / 5.5), Math.round(GRID_HEIGHT / 5.5));
+    const sandMap = getGameTexture('riverbank_sand', 1, 1);
+    const mat = new THREE.MeshStandardMaterial({
+      map: landMap,
+      color: cfg.tint,
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    // Smoothly blend hand-painted meadow into sandy riverbank along the recessed inner river channel
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSandMap = { value: sandMap };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vTerrainY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainY = position.y;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uSandMap;\nvarying float vTerrainY;')
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
+            vec4 landSample = texture2D( map, vMapUv );
+            vec4 sandSample = texture2D( uSandMap, vMapUv * 1.25 );
+            float bankSand = smoothstep(-0.08, -0.42, vTerrainY);
+            vec4 sampledDiffuseColor = mix( landSample, sandSample, bankSand );
+            diffuseColor *= sampledDiffuseColor;
+          #endif`
+        );
+    };
+    mat.customProgramCacheKey = () => `meadow_sand_${season}`;
+    return mat;
+  }, [season]);
+  useEffect(() => () => meadowMat.dispose(), [meadowMat]);
+
+  // Carved playable 104x50 meadow geometry: flat y=0 on Map 1 & Map 2, recessed 3D riverbed along the center river
+  const meadowGeo = useMemo(() => {
+    const segX = mapId === 'twin_banks' ? 208 : 2;
+    const segZ = mapId === 'twin_banks' ? 100 : 2;
+    const geo = new THREE.PlaneGeometry(GRID_WIDTH, GRID_HEIGHT, segX, segZ);
+    geo.rotateX(-Math.PI / 2);
+
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const cLand = new THREE.Color('#ffffff');
+    const cSand = new THREE.Color(season === 'winter' ? '#d4dee8' : '#e6cf9e');
+    const cWetBed = new THREE.Color(season === 'winter' ? '#8b9eb0' : '#6c624e');
+    const col = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const y = mapId === 'twin_banks' ? innerRiverGroundY(x, z) : 0;
+      pos.setY(i, y);
+
+      if (y > -0.14) {
+        col.copy(cLand);
+      } else if (y > WATER_LEVEL) {
+        const t = Math.min(1, (-0.14 - y) / (-0.14 - WATER_LEVEL));
+        col.copy(cLand).lerp(cSand, Math.pow(t, 0.75));
+      } else {
+        const t = Math.min(1, (WATER_LEVEL - y) / 1.15);
+        col.copy(cSand).lerp(cWetBed, t);
+      }
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }, [mapId, season]);
+  useEffect(() => () => meadowGeo.dispose(), [meadowGeo]);
 
   return (
     <group>
-      {/* Main Painterly Grass Ground Plane (50x50) */}
+      {/* Carved 3D Painterly Meadow Ground Mesh (recessed riverbed reveals unified water surface below!) */}
+      <mesh geometry={meadowGeo} material={meadowMat} receiveShadow raycast={() => null} />
+
+      {/* Flat invisible y=0 interaction plane so grid hover, clicks, roads & bridge placement stay exact */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0, 0]}
-        receiveShadow
+        position={[0, 0.005, 0]}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerOut={handlePointerOut}
         onClick={handleClick}
       >
-        <planeGeometry args={[GRID_SIZE, GRID_SIZE]} />
-        <meshStandardMaterial map={grassTexture} roughness={0.94} metalness={0.02} />
+        <planeGeometry args={[GRID_WIDTH, GRID_HEIGHT]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
+
+      {/* Blender River Props & Northern Mountain Waterfall (water itself comes from unified StylizedRiverWater) */}
+      {mapId === 'twin_banks' && (
+        <>
+          <InnerRiverProps season={season} />
+          <MountainWaterfall season={season} />
+        </>
+      )}
 
       {/* Stylized 3D Meadow Grass Tufts & Wildflowers */}
       <MeadowTufts season={season} />
@@ -615,17 +680,7 @@ export const Terrain: React.FC = () => {
 
       {/* Grid Overlay Lines — only shown while placing a building or painting roads */}
       {showGridLines && (selectedBuildType || roadBrush) && (
-        <gridHelper
-          args={[
-            GRID_SIZE,
-            GRID_SIZE,
-            season === 'winter' ? '#64748b' : '#d9f99d',
-            season === 'winter' ? '#94a3b8' : '#ecfccb',
-          ]}
-          position={[0, 0.015, 0]}
-          material-opacity={0.16}
-          material-transparent={true}
-        />
+        <RectangularGridOverlay season={season} />
       )}
 
       {/* Road Brush Cell Preview */}
@@ -700,15 +755,262 @@ export const Terrain: React.FC = () => {
           </mesh>
 
           <group rotation={[0, -THREE.MathUtils.degToRad(buildRotation), 0]}>
-            <Suspense fallback={null}>
-              <GhostModel
-                url={buildingUrl(ghostData.config.type, 1)}
-                color={ghostData.isValid ? '#4ade80' : '#f87171'}
-              />
-            </Suspense>
+            {ghostData.config.type === 'bridge' ? (
+              <mesh position={[0, 0.14, 0]}>
+                <boxGeometry args={[0.96, 0.14, 0.94]} />
+                <meshStandardMaterial
+                  color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                  transparent
+                  opacity={0.72}
+                />
+              </mesh>
+            ) : (
+              <Suspense fallback={null}>
+                <GhostModel
+                  url={buildingUrl(ghostData.config.type, 1)}
+                  color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                />
+              </Suspense>
+            )}
           </group>
         </group>
       )}
     </group>
+  );
+};
+
+const RIVER_PROP_URLS = {
+  pebble: modelUrl('environment/river_pebble_bank.glb'),
+  boulder: modelUrl('environment/river_boulder_cluster.glb'),
+  reeds: modelUrl('environment/river_reeds.glb'),
+  bamboo: modelUrl('environment/river_willow_bamboo.glb'),
+  lily: modelUrl('environment/river_lily_cluster.glb'),
+  trap: modelUrl('environment/river_fishing_trap.glb'),
+  log: modelUrl('environment/river_log.glb'),
+} as const;
+type RiverPropKind = keyof typeof RIVER_PROP_URLS;
+Object.values(RIVER_PROP_URLS).forEach((u) => useGLTF.preload(u));
+
+interface RiverPropSpot {
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  scale: number;
+}
+
+/** Instanced renderer for a multi-material Blender river GLB prop (non-interactive). */
+const InstancedRiverProp: React.FC<{
+  kind: RiverPropKind;
+  spots: RiverPropSpot[];
+}> = ({ kind, spots }) => {
+  const { scene } = useGLTF(RIVER_PROP_URLS[kind]);
+  const meshParts = useMemo(() => {
+    const parts: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material }> = [];
+    scene.updateWorldMatrix(true, true);
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.geometry && obj.material) {
+        const geo = obj.geometry.clone();
+        geo.applyMatrix4(obj.matrixWorld);
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        parts.push({ geo, mat });
+      }
+    });
+    return parts;
+  }, [scene]);
+
+  useEffect(() => () => meshParts.forEach((p) => p.geo.dispose()), [meshParts]);
+
+  const refs = useRef<Array<THREE.InstancedMesh | null>>([]);
+  useLayoutEffect(() => {
+    const dummy = new THREE.Object3D();
+    for (let pIdx = 0; pIdx < meshParts.length; pIdx++) {
+      const im = refs.current[pIdx];
+      if (!im) continue;
+      for (let i = 0; i < spots.length; i++) {
+        const s = spots[i];
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(0, s.rot, 0);
+        dummy.scale.setScalar(s.scale);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.count = spots.length;
+      im.instanceMatrix.needsUpdate = true;
+    }
+  }, [meshParts, spots]);
+
+  if (spots.length === 0) return null;
+  return (
+    <group raycast={() => null}>
+      {meshParts.map((part, idx) => (
+        <instancedMesh
+          key={idx}
+          ref={(el) => {
+            refs.current[idx] = el;
+          }}
+          args={[part.geo, part.mat, spots.length]}
+          castShadow={kind !== 'lily' && kind !== 'pebble'}
+          receiveShadow
+          raycast={() => null}
+        />
+      ))}
+    </group>
+  );
+};
+
+/** Scatters stylized Blender riverbank details along both sides of the inner dividing river. */
+const InnerRiverProps: React.FC<{ season: Season }> = ({ season }) => {
+  const buildings = useGameStore((s) => s.buildings);
+  const isWinter = season === 'winter';
+
+  const byKind = useMemo(() => {
+    const rand = mulberry32(88421);
+    const halfH = GRID_HEIGHT / 2;
+
+    const nearBuilding = (wx: number, wz: number, pad = 1.15) =>
+      buildings.some((b) => {
+        const [cx, cz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
+        return (
+          Math.abs(wx - cx) < b.size[0] / 2 + pad && Math.abs(wz - cz) < b.size[1] / 2 + pad
+        );
+      });
+
+    const lists: Record<RiverPropKind, RiverPropSpot[]> = {
+      pebble: [],
+      boulder: [],
+      reeds: [],
+      bamboo: [],
+      lily: [],
+      trap: [],
+      log: [],
+    };
+
+    // Walk along the entire inner river from just below the waterfall to the rounded South confluence headlands
+    for (let z = -halfH + 2.5; z <= halfH - 2.5; z += 1.65) {
+      const cx = innerRiverCenterWorldX(z);
+      const mouthT = Math.max(0, Math.min(1, (z - (halfH - 7.0)) / 16.0));
+      const hw = innerRiverHalfWidthWorld(z) + mouthT * mouthT * 5.6;
+
+      for (const side of [-1, 1] as const) {
+        const jz = z + (rand() - 0.5) * 1.1;
+        const bankX = cx + side * (hw + 0.55 + rand() * 0.55);
+        if (nearBuilding(bankX, jz, 1.35)) continue;
+
+        const roll = rand();
+        if (roll < 0.28) {
+          const px = cx + side * (hw - 0.15 + rand() * 0.55);
+          lists.pebble.push({
+            x: px,
+            y: Math.max(WATER_LEVEL - 0.08, innerRiverGroundY(px, jz)) + 0.02,
+            z: jz,
+            rot: rand() * Math.PI * 2,
+            scale: 0.72 + rand() * 0.48,
+          });
+        } else if (roll < 0.52) {
+          const rx = cx + side * (hw + 0.15 + rand() * 0.45);
+          lists.reeds.push({
+            x: rx,
+            y: Math.max(WATER_LEVEL - 0.12, innerRiverGroundY(rx, jz)),
+            z: jz,
+            rot: rand() * Math.PI * 2,
+            scale: 0.65 + rand() * 0.45,
+          });
+        } else if (roll < 0.66) {
+          const bx = cx + side * (hw + 1.45 + rand() * 0.65);
+          lists.bamboo.push({
+            x: bx,
+            y: innerRiverGroundY(bx, jz),
+            z: jz,
+            rot: (side === -1 ? 0 : Math.PI) + (rand() - 0.5) * 0.8,
+            scale: 0.72 + rand() * 0.38,
+          });
+        } else if (roll < 0.76) {
+          const bx = cx + side * (hw + 0.1 + rand() * 0.55);
+          lists.boulder.push({
+            x: bx,
+            y: innerRiverGroundY(bx, jz) - 0.08,
+            z: jz,
+            rot: rand() * Math.PI * 2,
+            scale: 0.44 + rand() * 0.32,
+          });
+        } else if (roll < 0.82) {
+          const lx = cx + side * (hw + 0.85 + rand() * 0.5);
+          lists.log.push({
+            x: lx,
+            y: innerRiverGroundY(lx, jz) + 0.02,
+            z: jz,
+            rot: rand() * Math.PI * 2,
+            scale: 0.55 + rand() * 0.35,
+          });
+        } else if (roll < 0.86) {
+          // Traditional Lao bamboo fish trap moored right at the recessed waterline
+          lists.trap.push({
+            x: cx + side * (hw - 0.75),
+            y: WATER_LEVEL + 0.02,
+            z: jz,
+            rot: (side === -1 ? 0.3 : Math.PI - 0.3) + (rand() - 0.5) * 0.4,
+            scale: 0.85 + rand() * 0.25,
+          });
+        }
+      }
+
+      // Floating lily pads & lotus flowers resting directly on the unified water surface (hidden in winter)
+      if (!isWinter && rand() < 0.42) {
+        const side = rand() < 0.5 ? -1 : 1;
+        const lx = cx + side * (hw * (0.35 + rand() * 0.32));
+        const lz = z + (rand() - 0.5) * 1.2;
+        if (!nearBuilding(lx, lz, 1.0)) {
+          lists.lily.push({
+            x: lx,
+            y: WATER_LEVEL + 0.03,
+            z: lz,
+            rot: rand() * Math.PI * 2,
+            scale: 0.82 + rand() * 0.45,
+          });
+        }
+      }
+    }
+
+    return lists;
+  }, [buildings, isWinter]);
+
+  return (
+    <Suspense fallback={null}>
+      {(Object.keys(RIVER_PROP_URLS) as RiverPropKind[]).map((kind) => (
+        <InstancedRiverProp key={kind} kind={kind} spots={byKind[kind]} />
+      ))}
+    </Suspense>
+  );
+};
+
+/** Exact 1x1 cell grid overlay matching the rectangular GRID_WIDTH x GRID_HEIGHT playable area. */
+const RectangularGridOverlay: React.FC<{ season: Season }> = ({ season }) => {
+  const geo = useMemo(() => {
+    const hw = GRID_WIDTH / 2;
+    const hh = GRID_HEIGHT / 2;
+    const pts: number[] = [];
+    for (let gx = 0; gx <= GRID_WIDTH; gx++) {
+      const x = -hw + gx;
+      pts.push(x, 0.015, -hh, x, 0.015, hh);
+    }
+    for (let gz = 0; gz <= GRID_HEIGHT; gz++) {
+      const z = -hh + gz;
+      pts.push(-hw, 0.015, z, hw, 0.015, z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return g;
+  }, []);
+  useEffect(() => () => geo.dispose(), [geo]);
+
+  return (
+    <lineSegments geometry={geo} raycast={() => null}>
+      <lineBasicMaterial
+        color={season === 'winter' ? '#94a3b8' : '#ecfccb'}
+        transparent
+        opacity={0.16}
+      />
+    </lineSegments>
   );
 };

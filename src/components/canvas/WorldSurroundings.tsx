@@ -2,15 +2,24 @@ import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { useFrame } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import { GRID_SIZE, gridManager } from '../../engine/GridManager';
+import { GRID_HEIGHT, GRID_WIDTH, gridManager } from '../../engine/GridManager';
+import {
+  innerRiverCarveDepth,
+  innerRiverCenterWorldX,
+  MAP2_COAL_MINESHAFT_GRID,
+  MAP2_IRON_MINESHAFT_GRID,
+  WATER_LEVEL,
+} from '../../data/maps';
 import { useGameStore } from '../../store/useGameStore';
 import { useRiverTraderStore } from '../../data/riverTrader';
 import { Season } from '../../types/game.types';
 import { MaterialTints, modelUrl } from './GltfModel';
+import { getGameTexture } from '../../utils/textures';
 
-const HALF = GRID_SIZE / 2; // 25
-const WORLD_EXTENT = 340;
-const WATER_LEVEL = -1.05;
+const HALF_W = GRID_WIDTH / 2; // 52 (Map 1 = -52..-2, River = -2..+2, Map 2 = +2..+52)
+const HALF_H = GRID_HEIGHT / 2; // 25
+const WORLD_EXTENT_X = 420;
+const WORLD_EXTENT_Z = 300;
 const RIVER_HALF_WIDTH = 17.5;
 
 const ENV_MODELS = {
@@ -34,35 +43,87 @@ function fbm(x: number, z: number): number {
   return (n1 + n2 + n3) / 1.75;
 }
 
-function riverCenterS(x: number): number {
-  return HALF + 13.5 + Math.sin(x * 0.038) * 5.2;
+/** Deterministic 2D value noise in [-1..1] for sharp ridged multifractal mountain chains. */
+function hash2(ix: number, iz: number): number {
+  const h = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+  return (h - Math.floor(h)) * 2 - 1;
 }
 
-function riverCenterE(z: number): number {
-  return HALF + 13.5 + Math.cos(z * 0.038) * 5.2;
+function valueNoise2D(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz);
+  const b = hash2(ix + 1, iz);
+  const c = hash2(ix, iz + 1);
+  const d = hash2(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
 }
 
 /**
- * Computes natural Lao Highland River Valley elevation around the 50x50 playable valley:
- * - Inside [-24.5..24.5]: sits just beneath the playable meadow (y = -0.05) to avoid z-fighting
- * - North (z < -25) & West (x < -25): rises smoothly into rolling forested foothills & highland ridges
- * - South (z > 25) & East (x > 25): slopes gently into a wide winding river channel (y = -3.4)
- *   then rises into scenic far-bank hills (> 48 units out)
- * - Outer hills saturate smoothly (tanh) so there are no awkward vertical walls at the horizon
+ * Domain-warped Multi-octave Ridged Multifractal noise + simulated hydraulic gully erosion:
+ * - Domain warping twists coordinates organically so ridges sweep in natural geological chains
+ * - Broad aspect ratio (base:height ~4:1) produces realistic, sweeping stylized mountains instead of spikes
+ */
+function domainWarpedMountain(x: number, z: number): { ridge: number; massif: number } {
+  // 1. Domain warp: twist input coordinates with low-frequency organic flow
+  const warpX = x + valueNoise2D(x * 0.014 + 4.1, z * 0.014 - 2.3) * 26.0;
+  const warpZ = z + valueNoise2D(x * 0.014 - 7.8, z * 0.014 + 5.6) * 26.0;
+
+  // 2. Broad tectonic massif base (prevents skinny spikes, gives wide natural shoulders)
+  const massif =
+    0.5 +
+    0.34 * valueNoise2D(warpX * 0.015 + 1.2, warpZ * 0.015 + 3.4) +
+    0.16 * valueNoise2D(warpX * 0.032 - 5.1, warpZ * 0.032 + 2.7);
+
+  // 3. Ridged multifractal spine network (3 octaves, gentle exponent so ridges stay broad & natural)
+  let sum = 0;
+  let amp = 0.56;
+  let freq = 0.022;
+  let weight = 1.0;
+  for (let i = 0; i < 3; i++) {
+    const n = valueNoise2D(warpX * freq + i * 19.7, warpZ * freq - i * 13.1);
+    let r = 1.0 - Math.abs(n);
+    r = Math.pow(r, 1.55) * weight;
+    weight = Math.min(1.0, Math.max(0.25, r * 1.5));
+    sum += r * amp;
+    freq *= 2.02;
+    amp *= 0.48;
+  }
+
+  // 4. Subtle downhill gully carving (erosion ribs along slopes)
+  const gully = Math.abs(valueNoise2D(warpX * 0.075, warpZ * 0.075));
+  const eroded = Math.max(0, sum - gully * 0.12);
+
+  return { ridge: eroded, massif: Math.max(0.15, massif) };
+}
+
+function riverCenterS(x: number): number {
+  return HALF_H + 14.5 + Math.sin(x * 0.032) * 4.2;
+}
+
+/**
+ * Computes natural 3-sided Lao Highland Twin-Valley elevation around the 104×50 playable area:
+ * - Inside [-52..+52] × [-25..+25]: sits beneath the playable meadow (-0.05 - innerRiverCarveDepth)
+ * - West (x < -52), North (z < -25), AND East (x > +52): continuous domain-warped green mountain horseshoe!
+ * - South (z > +25): slopes gently into the wide South Main River (y = -3.4) across the full Map 1 + Map 2 width,
+ *   joined cleanly in the middle by the Northern Waterfall tributary!
  */
 function valleyHeight(x: number, z: number): number {
-  const edgeX = Math.abs(x) - (HALF - 0.5);
-  const edgeZ = Math.abs(z) - (HALF - 0.5);
+  const edgeX = Math.abs(x) - (HALF_W - 0.5);
+  const edgeZ = Math.abs(z) - (HALF_H - 0.5);
   const outside = Math.max(edgeX, edgeZ);
 
   if (outside <= 0) {
-    return -0.05;
+    return -0.05 - innerRiverCarveDepth(x, z);
   }
 
   const blend = Math.min(1, outside / 5.5);
 
   const cS = riverCenterS(x);
-  const cE = riverCenterE(z);
 
   let riverCut = 0;
   const distS = Math.abs(z - cS);
@@ -72,32 +133,82 @@ function valleyHeight(x: number, z: number): number {
       Math.cos((distS / RIVER_HALF_WIDTH) * (Math.PI / 2)) ** 1.25 * 3.6
     );
   }
-  const distE = Math.abs(x - cE);
-  if (distE < RIVER_HALF_WIDTH) {
-    riverCut = Math.max(
-      riverCut,
-      Math.cos((distE / RIVER_HALF_WIDTH) * (Math.PI / 2)) ** 1.25 * 3.6
-    );
+
+  // Exact shared tributary & confluence estuary carving (seamless match with Terrain.tsx!)
+  const tribCarve = innerRiverCarveDepth(x, z);
+  if (tribCarve > 0) {
+    riverCut = Math.max(riverCut, tribCarve * 1.08);
   }
 
-  // Rolling foothills + smooth highland backdrop (bounded with tanh so far terrain never forms sheer walls)
-  const northFactor = Math.max(0, (-z - HALF) / 42);
-  const westFactor = Math.max(0, (-x - HALF) / 42);
-  const farSouthFactor = Math.max(0, (z - (cS + RIVER_HALF_WIDTH - 2)) / 44);
-  const farEastFactor = Math.max(0, (x - (cE + RIVER_HALF_WIDTH - 2)) / 44);
+  // Continuous 3-sided domain-warped mountain horseshoe: West, North, AND East!
+  // Only push East/West mountains where z is North of the South Main River so the South River runs freely West↔East
+  const northOfRiver = Math.max(0, Math.min(1, (cS - RIVER_HALF_WIDTH + 4 - z) / 14));
+  const northFactor = Math.max(0, (-z - (HALF_H + 0.5)) / 38);
+  const westFactor = Math.max(0, (-x - (HALF_W + 0.5)) / 38) * northOfRiver;
+  const eastFactor = Math.max(0, (x - (HALF_W + 0.5)) / 38) * northOfRiver;
+  const farSouthFactor = Math.max(0, (z - (cS + RIVER_HALF_WIDTH - 2)) / 42);
 
-  const nwSlope = Math.tanh(Math.pow(Math.max(northFactor, westFactor), 1.15) * 0.85);
-  const farSlope = Math.tanh(Math.pow(Math.max(farSouthFactor, farEastFactor), 1.1) * 0.78);
+  const rimDist = Math.max(northFactor, westFactor, eastFactor);
+  const rimEnv = Math.tanh(Math.pow(rimDist, 1.08) * 0.98);
+  const farEnv = Math.tanh(Math.pow(farSouthFactor, 1.15) * 0.82);
 
-  const ridgeNoise = 0.58 + 0.42 * Math.abs(fbm(x * 0.85, z * 0.85));
-  const detail = fbm(x * 1.9, z * 1.9) * 1.35;
+  // Boost Map 2 (East side, x > 0) mountains taller & steeper for dramatic highland mining backdrop
+  const map2Boost = 1.0 + 0.42 * Math.max(0, Math.min(1, (x + 4) / 28));
+
+  const { ridge, massif } = domainWarpedMountain(x, z);
+  const detail = fbm(x * 1.6, z * 1.6) * 0.85;
 
   const channelClear = Math.max(0, 1 - riverCut / 1.3);
-  const mountainH =
-    (nwSlope * 17.5 * ridgeNoise + farSlope * 11.5 * ridgeNoise + Math.max(0, detail) * blend) *
+  let mountainH =
+    (rimEnv * (17.5 * massif + 25.0 * ridge * (0.55 + 0.55 * massif)) * map2Boost +
+      farEnv * (9.5 * massif + 11.0 * ridge) +
+      Math.max(0, detail) * blend) *
     channelClear;
 
-  return (mountainH - riverCut) * blend;
+  // Dramatic steep cliff walls rising directly behind Map 2's North Iron Mineshaft & East Coal Mineshaft
+  const ironWx = MAP2_IRON_MINESHAFT_GRID[0] - HALF_W + 1;
+  const coalWz = MAP2_COAL_MINESHAFT_GRID[1] - HALF_H + 1;
+  if (z < -HALF_H + 0.5 && z > -HALF_H - 22 && Math.abs(x - ironWx) < 16) {
+    const along = Math.cos((Math.abs(x - ironWx) / 16) * (Math.PI / 2));
+    const depth = Math.min(1, (-HALF_H + 0.5 - z) / 6.5);
+    mountainH = Math.max(mountainH, (4.5 + depth * (16.5 + 8.0 * ridge)) * along * channelClear);
+  }
+  if (x > HALF_W - 0.5 && x < HALF_W + 24 && Math.abs(z - coalWz) < 15) {
+    const along = Math.cos((Math.abs(z - coalWz) / 15) * (Math.PI / 2));
+    const depth = Math.min(1, (x - (HALF_W - 0.5)) / 6.5);
+    mountainH = Math.max(mountainH, (4.5 + depth * (17.0 + 8.5 * ridge)) * along * channelClear);
+  }
+
+  // Sculpt a taller, grander Northern waterfall mountain massif directly INTO the continuous range
+  if (z < -HALF_H + 1 && z > -HALF_H - 42) {
+    const wfX = innerRiverCenterWorldX(-HALF_H);
+    const dx = Math.abs(x - wfX);
+    const zIntoNorth = -HALF_H - z;
+
+    if (dx >= 4.5 && dx < 38 && zIntoNorth > 0) {
+      const flank =
+        Math.exp(-Math.pow((dx - 15.0) / 12.5, 2)) *
+        Math.exp(-Math.pow((zIntoNorth - 15.0) / 13.5, 2));
+      mountainH += flank * (19.5 + 11.5 * ridge) * channelClear;
+    }
+
+    if (dx < 24 && zIntoNorth > 8.5) {
+      const backLift = Math.min(1, (zIntoNorth - 8.5) / 8.5) * Math.cos((dx / 24) * (Math.PI / 2));
+      mountainH = Math.max(mountainH, (15.5 + backLift * (21.5 + 11.0 * ridge)) * channelClear);
+    }
+
+    if (dx < 8.5 && zIntoNorth < 10.5) {
+      const slotX = Math.min(1, Math.max(0, (dx - 4.2) / 4.3));
+      const slotZ = Math.min(1, Math.max(0, (zIntoNorth - 7.8) / 2.7));
+      const keep = Math.max(slotX, slotZ);
+      mountainH *= keep * keep;
+    }
+  }
+
+  // Only force full riverbed depth inside the carved tributary/confluence channel (rawTrib > 0)!
+  const baseH = (mountainH - riverCut) * blend;
+  const rawTrib = innerRiverCarveDepth(x, z);
+  return rawTrib > 0 ? Math.min(baseH, -0.05 - rawTrib) : baseH;
 }
 
 export const SEASON_FOG_COLORS: Record<Season, string> = {
@@ -107,57 +218,74 @@ export const SEASON_FOG_COLORS: Record<Season, string> = {
   winter: '#d4e0ec',
 };
 
-// Matched directly to Terrain.tsx SEASON_PALETTES so the 50x50 village border blends seamlessly
+// Matched directly to Terrain.tsx SEASON_PALETTES + lush green jagged alpine ridges
 const SEASON_SKIRT_COLORS: Record<
   Season,
-  { grass: string; grassAlt: string; bank: string; wetBank: string; rock: string; peak: string }
+  {
+    grass: string;
+    grassAlt: string;
+    ridgeLight: string;
+    ridgeDark: string;
+    bank: string;
+    wetBank: string;
+    rock: string;
+    peak: string;
+  }
 > = {
   spring: {
     grass: '#4b7321',
-    grassAlt: '#5a8529',
+    grassAlt: '#5c8c26',
+    ridgeLight: '#5a9427',
+    ridgeDark: '#2f591c',
     bank: '#c9ae82',
     wetBank: '#8d7756',
-    rock: '#82807a',
-    peak: '#aebac6',
+    rock: '#6e7366',
+    peak: '#cfd9c6',
   },
   summer: {
     grass: '#4d7c1b',
-    grassAlt: '#5d8f24',
+    grassAlt: '#5d8e23',
+    ridgeLight: '#548d22',
+    ridgeDark: '#2a5219',
     bank: '#ceb385',
     wetBank: '#887252',
-    rock: '#7e7c76',
-    peak: '#a6b3bf',
+    rock: '#6a7062',
+    peak: '#c9d4c0',
   },
   autumn: {
     grass: '#8c6223',
     grassAlt: '#9f722b',
+    ridgeLight: '#9c7828',
+    ridgeDark: '#543f19',
     bank: '#bf9e70',
     wetBank: '#81684a',
-    rock: '#7e766c',
-    peak: '#b0a79b',
+    rock: '#786e60',
+    peak: '#d6cebc',
   },
   winter: {
     grass: '#dde6f0',
     grassAlt: '#ced9e6',
+    ridgeLight: '#e2ebf5',
+    ridgeDark: '#96a8ba',
     bank: '#cfd9e3',
     wetBank: '#9fb0c2',
-    rock: '#8391a0',
-    peak: '#f8fafc',
+    rock: '#788898',
+    peak: '#ffffff',
   },
 };
 
 // Foliage tints match NatureLayer.tsx SEASON_TINTS 1:1 so outer forest & village trees are one unified world
 const SEASON_ENV_TINTS: Record<Season, MaterialTints> = {
   spring: {
-    MountainGrass: '#4b7321',
-    MountainForest: '#2e6f2c',
-    MountainRock: '#8d8981',
-    MountainRockDark: '#706c65',
-    MountainPeak: '#b6c2ce',
-    CliffGrass: '#4b7321',
+    MountainGrass: '#62ad28',
+    MountainForest: '#3c7e1f',
+    MountainRock: '#285717',
+    MountainRockDark: '#1f4714',
+    MountainPeak: '#e2ead3',
+    CliffGrass: '#528c24',
     CliffRock: '#8b867f',
     CliffRockDark: '#6b6761',
-    Foliage: '#15803d',
+    Foliage: '#1d6b24',
     FoliageTop: '#22c55e',
     BushFlower: '#fde047',
     ReedStalk: '#467824',
@@ -165,11 +293,11 @@ const SEASON_ENV_TINTS: Record<Season, MaterialTints> = {
     RiverMoss: '#4d7c2b',
   },
   summer: {
-    MountainGrass: '#4d7c1b',
-    MountainForest: '#266126',
-    MountainRock: '#89857d',
-    MountainRockDark: '#6c6861',
-    MountainPeak: '#aebbc7',
+    MountainGrass: '#5da622',
+    MountainForest: '#34731b',
+    MountainRock: '#245215',
+    MountainRockDark: '#1b4011',
+    MountainPeak: '#dce6cc',
     CliffGrass: '#4d7c1b',
     CliffRock: '#87827b',
     CliffRockDark: '#68645e',
@@ -181,11 +309,11 @@ const SEASON_ENV_TINTS: Record<Season, MaterialTints> = {
     RiverMoss: '#437323',
   },
   autumn: {
-    MountainGrass: '#8c6223',
-    MountainForest: '#9a5218',
-    MountainRock: '#857d73',
-    MountainRockDark: '#686159',
-    MountainPeak: '#b5aa9c',
+    MountainGrass: '#9a7a26',
+    MountainForest: '#7a591c',
+    MountainRock: '#594218',
+    MountainRockDark: '#423113',
+    MountainPeak: '#dfd6c2',
     CliffGrass: '#8c6223',
     CliffRock: '#847b71',
     CliffRockDark: '#665f57',
@@ -327,8 +455,7 @@ const InstancedEnvPart: React.FC<{
 /** Continuous sculpted valley terrain skirt with mottled meadow colors, sandy banks & warm highland ridges. */
 const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
   const geometry = useMemo(() => {
-    const segs = 136;
-    const plane = new THREE.PlaneGeometry(WORLD_EXTENT, WORLD_EXTENT, segs, segs);
+    const plane = new THREE.PlaneGeometry(WORLD_EXTENT_X, WORLD_EXTENT_Z, 210, 150);
     plane.rotateX(-Math.PI / 2);
 
     const pos = plane.attributes.position;
@@ -345,12 +472,15 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  // Recolor vertices per season with organic meadow mottling so the village border blends cleanly
+  // Natural slope + elevation per-face coloring: lush forested mountain slopes, exposed rock on steep cliffs, soft alpine mist crests
   useLayoutEffect(() => {
     const pos = geometry.attributes.position;
+    const norm = geometry.attributes.normal;
     const pal = SEASON_SKIRT_COLORS[season];
     const cGrass = new THREE.Color(pal.grass);
     const cGrassAlt = new THREE.Color(pal.grassAlt);
+    const cRidgeLight = new THREE.Color(pal.ridgeLight);
+    const cRidgeDark = new THREE.Color(pal.ridgeDark);
     const cBank = new THREE.Color(pal.bank);
     const cWetBank = new THREE.Color(pal.wetBank);
     const cRock = new THREE.Color(pal.rock);
@@ -363,8 +493,12 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
 
-      // Subtle organic grass variation matching painterly village meadow
+      const steepness = 1.0 - Math.max(0, ny);
+      const sunFacing = nx * 0.55 + nz * 0.45;
       const mottle = 0.5 + 0.5 * fbm(x * 1.4, z * 1.4);
       grassMix.copy(cGrass).lerp(cGrassAlt, mottle * 0.55);
 
@@ -376,25 +510,74 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
       } else if (y < 0.25) {
         const t = (y + 0.22) / 0.47;
         col.copy(cBank).lerp(grassMix, Math.min(1, Math.max(0, t)));
-      } else if (y < 5.2) {
+      } else if (y < 4.5) {
         col.copy(grassMix);
-      } else if (y < 12.0) {
-        col.copy(grassMix).lerp(cRock, (y - 5.2) / 6.8);
       } else {
-        col.copy(cRock).lerp(cPeak, Math.min(1, (y - 12.0) / 6.0));
+        const elevT = Math.min(1, (y - 4.5) / 18.0);
+        const shadeMix = Math.min(1, Math.max(0, 0.52 + sunFacing * 0.65 - steepness * 0.35));
+        col.copy(cRidgeDark).lerp(cRidgeLight, shadeMix);
+        if (elevT < 0.32) {
+          col.lerp(grassMix, 1 - elevT / 0.32);
+        }
+        // Steep rocky cliff faces naturally expose weathered highland stone
+        if (steepness > 0.22 && y > 7.0) {
+          const rockT = Math.min(0.82, ((steepness - 0.22) / 0.32) * Math.min(1, (y - 7.0) / 8.0));
+          col.lerp(cRock, rockT);
+        }
+        // Subtle sunlit ridge highlights / snow on the very highest alpine crests (never candy-striped!)
+        if (y > 22.0 && steepness < 0.42) {
+          const crestT = Math.min(0.75, ((y - 22.0) / 11.0) * (1 - steepness * 1.3));
+          col.lerp(cPeak, crestT);
+        }
       }
-      colors[i * 3] = col.r;
-      colors[i * 3 + 1] = col.g;
-      colors[i * 3 + 2] = col.b;
+      // Lift vertex colors gently (~1.24x) so multiplying by hand-painted terrain texture stays vibrant
+      const lift = season === 'winter' ? 1.12 : 1.26;
+      colors[i * 3] = Math.min(1, col.r * lift);
+      colors[i * 3 + 1] = Math.min(1, col.g * lift);
+      colors[i * 3 + 2] = Math.min(1, col.b * lift);
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   }, [geometry, season]);
 
-  return (
-    <mesh geometry={geometry} receiveShadow raycast={() => null}>
-      <meshStandardMaterial vertexColors roughness={0.94} metalness={0.02} flatShading />
-    </mesh>
-  );
+  const skirtMaterial = useMemo(() => {
+    const slopeMap = getGameTexture(
+      'mountain_slope',
+      Math.round(WORLD_EXTENT_X / 11),
+      Math.round(WORLD_EXTENT_Z / 11)
+    );
+    const sandMap = getGameTexture('riverbank_sand', 1, 1);
+    const mat = new THREE.MeshStandardMaterial({
+      map: slopeMap,
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.02,
+      flatShading: true,
+    });
+    // Blend sandy riverbank texture near the shoreline (y < 0.35) into mountain_slope on hills & peaks
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSandMap = { value: sandMap };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vSkirtY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkirtY = position.y;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uSandMap;\nvarying float vSkirtY;')
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
+            vec4 slopeSample = texture2D( map, vMapUv );
+            vec4 sandSample = texture2D( uSandMap, vMapUv * 1.4 );
+            float bankFactor = 1.0 - smoothstep(-0.22, 0.38, vSkirtY);
+            vec4 sampledDiffuseColor = mix( slopeSample, sandSample, bankFactor );
+            diffuseColor *= sampledDiffuseColor;
+          #endif`
+        );
+    };
+    mat.customProgramCacheKey = () => 'valley_skirt_sand_slope';
+    return mat;
+  }, []);
+  useEffect(() => () => skirtMaterial.dispose(), [skirtMaterial]);
+
+  return <mesh geometry={geometry} material={skirtMaterial} receiveShadow raycast={() => null} />;
 };
 
 /**
@@ -406,9 +589,10 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
  */
 const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
   const matRef = useRef<THREE.ShaderMaterial>(null);
+  const mapId = useGameStore((s) => s.mapId);
 
   const geometry = useMemo(() => {
-    const plane = new THREE.PlaneGeometry(WORLD_EXTENT - 4, WORLD_EXTENT - 4, 88, 88);
+    const plane = new THREE.PlaneGeometry(WORLD_EXTENT_X - 4, WORLD_EXTENT_Z - 4, 128, 96);
     plane.rotateX(-Math.PI / 2);
     const geo = plane.toNonIndexed();
     geo.computeVertexNormals();
@@ -421,6 +605,7 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
     () => ({
       uTime: { value: 0 },
       uFrozen: { value: 0 },
+      uHasTrib: { value: mapId === 'twin_banks' ? 1 : 0 },
       uDeepColor: { value: new THREE.Color('#1a6f8f') },
       uMidColor: { value: new THREE.Color('#2b96ad') },
       uShallowColor: { value: new THREE.Color('#5ad3c9') },
@@ -429,6 +614,12 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
     }),
     []
   );
+
+  useEffect(() => {
+    if (matRef.current) {
+      matRef.current.uniforms.uHasTrib.value = mapId === 'twin_banks' ? 1 : 0;
+    }
+  }, [mapId]);
 
   useFrame((_, delta) => {
     const mat = matRef.current;
@@ -441,6 +632,9 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
         delta * Math.max(0.6, speed * 0.9) * (1 - mat.uniforms.uFrozen.value * 0.96);
     }
   });
+
+  const mainCenter = (HALF_H + 14.5).toFixed(1);
+  const halfHStr = HALF_H.toFixed(1);
 
   return (
     <mesh geometry={geometry} position={[0, WATER_LEVEL, 0]} raycast={() => null}>
@@ -456,8 +650,8 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
 
           void main() {
             vec3 p = position;
-            float w1 = sin(p.x * 0.28 + p.z * 0.14 - uTime * 1.3) * 0.09;
-            float w2 = cos(p.z * 0.26 - p.x * 0.12 - uTime * 1.0) * 0.07;
+            float w1 = sin(p.x * 0.28 + p.z * 0.14 - uTime * 1.3) * 0.06;
+            float w2 = cos(p.z * 0.26 - p.x * 0.12 - uTime * 1.0) * 0.05;
             float wave = (w1 + w2) * (1.0 - uFrozen);
             p.y += wave;
             vWave = wave;
@@ -468,6 +662,7 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
         fragmentShader={`
           uniform float uTime;
           uniform float uFrozen;
+          uniform float uHasTrib;
           uniform vec3 uDeepColor;
           uniform vec3 uMidColor;
           uniform vec3 uShallowColor;
@@ -477,48 +672,62 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
           varying vec2 vWorldXZ;
 
           void main() {
-            // Exact winding river channel distance (0 = outer bank, 1 = deep center)
-            float cS = 38.5 + sin(vWorldXZ.x * 0.038) * 5.2;
-            float cE = 38.5 + cos(vWorldXZ.y * 0.038) * 5.2;
+            // 1. Wide South Main River flowing West↔East across both Map 1 & Map 2
+            float cS = ${mainCenter} + sin(vWorldXZ.x * 0.032) * 4.2;
             float halfW = 17.5;
-
             float dS = clamp(1.0 - abs(vWorldXZ.y - cS) / halfW, 0.0, 1.0);
-            float dE = clamp(1.0 - abs(vWorldXZ.x - cE) / halfW, 0.0, 1.0);
-            float channelDepth = max(dS, dE);
 
-            // Vibrant shallow-to-mid-to-deep color blend
-            vec3 water = mix(uShallowColor, uMidColor, smoothstep(0.18, 0.50, channelDepth));
-            water = mix(water, uDeepColor, smoothstep(0.50, 0.92, channelDepth));
+            // 2. Inner dividing tributary from Northern waterfall + flared confluence estuary (exact match to maps.ts!)
+            float dTrib = 0.0;
+            if (uHasTrib > 0.5 && vWorldXZ.y > -${halfHStr} - 6.0 && vWorldXZ.y < ${halfHStr} + 20.0) {
+              float cz = clamp(vWorldXZ.y, -${halfHStr}, ${halfHStr});
+              float gz = cz + ${halfHStr} - 0.5;
+              float tribCX = sin(gz * 0.115 + 0.4) * 1.9 + cos(gz * 0.055) * 0.65;
+              float mouthT = smoothstep(${halfHStr} - 7.0, ${halfHStr} + 9.0, vWorldXZ.y);
+              float tribHW = (1.95 + 0.25 * sin(gz * 0.09 - 0.4) + 0.35) + mouthT * mouthT * 5.6 + 0.85;
+              float rawT = clamp(1.0 - abs(vWorldXZ.x - tribCX) / tribHW, 0.0, 1.0);
+              float northCap = smoothstep(-${halfHStr} - 5.5, -${halfHStr} - 1.5, vWorldXZ.y);
+              float southCap = 1.0 - smoothstep(${halfHStr} + 8.0, ${halfHStr} + 18.0, vWorldXZ.y);
+              dTrib = rawT * northCap * southCap;
+            }
 
-            // Gentle sunlit water-surface highlights
-            float crestT = smoothstep(-0.10, 0.14, vWave);
+            // Smooth union of tributary & South main river — ONE seamless body of water!
+            float channelDepth = max(dS, dTrib * 0.88);
+            float confluence = smoothstep(0.08, 0.55, dTrib) * smoothstep(0.08, 0.55, dS);
+
+            vec3 water = mix(uShallowColor, uMidColor, smoothstep(0.16, 0.48, channelDepth));
+            water = mix(water, uDeepColor, smoothstep(0.48, 0.90, channelDepth));
+
+            float crestT = smoothstep(-0.08, 0.10, vWave);
             water = mix(water, uShallowColor, crestT * 0.18);
 
-            // Organic shoreline foam lapping gently along both banks
-            float shoreWobble = sin(vWorldXZ.x * 0.42 + uTime * 1.5) * 0.025
-                              + cos(vWorldXZ.y * 0.38 - uTime * 1.3) * 0.025;
-            float shoreFoam = 1.0 - smoothstep(0.24, 0.35, channelDepth + shoreWobble);
-            float innerRipple = smoothstep(0.35, 0.38, channelDepth + shoreWobble * 1.4)
-                              * (1.0 - smoothstep(0.38, 0.43, channelDepth + shoreWobble * 1.4));
+            float shoreWobble = sin(vWorldXZ.x * 0.48 + uTime * 1.5) * 0.024
+                              + cos(vWorldXZ.y * 0.42 - uTime * 1.3) * 0.024;
+            float shoreFoam = 1.0 - smoothstep(0.18, 0.32, channelDepth + shoreWobble);
+            float innerRipple = smoothstep(0.32, 0.36, channelDepth + shoreWobble * 1.3)
+                              * (1.0 - smoothstep(0.36, 0.42, channelDepth + shoreWobble * 1.3));
 
-            // Elongated flowing current ribbons (aligned along South +X and East +Z channels)
-            float isSouth = step(dE, dS);
-            float along = mix(vWorldXZ.y, vWorldXZ.x, isSouth);
-            float across = mix(vWorldXZ.x, vWorldXZ.y, isSouth);
-            float warp = sin(along * 0.14 - uTime * 0.9) * 1.8;
-            float ribbon1 = sin((across + warp) * 1.35) * 0.5 + 0.5;
-            float ribbonMask = sin(along * 0.18 - uTime * 1.65 + across * 0.25) * 0.5 + 0.5;
-            float flowRibbon = smoothstep(0.86, 0.98, ribbon1 * ribbonMask)
-                             * smoothstep(0.32, 0.70, channelDepth) * 0.32;
+            // Flow-vector blended current ribbons: Southward (+z) in tributary, Eastward (+x) in South main river!
+            float tribDominance = smoothstep(0.0, 0.45, dTrib - dS * 0.65);
+            float along = mix(vWorldXZ.x, vWorldXZ.y, tribDominance);
+            float across = mix(vWorldXZ.y, vWorldXZ.x, tribDominance);
+            float warp = sin(along * 0.16 - uTime * 1.05) * mix(1.8, 0.75, tribDominance);
+            float ribbon1 = sin((across + warp) * mix(1.35, 1.9, tribDominance)) * 0.5 + 0.5;
+            float ribbonMask = sin(along * 0.22 - uTime * 1.85 + across * 0.28) * 0.5 + 0.5;
+            float flowRibbon = smoothstep(0.84, 0.97, ribbon1 * ribbonMask)
+                             * smoothstep(0.28, 0.68, channelDepth) * 0.34;
 
-            float totalFoam = clamp(shoreFoam * 0.78 + innerRipple * 0.32 + flowRibbon, 0.0, 0.85);
+            float eddy = sin(vWorldXZ.x * 1.1 + sin(vWorldXZ.y * 0.7 - uTime * 1.8) * 1.4) * 0.5 + 0.5;
+            float eddyMask = sin(vWorldXZ.y * 0.9 - uTime * 2.1) * 0.5 + 0.5;
+            float confluenceFoam = confluence * smoothstep(0.68, 0.92, eddy * eddyMask) * 0.42;
+
+            float totalFoam = clamp(shoreFoam * 0.76 + innerRipple * 0.30 + flowRibbon + confluenceFoam, 0.0, 0.86);
             water = mix(water, uFoamColor, totalFoam);
 
-            // Winter frozen river ice sheet with delicate frost lines
             float frost = smoothstep(0.86, 0.98, abs(sin(vWorldXZ.x * 0.28 + vWorldXZ.y * 0.22)));
             vec3 ice = mix(uIceColor, vec3(0.96, 0.99, 1.0), frost * 0.42 + shoreFoam * 0.35);
             vec3 col = mix(water, ice, uFrozen);
-            float alpha = mix(0.90, 0.97, uFrozen);
+            float alpha = mix(0.92, 0.97, uFrozen);
 
             gl_FragColor = vec4(col, alpha);
           }
@@ -555,80 +764,32 @@ const BlenderSurroundingsKit: React.FC<{ season: Season }> = ({ season }) => {
     const rList: InstanceTransform[] = [];
     const lList: InstanceTransform[] = [];
 
-    // 1. Deep-Anchored Forested Lao Karst Mountain Range (sampled at footprint min height so ZERO floating!)
-    const peakAnchors: Array<[number, number, number, boolean]> = [
-      // North highland ridge backdrop
-      [-74, -74, 1.75, true],
-      [-46, -68, 1.55, false],
-      [-18, -66, 1.70, true],
-      [12, -70, 1.85, false],
-      [42, -74, 1.65, true],
-      [-56, -96, 2.10, false],
-      [-8, -98, 2.20, true],
-      [38, -96, 2.00, false],
-      // West highland ridge backdrop
-      [-70, -40, 1.65, false],
-      [-68, -12, 1.75, true],
-      [-72, 18, 1.55, false],
-      [-78, 52, 1.45, true],
-      [-98, -26, 2.15, true],
-      [-94, 28, 1.95, false],
-      // Far South hills beyond river
-      [-44, 82, 1.40, false],
-      [-8, 86, 1.50, true],
-      [28, 84, 1.38, false],
-      [74, 88, 1.65, true],
-      // Far East hills beyond river
-      [82, -38, 1.45, true],
-      [86, -4, 1.55, false],
-      [84, 30, 1.40, true],
-    ];
+    // 1. Continuous 3-sided Domain-Warped Mountain Horseshoe (West, North, East)
+    const wfX = innerRiverCenterWorldX(-HALF_H);
+    const wfZ = -HALF_H - 4.8;
+    const ironPortalX = MAP2_IRON_MINESHAFT_GRID[0] - HALF_W + 1;
+    const ironPortalZ = -HALF_H;
+    const coalPortalX = HALF_W;
+    const coalPortalZ = MAP2_COAL_MINESHAFT_GRID[1] - HALF_H + 1;
+    const nearMinePortal = (px: number, pz: number, r = 6.5) =>
+      Math.hypot(px - ironPortalX, pz - ironPortalZ) < r ||
+      Math.hypot(px - coalPortalX, pz - coalPortalZ) < r;
 
-    peakAnchors.forEach(([px, pz, scale, isA]) => {
-      const distS = Math.abs(pz - riverCenterS(px));
-      const distE = Math.abs(px - riverCenterE(pz));
-      if (distS < RIVER_HALF_WIDTH + 9 || distE < RIVER_HALF_WIDTH + 9) return;
-
-      // Sample minimum ground elevation around footprint so the peak is solidly embedded into slopes
-      const rad = 10 * scale;
-      const minGround = Math.min(
-        valleyHeight(px, pz),
-        valleyHeight(px + rad, pz),
-        valleyHeight(px - rad, pz),
-        valleyHeight(px, pz + rad),
-        valleyHeight(px, pz - rad)
-      );
-      const sx = scale * (0.95 + rand() * 0.22);
-      const sy = scale * (0.85 + rand() * 0.25);
-      const sz = scale * (0.95 + rand() * 0.22);
-      const item: InstanceTransform = {
-        x: px,
-        y: minGround - 0.8,
-        z: pz,
-        sx,
-        sy,
-        sz,
-        rotY: rand() * Math.PI * 2,
-      };
-      if (isA) mA.push(item);
-      else mB.push(item);
-    });
-
-    // 2. Stratified Cliff Outcrops framing the valley foothills & river bends
+    // 2. Stratified Cliff Outcrops framing the 3-sided valley foothills (West, North, East)
     const cliffAnchors: Array<[number, number, number]> = [
-      [-34, -34, 1.15],
-      [-14, -36, 1.10],
-      [8, -37, 1.20],
-      [25, -35, 1.05],
-      [-36, -12, 1.15],
-      [-35, 10, 1.10],
-      [-33, 25, 1.00],
-      [56, -20, 1.05],
-      [59, 14, 1.15],
-      [22, 59, 1.10],
-      [-14, 59, 1.10],
+      [-HALF_W - 10, -HALF_H - 8, 1.15],
+      [-HALF_W + 18, -HALF_H - 10, 1.10],
+      [HALF_W - 18, -HALF_H - 10, 1.10],
+      [HALF_W + 10, -HALF_H - 8, 1.15],
+      [-HALF_W - 10, -8, 1.15],
+      [-HALF_W - 9, 12, 1.10],
+      [HALF_W + 10, -8, 1.15],
+      [HALF_W + 9, 12, 1.10],
+      [-28, HALF_H + 34, 1.10],
+      [28, HALF_H + 34, 1.10],
     ];
     cliffAnchors.forEach(([cx, cz, sc]) => {
+      if (Math.hypot(cx - wfX, cz - wfZ) < 22) return;
       const y = Math.min(
         valleyHeight(cx, cz),
         valleyHeight(cx + 2.5, cz),
@@ -648,66 +809,60 @@ const BlenderSurroundingsKit: React.FC<{ season: Season }> = ({ season }) => {
       });
     });
 
-    // 3. Seamless Village-Border Forest Belt (exact village scale 0.92..1.28 right outside [-25..25])
-    //    Hides the 50x50 rectangular seam so village woods flow organically into the valley!
-    for (let i = 0; i < 420 && pList.length + oList.length < 185; i++) {
-      const x = (rand() - 0.5) * 76;
-      const z = (rand() - 0.5) * 76;
-      const maxC = Math.max(Math.abs(x), Math.abs(z));
-      if (maxC < HALF + 0.6 || maxC > HALF + 13.5) continue;
-      // Keep pier entrance clear
-      if (Math.abs(x - 4) < 4.5 && z > HALF - 1 && z < HALF + 10) continue;
+    // 3. Seamless Valley-Border Forest Belt wrapping West, North, and East outside [-HALF_W..HALF_W] x [-HALF_H..HALF_H]
+    for (let i = 0; i < 760 && pList.length + oList.length < 280; i++) {
+      const x = (rand() - 0.5) * (HALF_W + 14) * 2;
+      const z = (rand() - 0.5) * (HALF_H + 14) * 2;
+      const insidePlayable = Math.abs(x) < HALF_W + 0.6 && Math.abs(z) < HALF_H + 0.6;
+      if (insidePlayable) continue;
+      if (Math.hypot(x - wfX, z - wfZ) < 10 || nearMinePortal(x, z, 6.0)) continue;
       const y = valleyHeight(x, z);
-      if (y < 0.05 || y > 8.5) continue;
+      if (y < 0.05 || y > 10.5) continue;
       const s = 0.92 + rand() * 0.38;
       const tr: InstanceTransform = {
         x,
-        y: y - 0.06,
+        y: y - 0.12,
         z,
         sx: s,
         sy: s * (0.92 + rand() * 0.2),
         sz: s,
         rotY: rand() * Math.PI * 2,
       };
-      if (rand() < 0.52) oList.push(tr);
+      if (rand() < 0.48) oList.push(tr);
       else pList.push(tr);
     }
 
-    // 4. Mid & Outer Foothill + Far-Bank Mixed Forest (pines + broadleaf oaks)
-    for (let i = 0; i < 950 && pList.length + oList.length < 560; i++) {
-      const x = (rand() - 0.5) * 156;
-      const z = (rand() - 0.5) * 156;
-      if (Math.abs(x) < HALF + 11 && Math.abs(z) < HALF + 11) continue;
+    // 4. Mid & Outer 3-Sided Mountain Foothill + Far South Bank Mixed Forest
+    for (let i = 0; i < 1800 && pList.length + oList.length < 860; i++) {
+      const x = (rand() - 0.5) * (HALF_W + 72) * 2;
+      const z = (rand() - 0.5) * (HALF_H + 68) * 2;
+      if (Math.abs(x) < HALF_W + 10 && Math.abs(z) < HALF_H + 10) continue;
+      if (Math.hypot(x - wfX, z - wfZ) < 12 || nearMinePortal(x, z, 7.5)) continue;
       const y = valleyHeight(x, z);
-      if (y < 0.08 || y > 11.5) continue;
-      // Gently scale slightly larger on distant high slopes (1.05..1.55)
-      const distBoost = Math.min(0.35, Math.max(0, (Math.max(Math.abs(x), Math.abs(z)) - 38) / 80));
-      const s = 1.0 + rand() * 0.45 + distBoost;
+      if (y < 0.08 || y > 18.0) continue;
+      const distOut = Math.max(Math.abs(x) - HALF_W, Math.abs(z) - HALF_H);
+      const distBoost = Math.min(0.45, Math.max(0, (distOut - 10) / 70));
+      const s = 1.0 + rand() * 0.48 + distBoost;
       const tr: InstanceTransform = {
         x,
-        y: y - 0.08,
+        y: y - 0.16,
         z,
         sx: s,
         sy: s * (0.92 + rand() * 0.24),
         sz: s,
         rotY: rand() * Math.PI * 2,
       };
-      // Higher altitudes favor pines, lower foothills & riverbanks mix oaks + pines
-      if (y < 4.5 && rand() < 0.45) oList.push(tr);
+      if (y < 4.5 && rand() < 0.42) oList.push(tr);
       else pList.push(tr);
     }
 
-    // 5. Lush Wild Shrubs along village border, riverbank grass line & forest undergrowth
-    for (let i = 0; i < 650 && buList.length < 210; i++) {
-      const x = (rand() - 0.5) * 124;
-      const z = (rand() - 0.5) * 124;
-      const maxC = Math.max(Math.abs(x), Math.abs(z));
-      if (maxC < HALF + 0.15) continue;
-      if (Math.abs(x - 4) < 4.2 && z > HALF - 1 && z < HALF + 9) continue;
+    // 5. Lush Wild Shrubs along valley border & South riverbank grass line
+    for (let i = 0; i < 820 && buList.length < 240; i++) {
+      const x = (rand() - 0.5) * (HALF_W + 32) * 2;
+      const z = (rand() - 0.5) * (HALF_H + 36) * 2;
+      if (Math.abs(x) < HALF_W + 0.2 && Math.abs(z) < HALF_H + 0.2) continue;
       const y = valleyHeight(x, z);
       if (y < -0.15 || y > 5.5) continue;
-      // Bias slightly denser near village edge & riverbanks
-      if (maxC > HALF + 6 && y > 1.8 && rand() < 0.55) continue;
       const s = 0.75 + rand() * 0.65;
       buList.push({
         x,
@@ -720,12 +875,10 @@ const BlenderSurroundingsKit: React.FC<{ season: Season }> = ({ season }) => {
       });
     }
 
-    // 6. Riverbank Boulders along shorelines, shoals & river bends
-    for (let i = 0; i < 420 && boList.length < 95; i++) {
-      const x = (rand() - 0.5) * 130;
-      const z = (rand() - 0.5) * 130;
-      if (Math.abs(x) < HALF + 0.8 && Math.abs(z) < HALF + 0.8) continue;
-      if (Math.abs(x - 4) < 5.5 && Math.abs(z - (HALF + 6)) < 6.0) continue;
+    // 6. Riverbank Boulders along the full South Main River shoreline
+    for (let i = 0; i < 520 && boList.length < 110; i++) {
+      const x = (rand() - 0.5) * (HALF_W + 40) * 2;
+      const z = HALF_H + (rand() - 0.1) * 44;
       const y = valleyHeight(x, z);
       if (y < WATER_LEVEL - 0.35 || y > 0.75) continue;
       const s = 0.65 + rand() * 0.90;
@@ -740,12 +893,10 @@ const BlenderSurroundingsKit: React.FC<{ season: Season }> = ({ season }) => {
       });
     }
 
-    // 7. Riverbank Reeds & Cattails hugging the shallow water line
-    for (let i = 0; i < 620 && rList.length < 160; i++) {
-      const x = (rand() - 0.5) * 124;
-      const z = (rand() - 0.5) * 124;
-      if (Math.abs(x) < HALF + 0.5 && Math.abs(z) < HALF + 0.5) continue;
-      if (Math.abs(x - 4) < 5.5 && Math.abs(z - (HALF + 6)) < 6.5) continue;
+    // 7. Riverbank Reeds & Cattails hugging the South river shallow water line
+    for (let i = 0; i < 720 && rList.length < 190; i++) {
+      const x = (rand() - 0.5) * (HALF_W + 38) * 2;
+      const z = HALF_H + (rand() - 0.05) * 42;
       const y = valleyHeight(x, z);
       if (y < WATER_LEVEL - 0.16 || y > WATER_LEVEL + 0.65) continue;
       const s = 0.78 + rand() * 0.60;
@@ -760,12 +911,10 @@ const BlenderSurroundingsKit: React.FC<{ season: Season }> = ({ season }) => {
       });
     }
 
-    // 8. Mossy Fallen Driftwood Logs along sandy riverbanks & forest edges
-    for (let i = 0; i < 220 && lList.length < 28; i++) {
-      const x = (rand() - 0.5) * 116;
-      const z = (rand() - 0.5) * 116;
-      if (Math.abs(x) < HALF + 1.5 && Math.abs(z) < HALF + 1.5) continue;
-      if (Math.abs(x - 4) < 5.5 && Math.abs(z - (HALF + 6)) < 6.5) continue;
+    // 8. Mossy Fallen Driftwood Logs along sandy South riverbanks & forest edges
+    for (let i = 0; i < 260 && lList.length < 34; i++) {
+      const x = (rand() - 0.5) * (HALF_W + 30) * 2;
+      const z = HALF_H + (rand() - 0.05) * 38;
       const y = valleyHeight(x, z);
       if (y < WATER_LEVEL + 0.15 || y > 1.2) continue;
       const s = 0.85 + rand() * 0.55;
@@ -826,39 +975,24 @@ const RiverTraderBoat: React.FC = () => {
     const pier = useGameStore
       .getState()
       .buildings.find((b) => b.type === 'pier' && b.isConstructed);
-    const [pierWx, pierWz] = pier
+    const [pierWx] = pier
       ? gridManager.gridToWorldCenter(pier.gridX, pier.gridZ, pier.size[0], pier.size[1])
-      : [4, HALF - 1];
-    const isEastBank = pierWx > pierWz;
+      : [-22, HALF_H - 1];
     const bob = Math.sin(clock.getElapsedTime() * 2.4) * 0.06;
 
-    if (isEastBank) {
-      const dockZ = pierWz;
-      const z =
-        boatProgress <= 1
-          ? THREE.MathUtils.lerp(-36, dockZ, boatProgress)
-          : THREE.MathUtils.lerp(dockZ, 46, boatProgress - 1);
-      const x = riverCenterE(z) - 4.2;
-      groupRef.current.position.set(x, WATER_LEVEL + 0.14 + bob, z);
-      groupRef.current.rotation.set(
-        Math.sin(clock.getElapsedTime() * 1.9) * 0.03,
-        0,
-        Math.cos(clock.getElapsedTime() * 1.7) * 0.03
-      );
-    } else {
-      const dockX = pierWx;
-      const x =
-        boatProgress <= 1
-          ? THREE.MathUtils.lerp(-36, dockX, boatProgress)
-          : THREE.MathUtils.lerp(dockX, 46, boatProgress - 1);
-      const z = riverCenterS(x) - 4.2;
-      groupRef.current.position.set(x, WATER_LEVEL + 0.14 + bob, z);
-      groupRef.current.rotation.set(
-        Math.sin(clock.getElapsedTime() * 1.9) * 0.03,
-        Math.PI / 2,
-        Math.cos(clock.getElapsedTime() * 1.7) * 0.03
-      );
-    }
+    // Trader boat always sails along the wide South Main River (West → Pier → East)
+    const dockX = pierWx;
+    const x =
+      boatProgress <= 1
+        ? THREE.MathUtils.lerp(-HALF_W - 22, dockX, boatProgress)
+        : THREE.MathUtils.lerp(dockX, HALF_W + 22, boatProgress - 1);
+    const z = riverCenterS(x) - 4.2;
+    groupRef.current.position.set(x, WATER_LEVEL + 0.14 + bob, z);
+    groupRef.current.rotation.set(
+      Math.sin(clock.getElapsedTime() * 1.9) * 0.03,
+      Math.PI / 2,
+      Math.cos(clock.getElapsedTime() * 1.7) * 0.03
+    );
   });
 
   if (status === 'AWAY') return null;

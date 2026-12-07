@@ -6,6 +6,7 @@ import { GameState, useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { gridManager } from './GridManager';
 import { materialsFor } from '../data/construction';
+import { MapId } from '../types/game.types';
 
 export const SAVE_KEY = 'village-survival:save';
 export const SLOT_COUNT = 5;
@@ -24,6 +25,7 @@ export const SAVE_VERSION = 1;
 
 /** Everything needed to resume a village. Projectiles in flight are not worth keeping. */
 const SAVED_FIELDS = [
+  'mapId',
   'resources',
   'storageCapacity',
   'day',
@@ -64,6 +66,8 @@ function parse(raw: string | null): SaveFile | null {
     if (data.version !== SAVE_VERSION) return null;
 
     const s = data.state;
+    // Legacy saves from before multiple maps existed are on the original River Valley map
+    s.mapId ??= 'river_valley';
     // Saves from before deer existed: more wander in each morning
     s.deer ??= [];
     s.questsDone ??= [];
@@ -151,6 +155,7 @@ export type SaveStatus = 'none' | 'ready' | 'unreadable';
 export interface SlotSummary {
   slot: number;
   status: SaveStatus;
+  mapId?: MapId;
   day?: number; // Days since the village was founded
   population?: number;
   savedAt?: number;
@@ -163,6 +168,7 @@ export function getSlotSummary(slot: number): SlotSummary {
     return {
       slot,
       status: 'ready',
+      mapId: state.mapId ?? 'river_valley',
       day: (state.year - 1) * 20 + state.day,
       population: state.villagers.length,
       savedAt,
@@ -208,12 +214,13 @@ export function loadGame(slot: number = activeSlot): boolean {
   setActiveSlot(slot);
   const { state } = save;
 
-  gridManager.resetGrid();
+  gridManager.resetGrid(state.mapId ?? 'river_valley');
   for (const b of state.buildings) gridManager.occupyBuilding(b);
   gridManager.syncRoads(state.roads ?? {});
   for (const n of state.natureNodes) {
     const [w, d] = n.size ?? [1, 1];
-    gridManager.occupyRect(n.gridX, n.gridZ, w, d, n.type, n.id, n.type === 'berry');
+    const walkable = n.type === 'berry' || n.type === 'herb' || n.type === 'mushroom';
+    gridManager.occupyRect(n.gridX, n.gridZ, w, d, n.type, n.id, walkable);
   }
 
   useGameStore.setState((current) => ({

@@ -13,6 +13,8 @@ import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { seasonManager } from '../../engine/SeasonManager';
 import { debugClock } from '../../engine/debugClock';
+import { MAPS } from '../../data/maps';
+import { gridManager } from '../../engine/GridManager';
 
 const DayNightCycleController: React.FC = () => {
   const dirLightRef = useRef<THREE.DirectionalLight>(null);
@@ -60,10 +62,10 @@ const DayNightCycleController: React.FC = () => {
         intensity={1.3}
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
+        shadow-camera-left={-58}
+        shadow-camera-right={58}
+        shadow-camera-top={32}
+        shadow-camera-bottom={-32}
       />
     </>
   );
@@ -74,6 +76,7 @@ const CameraController: React.FC = () => {
   const keysPressed = useRef<Record<string, boolean>>({});
   const { camera } = useThree();
   const cameraTargetResetCounter = useUIStore((s) => s.cameraTargetResetCounter);
+  const mapId = useGameStore((s) => s.mapId);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const rotateBuildPreview = useUIStore((s) => s.rotateBuildPreview);
 
@@ -102,12 +105,15 @@ const CameraController: React.FC = () => {
   }, [rotateBuildPreview, selectBuildType]);
 
   useEffect(() => {
-    if (cameraTargetResetCounter > 0 && controlsRef.current) {
-      controlsRef.current.target.set(0, 0, 0);
-      camera.position.set(0, 22, 22);
-      controlsRef.current.update();
-    }
-  }, [cameraTargetResetCounter, camera]);
+    if (!controlsRef.current) return;
+    const [gx, gz] = MAPS[mapId].startGrid;
+    const [wx, wz] = gridManager.gridToWorldCenter(gx, gz);
+    // Offset slightly toward the center waterfall river so Map 1 & the river/Map 2 are visible on entry
+    const viewX = mapId === 'twin_banks' ? wx + 8.0 : wx;
+    controlsRef.current.target.set(viewX, 0, wz);
+    camera.position.set(viewX, 28, wz + 28);
+    controlsRef.current.update();
+  }, [cameraTargetResetCounter, mapId, camera]);
 
   useFrame((_, delta) => {
     if (!controlsRef.current) return;
@@ -132,16 +138,17 @@ const CameraController: React.FC = () => {
       controlsRef.current.target.add(move);
       camera.position.add(move);
 
-      const limit = 23;
+      const limitX = gridManager.width / 2 - 2;
+      const limitZ = gridManager.height / 2 - 2;
       controlsRef.current.target.x = THREE.MathUtils.clamp(
         controlsRef.current.target.x,
-        -limit,
-        limit
+        -limitX,
+        limitX
       );
       controlsRef.current.target.z = THREE.MathUtils.clamp(
         controlsRef.current.target.z,
-        -limit,
-        limit
+        -limitZ,
+        limitZ
       );
     }
   });
@@ -153,7 +160,7 @@ const CameraController: React.FC = () => {
       enableDamping
       dampingFactor={0.08}
       minDistance={8}
-      maxDistance={45}
+      maxDistance={78}
       minPolarAngle={Math.PI / 6}
       maxPolarAngle={Math.PI / 2.35}
       mouseButtons={{

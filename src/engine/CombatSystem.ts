@@ -45,18 +45,53 @@ export class CombatSystem {
    * - Wild animals (Wolves/Bears) spawn at forest edge during Winter or night
    * - Bandits attack in waves every 7-8 days (with 1-day advance warning)
    */
+  /** Pick an edge spawn point on dry land reachable from the village (respects unbridged rivers). */
+  private pickBeastSpawn(): [number, number] {
+    const state = useGameStore.getState();
+    const center = state.buildings.find(isVillageCenter);
+    const [anchorX, anchorZ] = center
+      ? gridManager.gridToWorldCenter(center.gridX, center.gridZ, center.size[0], center.size[1])
+      : state.villagers[0]
+        ? [state.villagers[0].x, state.villagers[0].z]
+        : [0, 0];
+    const eastOk = gridManager.isEastBankReachable(anchorX, anchorZ);
+
+    const halfW = gridManager.width / 2 - 3;
+    const halfH = gridManager.height / 2 - 3;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const useEast = eastOk && Math.random() < 0.45;
+      const x =
+        state.mapId === 'twin_banks'
+          ? useEast
+            ? 8 + Math.random() * (halfW - 8)
+            : -halfW + Math.random() * (halfW - 8)
+          : (Math.random() * 2 - 1) * halfW;
+      const edgeSide = Math.random();
+      const z =
+        edgeSide < 0.4
+          ? -halfH + Math.random() * 3
+          : edgeSide < 0.8
+            ? halfH - Math.random() * 3
+            : (Math.random() * 2 - 1) * halfH;
+      const sx = edgeSide >= 0.8 ? (useEast ? halfW : -halfW) : x;
+      if (gridManager.isWaterWorld(sx, z)) continue;
+      return [sx, z];
+    }
+    return [-halfW, 0];
+  }
+
   /** The first night's visitor: one wolf, so a new village learns what nights bring. */
   public sendFirstWolf(): void {
-    const angle = Math.random() * Math.PI * 2;
-    useGameStore.getState().spawnEnemy('wolf', Math.cos(angle) * 21, Math.sin(angle) * 21);
+    const [x, z] = this.pickBeastSpawn();
+    useGameStore.getState().spawnEnemy('wolf', x, z);
     useGameStore.setState({ firstWolfCame: true });
     useUIStore.getState().showNotification('🐺 ຄືນທຳອິດ: ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
   }
 
   /** One bear, a first real test of the village's guards. */
   public sendFirstBear(): void {
-    const angle = Math.random() * Math.PI * 2;
-    useGameStore.getState().spawnEnemy('bear', Math.cos(angle) * 21, Math.sin(angle) * 21);
+    const [x, z] = this.pickBeastSpawn();
+    useGameStore.getState().spawnEnemy('bear', x, z);
     useUIStore.getState().showNotification('🐻 ໝີຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
   }
 
@@ -98,8 +133,8 @@ export class CombatSystem {
     const state = useGameStore.getState();
     const totalDaysElapsed = (year - 1) * 20 + day;
     const prowl = (type: 'wolf' | 'bear' | 'alpha_wolf') => {
-      const angle = Math.random() * Math.PI * 2;
-      state.spawnEnemy(type, Math.cos(angle) * 21, Math.sin(angle) * 21);
+      const [x, z] = this.pickBeastSpawn();
+      state.spawnEnemy(type, x, z);
     };
 
     // The first attack is a single wolf, a gentle warning of what is to come
@@ -172,7 +207,7 @@ export class CombatSystem {
 
       if (!targetVillager) {
         for (const b of buildings) {
-          if (b.hp <= 0) continue;
+          if (b.hp <= 0 || b.type === 'bridge') continue;
           const [bx, bz] = gridManager.gridToWorldCenter(
             b.gridX,
             b.gridZ,
@@ -189,11 +224,12 @@ export class CombatSystem {
         }
       }
 
-      // A wall or gate in the way: walk around through an opening, or break it if that is shorter
+      // A wall, gate, or unbridged river in the way: route around through an opening/bridge, or break a wall if shorter
       let detouring = false;
       if (
         (targetVillager || targetBuilding) &&
-        gridManager.findWallOnLine(enemy.x, enemy.z, targetX, targetZ, true)
+        (gridManager.findWallOnLine(enemy.x, enemy.z, targetX, targetZ, true) ||
+          gridManager.hasWaterOnLine(enemy.x, enemy.z, targetX, targetZ))
       ) {
         const step = gridManager.findStepWorld(enemy.x, enemy.z, targetX, targetZ, 'enemy');
         if (step) {

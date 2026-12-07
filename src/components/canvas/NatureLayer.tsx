@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
-import { GRID_SIZE, gridManager } from '../../engine/GridManager';
+import { GRID_HEIGHT, GRID_WIDTH, gridManager } from '../../engine/GridManager';
 import { NatureNodeEntity, Season } from '../../types/game.types';
 import { MaterialTints, modelUrl, useModelClone } from './GltfModel';
 import { playSfx } from '../../utils/audioManager';
@@ -358,6 +358,7 @@ const InstancedForestPropPart: React.FC<{
 
 /** Decorative non-blocking woodland props (dead trees, mossy fallen logs, stumps, ferns) for rich forest mood. */
 const ForestAtmosphereProps: React.FC<{ season: Season }> = ({ season }) => {
+  const mapId = useGameStore((s) => s.mapId);
   const buildings = useGameStore((s) => s.buildings);
   const roads = useGameStore((s) => s.roads);
 
@@ -368,9 +369,11 @@ const ForestAtmosphereProps: React.FC<{ season: Season }> = ({ season }) => {
       return seed / 4294967296;
     };
 
-    const half = GRID_SIZE / 2 - 1.2;
+    const halfW = GRID_WIDTH / 2 - 1.2;
+    const halfH = GRID_HEIGHT / 2 - 1.2;
     const isBlocked = (wx: number, wz: number) => {
       const [gx, gz] = gridManager.worldToGrid(wx, wz);
+      if (gridManager.isWaterCell(gx, gz)) return true;
       if (roads[`${gx},${gz}`]) return true;
       return buildings.some((b) => {
         const [cx, cz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, b.size[0], b.size[1]);
@@ -390,16 +393,15 @@ const ForestAtmosphereProps: React.FC<{ season: Season }> = ({ season }) => {
     const scatter = (
       key: ForestPropKey,
       target: number,
-      minR: number,
-      maxR: number,
+      minClear: number,
       minS: number,
       maxS: number
     ) => {
-      for (let i = 0; i < target * 4 && lists[key].length < target; i++) {
-        const wx = (rand() - 0.5) * half * 2;
-        const wz = (rand() - 0.5) * half * 2;
-        const r = Math.hypot(wx, wz);
-        if (r < minR || r > maxR) continue;
+      for (let i = 0; i < target * 5 && lists[key].length < target; i++) {
+        const wx = (rand() - 0.5) * halfW * 2;
+        const wz = (rand() - 0.5) * halfH * 2;
+        // Keep starting clearing on Map 1 (-26.5, 0.5) tidy
+        if (Math.hypot(wx + 26.5, wz - 0.5) < minClear) continue;
         if (isBlocked(wx, wz)) continue;
         lists[key].push({
           x: wx,
@@ -410,13 +412,13 @@ const ForestAtmosphereProps: React.FC<{ season: Season }> = ({ season }) => {
       }
     };
 
-    scatter('dead_tree', 24, 10.5, 23.5, 0.85, 1.25);
-    scatter('fallen_log', 32, 8.5, 23.5, 0.85, 1.25);
-    scatter('tree_stump', 28, 7.5, 22.5, 0.85, 1.20);
-    scatter('forest_fern', 110, 7.0, 23.5, 0.80, 1.35);
+    scatter('dead_tree', 42, 9.5, 0.85, 1.25);
+    scatter('fallen_log', 56, 8.0, 0.85, 1.25);
+    scatter('tree_stump', 46, 7.5, 0.85, 1.20);
+    scatter('forest_fern', 180, 7.0, 0.80, 1.35);
 
     return lists;
-  }, [buildings, roads]);
+  }, [mapId, buildings, roads]);
 
   return (
     <Suspense fallback={null}>

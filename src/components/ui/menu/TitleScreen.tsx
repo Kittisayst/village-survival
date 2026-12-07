@@ -33,7 +33,7 @@ const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       return;
     }
     setActiveSlot(slot);
-    initNewGame();
+    initNewGame('twin_banks');
     setScreen('game');
   };
 

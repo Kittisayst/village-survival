@@ -18,23 +18,34 @@ const BOAR_ATTACK_COOLDOWN = 1.15;
 const BOAR_CHARGE_SPEED = 2.6;
 const BOAR_MELEE_RANGE = 1.25;
 const SPEED = 0.7;
-const MIN_RADIUS = 9;
-const MAX_RADIUS = 19;
+const MIN_RADIUS = 10;
+const MAX_RADIUS = 22;
 
-const randomSpot = (): [number, number] => {
-  for (let attempt = 0; attempt < 20; attempt++) {
+const randomSpot = (preferWest = false): [number, number] => {
+  const halfW = gridManager.width / 2 - 3;
+  const halfH = gridManager.height / 2 - 3;
+  for (let attempt = 0; attempt < 35; attempt++) {
+    if (gridManager.mapId === 'twin_banks') {
+      const x = preferWest
+        ? -halfW + Math.random() * (halfW - 6)
+        : 6 + Math.random() * (halfW - 6);
+      const z = (Math.random() * 2 - 1) * halfH;
+      if (Math.hypot(x - -26.5, z - 0.5) < 7) continue;
+      if (gridManager.isWalkableWorld(x, z)) return [x, z];
+      continue;
+    }
     const angle = Math.random() * Math.PI * 2;
     const radius = MIN_RADIUS + Math.random() * (MAX_RADIUS - MIN_RADIUS);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
     if (gridManager.isWalkableWorld(x, z)) return [x, z];
   }
-  return [MIN_RADIUS, 0];
+  return gridManager.mapId === 'twin_banks' ? [-38, -12] : [MIN_RADIUS, 0];
 };
 
 export const makeDeer = (count: number): DeerEntity[] =>
-  Array.from({ length: count }, () => {
-    const [x, z] = randomSpot();
+  Array.from({ length: count }, (_, idx) => {
+    const [x, z] = randomSpot(idx % 2 === 0);
     const isBoar = Math.random() < 0.3;
     return {
       id: `${isBoar ? 'boar' : 'deer'}_${Math.floor(Math.random() * 1e9)}`,

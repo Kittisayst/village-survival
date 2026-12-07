@@ -1,6 +1,6 @@
 import { BuildingEntity, NatureNodeEntity, ResourceType, Season } from '../types/game.types';
 import { BUILDINGS_CONFIG } from './buildingsConfig';
-import { GRID_SIZE, gridManager } from '../engine/GridManager';
+import { GRID_HEIGHT, GRID_WIDTH, gridManager } from '../engine/GridManager';
 import { useGameStore } from '../store/useGameStore';
 
 /*
@@ -86,15 +86,16 @@ const spawnForageType = (
   if (currentCount >= maxCount) return [];
 
   const toAdd = Math.min(maxCount - currentCount, countToAdd);
-  const center = Math.floor(GRID_SIZE / 2);
+  const startX = 25;
+  const startZ = Math.floor(GRID_HEIGHT / 2);
   const added: NatureNodeEntity[] = [];
 
   for (let i = 0; i < toAdd; i++) {
     for (let tries = 0; tries < 25; tries++) {
-      const x = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
-      const z = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
-      const dist = Math.hypot(x - center, z - center);
-      if (dist < 6 || dist > 20) continue;
+      const x = 2 + Math.floor(Math.random() * (GRID_WIDTH - 4));
+      const z = 2 + Math.floor(Math.random() * (GRID_HEIGHT - 4));
+      const dist = Math.hypot(x - startX, z - startZ);
+      if (dist < 6) continue;
       if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
 
       const id = `${type}_${x}_${z}_${Date.now()}_${i}`;
@@ -152,15 +153,16 @@ export function replenishTrees(season: Season): void {
     season === 'spring' ? TREES_PER_SPRING_DAY : TREES_PER_SUMMER_DAY
   );
 
-  const center = Math.floor(GRID_SIZE / 2);
+  const startX = 25;
+  const startZ = Math.floor(GRID_HEIGHT / 2);
   const added: NatureNodeEntity[] = [];
 
   for (let i = 0; i < toAdd; i++) {
     for (let tries = 0; tries < 25; tries++) {
-      const x = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
-      const z = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
-      const dist = Math.hypot(x - center, z - center);
-      if (dist < 10 || dist > 23) continue;
+      const x = 2 + Math.floor(Math.random() * (GRID_WIDTH - 4));
+      const z = 2 + Math.floor(Math.random() * (GRID_HEIGHT - 4));
+      const dist = Math.hypot(x - startX, z - startZ);
+      if (dist < 10) continue;
       if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
 
       const id = `tree_${x}_${z}_${Date.now()}_${i}`;

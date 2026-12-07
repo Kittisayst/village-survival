@@ -2,7 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
-import { GRID_SIZE } from '../../engine/GridManager';
+import { GRID_HEIGHT, GRID_WIDTH } from '../../engine/GridManager';
 
 const PARTICLE_COUNT = 550;
 
@@ -14,9 +14,9 @@ export const WeatherFX: React.FC = () => {
   const positions = useMemo(() => {
     const arr = new Float32Array(PARTICLE_COUNT * 3);
     for (let i = 0; i < PARTICLE_COUNT; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * GRID_SIZE;
+      arr[i * 3] = (Math.random() - 0.5) * GRID_WIDTH;
       arr[i * 3 + 1] = Math.random() * 24 + 1;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * GRID_SIZE;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * GRID_HEIGHT;
     }
     return arr;
   }, []);
@@ -39,8 +39,8 @@ export const WeatherFX: React.FC = () => {
 
       if (array[idx + 1] < 0.2) {
         array[idx + 1] = 24;
-        array[idx] = (Math.random() - 0.5) * GRID_SIZE;
-        array[idx + 2] = (Math.random() - 0.5) * GRID_SIZE;
+        array[idx] = (Math.random() - 0.5) * GRID_WIDTH;
+        array[idx + 2] = (Math.random() - 0.5) * GRID_HEIGHT;
       }
     }
 

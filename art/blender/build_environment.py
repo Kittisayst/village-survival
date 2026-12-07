@@ -230,74 +230,183 @@ def build_faceted_blob(asset, name, loc, scale, material, subdiv=1, warp=0.14, s
     return add_mesh(asset, name, bm, material, loc, rot)
 
 
+def build_jagged_green_peak(
+    asset,
+    name,
+    center,
+    base_rx,
+    base_ry,
+    height,
+    anchor_depth,
+    mat_light,
+    mat_mid,
+    mat_dark,
+    mat_streak,
+    seed=1,
+    lean=(0.0, 0.0),
+    segs=10,
+    rings=6,
+):
+    """Build a sharp, angular, jagged lush-green alpine peak with pale ridge streaks (deep-anchored)."""
+    rng = random.Random(seed)
+    phase1 = rng.uniform(0, math.tau)
+    phase2 = rng.uniform(0, math.tau)
+
+    # Sharp angular ridge spurs (alternating protruding spines and carved gullies)
+    ang_profile = []
+    for s in range(segs):
+        ang = (s / segs) * math.tau
+        spine = 1.0 if s % 2 == 0 else 0.66
+        ridge = spine * (1.0 + 0.16 * math.sin(ang * 2.0 + phase1) + 0.10 * math.cos(ang * 3.0 + phase2))
+        ridge += rng.uniform(-0.05, 0.05)
+        ang_profile.append((ang, max(0.52, ridge)))
+
+    ring_coords = []
+    for r in range(rings):
+        if r == 0:
+            z = -anchor_depth
+            t = 0.0
+            scale_r = 1.32
+        else:
+            t = (r - 1) / (rings - 2)  # 0 at ground -> 1 near sharp peak
+            z = height * (t ** 1.08)
+            # Concave sweeping alpine profile tapering sharply to a jagged spire
+            scale_r = (1.0 - t * 0.90) ** 1.18
+
+        lx = center[0] + lean[0] * (t ** 1.3)
+        ly = center[1] + lean[1] * (t ** 1.3)
+
+        pts = []
+        for s, (ang, ridge) in enumerate(ang_profile):
+            twist = ang + t * 0.14 * (1 if seed % 2 == 0 else -1)
+            rx = base_rx * scale_r * ridge
+            ry = base_ry * scale_r * ridge
+            vx = lx + math.cos(twist) * rx
+            vy = ly + math.sin(twist) * ry
+            vz = z + (0.0 if r <= 1 else rng.uniform(-0.35, 0.35) * (1.0 - t * 0.5))
+            pts.append((vx, vy, vz))
+        ring_coords.append((t, pts))
+
+    apex_pt = (center[0] + lean[0], center[1] + lean[1], height * 1.04)
+
+    bms = {
+        "light": (bmesh.new(), mat_light),
+        "mid": (bmesh.new(), mat_mid),
+        "dark": (bmesh.new(), mat_dark),
+        "streak": (bmesh.new(), mat_streak),
+    }
+
+    def pick_mat_key(s_idx, t0):
+        # Pale sunlit limestone/mist streaks clinging to upper sharp ridgelines
+        is_sun_side = (s_idx % segs) < (segs // 2)
+        if t0 >= 0.55 and (s_idx % 2 == 0) and (is_sun_side or t0 >= 0.78):
+            return "streak"
+        if is_sun_side:
+            return "light" if (s_idx % 2 == 0 or t0 < 0.35) else "mid"
+        return "dark" if (s_idx % 2 == 1) else "mid"
+
+    for r in range(rings - 1):
+        t0, pts0 = ring_coords[r]
+        _, pts1 = ring_coords[r + 1]
+        for s in range(segs):
+            sn = (s + 1) % segs
+            bm = bms[pick_mat_key(s, t0)][0]
+            v0 = bm.verts.new(pts0[s])
+            v1 = bm.verts.new(pts0[sn])
+            v2 = bm.verts.new(pts1[sn])
+            v3 = bm.verts.new(pts1[s])
+            bm.faces.new((v0, v1, v2, v3))
+
+    _, top_pts = ring_coords[-1]
+    for s in range(segs):
+        sn = (s + 1) % segs
+        bm = bms["streak" if (s % 2 == 0) else ("light" if s < segs // 2 else "dark")][0]
+        v0 = bm.verts.new(top_pts[s])
+        v1 = bm.verts.new(top_pts[sn])
+        v2 = bm.verts.new(apex_pt)
+        bm.faces.new((v0, v1, v2))
+
+    for key, (bm, material) in bms.items():
+        if len(bm.faces) > 0:
+            add_mesh(asset, f"{name}_{key}", bm, material)
+        else:
+            bm.free()
+
+
+def add_foothill_pine(asset, name, loc, height, mat_trunk, mat_leaf):
+    """Compact stylized pine cluster dotting the mountain foothills."""
+    cx, cy, cz = loc
+    cylinder(asset, f"{name}_tr", (cx, cy, cz - 0.6), (cx, cy, cz + height * 0.35), 0.14, mat_trunk, segments=5)
+    for idx, (zf, rad, ch) in enumerate([(0.24, 0.95, 1.3), (0.52, 0.72, 1.15), (0.78, 0.46, 0.95)]):
+        bm = bmesh.new()
+        bmesh.ops.create_cone(
+            bm,
+            cap_ends=True,
+            segments=6,
+            radius1=rad * (height / 3.4),
+            radius2=0.0,
+            depth=ch * (height / 3.4),
+        )
+        add_mesh(asset, f"{name}_c{idx}", bm, mat_leaf, (cx, cy, cz + height * zf + ch * 0.25))
+
+
 # =============================================================================
-# 1. mountain_karst_a.glb — Lush Forested Lao Limestone Ridge Massif
-#    Broad silhouette, warm limestone cliffs + forested green ridge crowns, deep anchor
+# 1. mountain_karst_a.glb — Lush Green Jagged Multi-Peak Mountain Range
+#    Inspired by stylized alpine emerald ridges with pale limestone streaks & foothill pines
 # =============================================================================
 clear_scene()
 a = new_asset("MountainKarstA")
-m_rock = mat("MountainRock", "8c8880", rough=0.92)
-m_rock_dark = mat("MountainRockDark", "706c65", rough=0.94)
-m_forest = mat("MountainForest", "3c6d24", rough=0.90)
-m_grass = mat("MountainGrass", "4b7321", rough=0.90)
-m_peak = mat("MountainPeak", "b4c0cc", rough=0.88)
+m_light = mat("MountainGrass", "62ad28", rough=0.88)
+m_mid = mat("MountainForest", "3c7e1f", rough=0.90)
+m_dark = mat("MountainRock", "285717", rough=0.92)
+m_streak = mat("MountainPeak", "e2ead3", rough=0.85)
+m_trunk = mat("Bark", "543820", rough=0.92)
+m_pine = mat("Foliage", "245c1c", rough=0.86)
 
-# Broad central massif with lush green crown
-build_anchored_ridge(
-    a, "MainPeak", (0.0, 0.0), 11.5, 9.5, 16.5, anchor_depth=14.0,
-    rings=7, segs=12, mat_rock=m_rock, mat_cap=m_forest, cap_start=0.66, seed=101, lean=(1.2, -0.6)
-)
-# Shoulder crags (anchored deep so they fuse naturally into sloped terrain)
-build_anchored_ridge(
-    a, "ShoulderWest", (-7.8, 2.4), 7.6, 6.4, 10.8, anchor_depth=14.0,
-    rings=6, segs=10, mat_rock=m_rock_dark, mat_cap=m_grass, cap_start=0.52, seed=102, lean=(-0.9, 0.4)
-)
-build_anchored_ridge(
-    a, "ShoulderEast", (7.4, -2.6), 7.2, 6.2, 9.6, anchor_depth=14.0,
-    rings=6, segs=10, mat_rock=m_rock_dark, mat_cap=m_grass, cap_start=0.48, seed=103, lean=(0.8, -0.5)
-)
-# High subtle summit highlight cap (snowy in winter, pale mist-rock in warm seasons)
-build_anchored_ridge(
-    a, "SummitCrest", (1.1, -0.5), 3.6, 3.0, 4.2, anchor_depth=1.5,
-    rings=4, segs=8, mat_rock=m_peak, mat_cap=None, seed=104, lean=(0.2, -0.1)
-)
-for obj in a[0].objects:
-    if obj.name.startswith("SummitCrest"):
-        obj.location.z = 13.6
-export_env_asset(a, "mountain_karst_a.glb", dark_bottom=0.72, bright_top=1.10)
+# 6 overlapping jagged emerald peaks forming a dramatic multi-spire silhouette
+build_jagged_green_peak(a, "CentralSpire", (0.8, 0.4), 9.6, 8.2, 19.5, 14.0, m_light, m_mid, m_dark, m_streak, seed=101, lean=(1.4, -0.5))
+build_jagged_green_peak(a, "LeftHighPeak", (-5.2, 1.8), 7.8, 6.8, 15.2, 14.0, m_light, m_mid, m_dark, m_streak, seed=102, lean=(-1.2, 0.4))
+build_jagged_green_peak(a, "RightMidPeak", (7.4, -1.6), 7.2, 6.2, 12.6, 14.0, m_light, m_mid, m_dark, m_streak, seed=103, lean=(1.1, -0.4))
+build_jagged_green_peak(a, "FrontLeftRidge", (-8.8, -3.4), 6.8, 5.8, 10.4, 14.0, m_light, m_mid, m_dark, m_streak, seed=104, lean=(-0.8, -0.6))
+build_jagged_green_peak(a, "FrontRightRidge", (4.2, -5.6), 6.2, 5.2, 9.2, 14.0, m_light, m_mid, m_dark, m_streak, seed=105, lean=(0.6, -0.7))
+build_jagged_green_peak(a, "FarLeftSpur", (-12.4, -1.2), 5.4, 4.6, 7.6, 14.0, m_light, m_mid, m_dark, m_streak, seed=106, lean=(-0.6, 0.2))
+
+# Foothill pine trees dotting the green lower slopes
+for idx, (px, py, pz, ph) in enumerate([
+    (-11.2, -4.8, 0.6, 3.2), (-8.6, -6.2, 0.4, 3.8), (-5.8, -5.8, 0.8, 3.0),
+    (-2.4, -6.8, 0.5, 4.0), (1.2, -7.2, 0.3, 3.4), (5.8, -7.4, 0.5, 3.6),
+    (9.4, -4.6, 0.7, 3.1), (11.6, -2.2, 0.5, 2.9), (-13.6, -2.8, 0.3, 2.8),
+]):
+    add_foothill_pine(a, f"mA_pine_{idx}", (px, py, pz), ph, m_trunk, m_pine)
+
+export_env_asset(a, "mountain_karst_a.glb", dark_bottom=0.76, bright_top=1.10)
 
 
 # =============================================================================
-# 2. mountain_karst_b.glb — Broad Twin-Ridge Forested Highland Massif
+# 2. mountain_karst_b.glb — Broad Twin-Spire Lush Green Mountain Massif
 # =============================================================================
 clear_scene()
 a = new_asset("MountainKarstB")
-m_rock = mat("MountainRock", "88847c", rough=0.92)
-m_rock_dark = mat("MountainRockDark", "6c6861", rough=0.94)
-m_forest = mat("MountainForest", "3c6d24", rough=0.90)
-m_grass = mat("MountainGrass", "4b7321", rough=0.90)
-m_peak = mat("MountainPeak", "b0bcc8", rough=0.88)
+m_light = mat("MountainGrass", "62ad28", rough=0.88)
+m_mid = mat("MountainForest", "3c7e1f", rough=0.90)
+m_dark = mat("MountainRock", "285717", rough=0.92)
+m_streak = mat("MountainPeak", "e2ead3", rough=0.85)
+m_trunk = mat("Bark", "543820", rough=0.92)
+m_pine = mat("Foliage", "245c1c", rough=0.86)
 
-build_anchored_ridge(
-    a, "RidgeWest", (-6.0, 0.8), 9.6, 8.2, 13.2, anchor_depth=14.0,
-    rings=6, segs=11, mat_rock=m_rock, mat_cap=m_forest, cap_start=0.58, seed=201, lean=(-0.8, 0.3)
-)
-build_anchored_ridge(
-    a, "RidgeEast", (6.4, -1.0), 8.8, 7.6, 11.4, anchor_depth=14.0,
-    rings=6, segs=11, mat_rock=m_rock_dark, mat_cap=m_grass, cap_start=0.52, seed=202, lean=(0.9, -0.4)
-)
-build_anchored_ridge(
-    a, "Saddle", (0.2, 1.4), 6.8, 5.8, 7.8, anchor_depth=14.0,
-    rings=5, segs=9, mat_rock=m_grass, mat_cap=m_forest, cap_start=0.45, seed=203
-)
-build_anchored_ridge(
-    a, "SummitCrestW", (-6.6, 1.0), 3.0, 2.5, 3.4, anchor_depth=1.5,
-    rings=4, segs=8, mat_rock=m_peak, mat_cap=None, seed=204
-)
-for obj in a[0].objects:
-    if obj.name.startswith("SummitCrestW"):
-        obj.location.z = 10.6
-export_env_asset(a, "mountain_karst_b.glb", dark_bottom=0.72, bright_top=1.10)
+build_jagged_green_peak(a, "WestSpire", (-5.8, 1.0), 9.0, 7.8, 16.4, 14.0, m_light, m_mid, m_dark, m_streak, seed=201, lean=(-1.1, 0.4))
+build_jagged_green_peak(a, "EastSpire", (6.2, -0.8), 8.4, 7.2, 14.2, 14.0, m_light, m_mid, m_dark, m_streak, seed=202, lean=(1.2, -0.3))
+build_jagged_green_peak(a, "CenterCrag", (0.4, 2.4), 7.0, 6.0, 11.8, 14.0, m_light, m_mid, m_dark, m_streak, seed=203, lean=(0.3, 0.5))
+build_jagged_green_peak(a, "FrontSaddle", (-1.2, -4.8), 6.6, 5.4, 8.2, 14.0, m_light, m_mid, m_dark, m_streak, seed=204, lean=(-0.4, -0.5))
+build_jagged_green_peak(a, "FarEastSpur", (11.8, -2.6), 5.6, 4.8, 7.8, 14.0, m_light, m_mid, m_dark, m_streak, seed=205, lean=(0.8, -0.4))
+
+for idx, (px, py, pz, ph) in enumerate([
+    (-10.2, -3.4, 0.5, 3.4), (-6.8, -5.6, 0.6, 3.9), (-2.2, -7.2, 0.4, 3.2),
+    (2.6, -6.4, 0.6, 3.7), (7.4, -5.8, 0.5, 3.3), (11.2, -4.4, 0.4, 3.0),
+]):
+    add_foothill_pine(a, f"mB_pine_{idx}", (px, py, pz), ph, m_trunk, m_pine)
+
+export_env_asset(a, "mountain_karst_b.glb", dark_bottom=0.76, bright_top=1.10)
 
 
 # =============================================================================

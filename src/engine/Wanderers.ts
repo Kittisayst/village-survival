@@ -37,17 +37,19 @@ const publish = () => useGameStore.setState((s) => ({ wanderers: [...s.wanderers
 const forestEntry = (place: number): { from: [number, number]; path: [number, number][] } | null => {
   const center = useGameStore.getState().buildings.find(isVillageCenter);
   if (!center) return null;
+  const [cx, cz] = gridManager.gridToWorldCenter(
+    center.gridX,
+    center.gridZ,
+    center.size[0],
+    center.size[1]
+  );
+  const maxX = gridManager.width / 2 - 2;
+  const maxZ = gridManager.height / 2 - 2;
   for (let attempt = 0; attempt < 30; attempt++) {
     const angle = Math.random() * Math.PI * 2;
-    const x = Math.cos(angle) * FOREST_RADIUS;
-    const z = Math.sin(angle) * FOREST_RADIUS;
+    const x = Math.max(-maxX, Math.min(maxX, cx + Math.cos(angle) * FOREST_RADIUS));
+    const z = Math.max(-maxZ, Math.min(maxZ, cz + Math.sin(angle) * FOREST_RADIUS));
     if (!gridManager.isWalkableWorld(x, z)) continue;
-    const [cx, cz] = gridManager.gridToWorldCenter(
-      center.gridX,
-      center.gridZ,
-      center.size[0],
-      center.size[1]
-    );
     // A row a few steps in front of the fire
     const [gx, gz] = gridManager.worldToGrid(cx + (place - 0.5) * 2, cz + 3);
     const path =

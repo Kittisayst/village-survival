@@ -18,6 +18,7 @@ import {
   EnemyType,
   GameStatus,
   JobType,
+  MapId,
   NatureNodeEntity,
   ProjectileEntity,
   Resources,
@@ -64,8 +65,10 @@ import { materialsComplete } from '../data/construction';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
+import { MAPS } from '../data/maps';
 
 export interface GameState {
+  mapId: MapId;
   resources: Resources;
   storageCapacity: number;
   day: number; // 1..20 within a year
@@ -102,7 +105,7 @@ export interface GameState {
   priorityNatureIds: string[];
   gridVersion: number;
 
-  initNewGame: () => void;
+  initNewGame: (mapId?: MapId) => void;
   setGameSpeed: (speed: 0 | 1 | 2) => void;
   continueEndlessMode: () => void;
   setRallyPoint: (point: [number, number] | null) => void;
@@ -186,6 +189,7 @@ const LAO_NAMES = [
 ];
 
 export const useGameStore = create<GameState>((set, get) => ({
+  mapId: 'twin_banks',
   resources: { ...INITIAL_RESOURCES },
   storageCapacity: 100,
   day: 1,
@@ -218,10 +222,12 @@ export const useGameStore = create<GameState>((set, get) => ({
   priorityNatureIds: [],
   gridVersion: 0,
 
-  initNewGame: () => {
-    gridManager.resetGrid();
+  initNewGame: (mapId = 'twin_banks') => {
+    gridManager.resetGrid(mapId);
 
-    const natureNodes = gridManager.generateNatureNodes();
+    const natureNodes = gridManager.generateNatureNodes(mapId);
+    const [startGX, startGZ] = MAPS[mapId].startGrid;
+    const [originX, originZ] = gridManager.gridToWorldCenter(startGX, startGZ);
 
     const makeVillager = (
       id: string,
@@ -256,15 +262,16 @@ export const useGameStore = create<GameState>((set, get) => ({
     };
 
     const initialVillagers: VillagerEntity[] = [
-      makeVillager('v_1', 'ທ້າວ ຄຳ', 'laborer', -1.5, 3.2),
-      makeVillager('v_2', 'ນາງ ບົວ', 'laborer', 0.5, 3.5),
-      makeVillager('v_3', 'ທ້າວ ສົມ', 'laborer', 2.2, 2.8),
-      makeVillager('v_4', 'ນາງ ແກ້ວ', 'laborer', -2.4, 1.8),
-      makeVillager('v_5', 'ທ້າວ ບຸນ', 'laborer', 2.8, -0.5),
-      makeVillager('v_6', 'ນາງ ມະລິ', 'laborer', -0.5, -2.5),
+      makeVillager('v_1', 'ທ້າວ ຄຳ', 'laborer', originX - 1.5, originZ + 3.2),
+      makeVillager('v_2', 'ນາງ ບົວ', 'laborer', originX + 0.5, originZ + 3.5),
+      makeVillager('v_3', 'ທ້າວ ສົມ', 'laborer', originX + 2.2, originZ + 2.8),
+      makeVillager('v_4', 'ນາງ ແກ້ວ', 'laborer', originX - 2.4, originZ + 1.8),
+      makeVillager('v_5', 'ທ້າວ ບຸນ', 'laborer', originX + 2.8, originZ - 0.5),
+      makeVillager('v_6', 'ນາງ ມະລິ', 'laborer', originX - 0.5, originZ - 2.5),
     ];
 
     set({
+      mapId,
       resources: { ...INITIAL_RESOURCES },
       storageCapacity: 100,
       day: 1,
@@ -338,13 +345,12 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   canPlaceBuilding: (type, gridX, gridZ, rotation = 0) => {
     const state = get();
+    if (type === 'bridge') {
+      return gridManager.canPlaceBridge(gridX, gridZ);
+    }
     const [w, d] = state.getEffectiveSize(type, rotation);
     if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) return false;
-    if (
-      type === 'pier' &&
-      gridZ + d < gridManager.size - 3 &&
-      gridX + w < gridManager.size - 3
-    ) {
+    if (type === 'pier' && gridZ + d < gridManager.height - 3) {
       return false;
     }
     return isNearMatchingDeposit(type, gridX, gridZ, w, d, state.natureNodes);
@@ -387,7 +393,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     const [w, d] = state.getEffectiveSize(type, rotation);
-    if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) {
+    if (type === 'bridge') {
+      if (!gridManager.canPlaceBridge(gridX, gridZ)) {
+        return { ok: false, reason: 'ຕ້ອງວາງຂົວເທິງຊ່ອງນ້ຳທີ່ຕິດຝັ່ງ ຫຼື ຕິດກັບຊ່ອງຂົວ!' };
+      }
+    } else if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) {
       return { ok: false, reason: 'ພື້ນທີ່ນີ້ບໍ່ວ່າງ ຫຼື ຕິດສິ່ງກີດຂວາງ!' };
     }
     const reqDeposit = REQUIRED_DEPOSIT_FOR_BUILDING[type];
@@ -397,14 +407,10 @@ export const useGameStore = create<GameState>((set, get) => ({
         reason: `ຕ້ອງວາງໃກ້ ${depositNameLao(reqDeposit)} (ພາຍໃນ ${MINING_PROXIMITY_RADIUS} ຊ່ອງ)!`,
       };
     }
-    if (
-      type === 'pier' &&
-      gridZ + d < gridManager.size - 3 &&
-      gridX + w < gridManager.size - 3
-    ) {
+    if (type === 'pier' && gridZ + d < gridManager.height - 3) {
       return {
         ok: false,
-        reason: 'ຕ້ອງວາງທ່າເຮືອລຽບແຄມແມ່ນ້ຳທິດໃຕ້ ຫຼື ທິດຕາເວັນອອກ!',
+        reason: 'ຕ້ອງວາງທ່າເຮືອລຽບແຄມແມ່ນ້ຳທິດໃຕ້!',
       };
     }
 
@@ -483,6 +489,9 @@ export const useGameStore = create<GameState>((set, get) => ({
         isConstructed: done,
         hp: done ? target.maxHp : Math.max(target.hp, Math.floor((next / 100) * target.maxHp)),
       };
+      if (done && updated.type === 'bridge') {
+        gridManager.occupyBuilding(updated);
+      }
     } else if (!done) {
       updated = { ...target, hallProgress: next };
     } else {
@@ -500,7 +509,9 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     set({
       buildings: state.buildings.map((b) => (b.id === buildingId ? updated : b)),
-      ...(isHallUpgrade && done ? { gridVersion: state.gridVersion + 1 } : {}),
+      ...((isHallUpgrade || updated.type === 'bridge') && done
+        ? { gridVersion: state.gridVersion + 1 }
+        : {}),
     });
     return done;
   },
@@ -581,6 +592,11 @@ export const useGameStore = create<GameState>((set, get) => ({
         : b
     );
 
+    const upgradedBuilding = updatedBuildings.find((b) => b.id === buildingId);
+    if (upgradedBuilding && upgradedBuilding.type === 'bridge') {
+      gridManager.occupyBuilding(upgradedBuilding);
+    }
+
     const newStorage =
       building.type === 'town_hall' && nextLevelConfig.storageBonus
         ? nextLevelConfig.storageBonus
@@ -590,6 +606,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       resources: newResources,
       storageCapacity: newStorage,
       buildings: updatedBuildings,
+      ...(building.type === 'bridge' ? { gridVersion: state.gridVersion + 1 } : {}),
     });
 
     get().checkVictoryOrDefeat();
@@ -648,6 +665,15 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     if (isVillageCenter(building)) {
       return { ok: false, reason: 'ບໍ່ສາມາດທຸບໃຈກາງໝູ່ບ້ານໄດ້!' };
+    }
+    if (building.type === 'bridge') {
+      const someoneOnTile = state.villagers.some((v) => {
+        const [vx, vz] = gridManager.worldToGrid(v.x, v.z);
+        return vx === building.gridX && vz === building.gridZ;
+      });
+      if (someoneOnTile) {
+        return { ok: false, reason: 'ບໍ່ສາມາດຮື້ຂົວໄດ້ຂະນະທີ່ມີຊາວບ້ານຢືນຢູ່ເທິງ!' };
+      }
     }
 
     // A site gives back everything delivered; a finished building half its cost
@@ -1113,29 +1139,65 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   spawnBanditWave: (customCount, includeBoss = false) => {
     const state = get();
-    const sides = [
-      { dirName: 'ທິດເໜືອ (North)', x: 0, z: -22 },
-      { dirName: 'ທິດໃຕ້ (South)', x: 0, z: 22 },
-      { dirName: 'ທິດຕາເວັນອອກ (East)', x: 22, z: 0 },
-      { dirName: 'ທິດຕາເວັນຕົກ (West)', x: -22, z: 0 },
-    ];
+    const center = state.buildings.find(isVillageCenter);
+    const [anchorX, anchorZ] = center
+      ? gridManager.gridToWorldCenter(center.gridX, center.gridZ, center.size[0], center.size[1])
+      : state.villagers[0]
+        ? [state.villagers[0].x, state.villagers[0].z]
+        : [0, 0];
+    const eastReachable = gridManager.isEastBankReachable(anchorX, anchorZ);
+
+    const edgeX = gridManager.width / 2 - 3;
+    const edgeZ = gridManager.height / 2 - 3;
+    const westMid = -Math.round(gridManager.width * 0.25);
+    const eastMid = Math.round(gridManager.width * 0.25);
+    const sides =
+      state.mapId === 'twin_banks'
+        ? [
+            { dirName: 'ທິດເໜືອ–ຕາເວັນຕົກ (NW)', x: westMid, z: -edgeZ },
+            { dirName: 'ທິດໃຕ້–ຕາເວັນຕົກ (SW)', x: westMid, z: edgeZ },
+            { dirName: 'ທິດຕາເວັນຕົກ (West)', x: -edgeX, z: 0 },
+            ...(eastReachable
+              ? [
+                  { dirName: 'ທິດຕາເວັນອອກ (East)', x: edgeX, z: 0 },
+                  { dirName: 'ທິດເໜືອ–ຕາເວັນອອກ (NE)', x: eastMid, z: -edgeZ },
+                ]
+              : []),
+          ]
+        : [
+            { dirName: 'ທິດເໜືອ (North)', x: 0, z: -edgeZ },
+            { dirName: 'ທິດໃຕ້ (South)', x: 0, z: edgeZ },
+            { dirName: 'ທິດຕາເວັນອອກ (East)', x: edgeX, z: 0 },
+            { dirName: 'ທິດຕາເວັນຕົກ (West)', x: -edgeX, z: 0 },
+          ];
     const side = sides[Math.floor(Math.random() * sides.length)];
     const count = customCount ?? 2 + state.wavesCleared;
 
+    const boundX = gridManager.width / 2 - 2;
+    const boundZ = gridManager.height / 2 - 2;
+    const safeSpawn = (bx: number, bz: number): [number, number] => {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const sx = Math.max(-boundX, Math.min(boundX, bx + (Math.random() - 0.5) * 6));
+        const sz = Math.max(-boundZ, Math.min(boundZ, bz + (Math.random() - 0.5) * 6));
+        if (!gridManager.isWaterWorld(sx, sz)) return [sx, sz];
+      }
+      return [bx, bz];
+    };
+
     for (let i = 0; i < count; i++) {
-      const offsetX = (Math.random() - 0.5) * 6;
-      const offsetZ = (Math.random() - 0.5) * 6;
+      const [sx, sz] = safeSpawn(side.x, side.z);
       let kind: EnemyType = 'bandit';
       if (state.year >= 2) {
         const roll = Math.random();
         if (roll < 0.3) kind = 'bandit_archer';
         else if (roll < 0.55) kind = 'bandit_raider';
       }
-      get().spawnEnemy(kind, side.x + offsetX, side.z + offsetZ);
+      get().spawnEnemy(kind, sx, sz);
     }
 
     if (includeBoss) {
-      get().spawnEnemy('bandit_boss', side.x, side.z);
+      const [bx, bz] = safeSpawn(side.x, side.z);
+      get().spawnEnemy('bandit_boss', bx, bz);
     }
 
     set((s) => ({ wavesCleared: s.wavesCleared + 1 }));
