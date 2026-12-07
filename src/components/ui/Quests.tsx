@@ -5,6 +5,8 @@ import { currentQuest, Quest, QUESTS } from '../../data/quests';
 import { GuideDirector } from './GuideDirector';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
+import { useMobileLayout } from '../../hooks/useMobile';
+import { useDrawerClass } from './panelStyles';
 
 const CHECK_MS = 500;
 
@@ -54,7 +56,21 @@ const QuestTracker: React.FC = () => {
   const acknowledged = useUIStore((s) => s.acknowledgedQuest);
   const acknowledge = useUIStore((s) => s.acknowledgeQuest);
   const setGuideEnabled = useUIStore((s) => s.setGuideEnabled);
-  const hidden = useUIStore((s) => s.isJobPanelOpen || s.isQuestOpen);
+  const { isCompact } = useMobileLayout();
+  const hidden = useUIStore(
+    (s) =>
+      s.isJobPanelOpen ||
+      s.isQuestOpen ||
+      (isCompact &&
+        (s.isBuildOpen ||
+          s.isBuildingsPanelOpen ||
+          s.isVoicesOpen ||
+          s.selectedBuildType !== null ||
+          s.selectedBuildingId !== null ||
+          s.selectedVillagerId !== null ||
+          s.selectedEnemyId !== null ||
+          s.selectedNatureId !== null))
+  );
   const quest = currentQuest(done);
   if (!quest || hidden) return null;
 
@@ -65,7 +81,11 @@ const QuestTracker: React.FC = () => {
   return (
     <section
       aria-live="polite"
-      className="fixed left-4 top-4 z-10 w-72 bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white space-y-1.5"
+      className={
+        isCompact
+          ? 'fixed left-2 top-[calc(5.2rem+var(--safe-top))] z-10 w-[min(16.5rem,74vw)] bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-2.5 py-1.5 text-white space-y-1'
+          : 'fixed left-4 top-4 z-10 w-72 bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white space-y-1.5'
+      }
     >
       <button onClick={toggleQuests} className="block w-full text-left cursor-pointer">
         <span className="block text-xs text-amber-300">
@@ -125,13 +145,14 @@ const QuestPanel: React.FC = () => {
   const open = useUIStore((s) => s.isQuestOpen);
   const toggleQuests = useUIStore((s) => s.toggleQuests);
   const done = useGameStore((s) => s.questsDone);
+  const drawerClass = useDrawerClass();
   if (!open) return null;
   const current = currentQuest(done);
 
   return (
     <aside
       aria-label="ພາລະກິດ"
-      className="fixed right-32 top-3 bottom-28 z-20 w-80 flex flex-col bg-slate-950/90 border border-white/15 rounded-xl shadow-2xl text-white"
+      className={`${drawerClass} flex flex-col bg-slate-950/92 backdrop-blur-md border border-white/15 shadow-2xl text-white overflow-hidden`}
     >
       <header className="flex items-center justify-between px-3 py-2 border-b-2 border-white/60">
         <ScrollText className="w-5 h-5" />

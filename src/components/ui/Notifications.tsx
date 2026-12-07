@@ -1,17 +1,23 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 /** Stacked messages under the top bar; threats are red and stay longer. */
 export const Notifications: React.FC = () => {
   const notifications = useUIStore((s) => s.notifications);
   const dismiss = useUIStore((s) => s.dismissNotification);
+  const { isCompact } = useMobileLayout();
 
   return (
     <div
       aria-live="polite"
-      className="fixed left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 pointer-events-none w-max max-w-[min(32rem,90vw)]"
-      style={{ top: 'var(--hud-top, 5rem)' }}
+      className="fixed left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 pointer-events-none w-max max-w-[min(32rem,92vw)]"
+      style={{
+        top: isCompact
+          ? 'calc(5.2rem + var(--safe-top))'
+          : 'var(--hud-top, 5rem)',
+      }}
     >
       {notifications.map((n) => (
         <button

@@ -34,6 +34,7 @@ import {
 } from '../../data/villagerStats';
 import { BuildingPanel } from './BuildingPanel';
 import { VillagerPortrait } from './VillagerPortrait';
+import { useDrawerClass } from './panelStyles';
 
 function equipmentEmoji(id?: EquipmentId): string {
   if (!id) return '';
@@ -68,6 +69,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(villager.name);
   const [activeSlot, setActiveSlot] = useState<'hand' | 'body' | null>(null);
+  const drawerClass = useDrawerClass();
 
   useEffect(() => {
     setActiveEquipSlot(activeSlot);
@@ -139,7 +141,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
       : undefined;
 
   return (
-    <aside className="fixed right-32 top-[var(--hud-top,5rem)] max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto z-20 w-80 bg-slate-950/92 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl text-slate-100 flex flex-col">
+    <aside className={`${drawerClass} overflow-y-auto bg-slate-950/92 backdrop-blur-md border border-white/15 shadow-2xl text-slate-100 flex flex-col`}>
       {/* Top Back Bar */}
       <button
         onClick={handleBack}
@@ -552,6 +554,7 @@ export const Inspector: React.FC = () => {
   const selectedEnemyId = useUIStore((s) => s.selectedEnemyId);
   const selectNature = useUIStore((s) => s.selectNature);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
+  const drawerClass = useDrawerClass();
   const showNotification = useUIStore((s) => s.showNotification);
 
   const buildings = useGameStore((s) => s.buildings);
@@ -577,7 +580,7 @@ export const Inspector: React.FC = () => {
   // 3. Enemy Inspector
   if (enemy) {
     return (
-      <aside className="fixed right-32 top-[var(--hud-top,5rem)] max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto z-20 w-72 bg-slate-900/95 backdrop-blur-md border border-rose-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
+      <aside className={`${drawerClass} overflow-y-auto bg-slate-900/95 backdrop-blur-md border border-rose-700/80 p-4 shadow-2xl text-slate-100`}>
         <div className="flex items-start justify-between border-b border-slate-800 pb-2.5 mb-3">
           <div>
             <h3 className="font-bold text-sm text-rose-400">{enemy.nameLao}</h3>
@@ -643,7 +646,7 @@ export const Inspector: React.FC = () => {
     }[natureNode.type];
 
     return (
-      <aside className="fixed right-32 top-[var(--hud-top,5rem)] max-h-[calc(100vh-var(--hud-top,5rem)-9.5rem)] overflow-y-auto z-20 w-72 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-100">
+      <aside className={`${drawerClass} overflow-y-auto bg-slate-900/95 backdrop-blur-md border border-slate-700/80 p-4 shadow-2xl text-slate-100`}>
         <div className="flex items-start justify-between border-b border-slate-800 pb-2.5 mb-3">
           <div>
             <h3 className="font-bold text-sm text-emerald-300">{labels.title}</h3>

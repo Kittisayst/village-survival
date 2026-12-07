@@ -28,6 +28,8 @@ interface UIState {
   /** The in-game menu; the game is paused while it is open. */
   menu: 'pause' | 'settings' | null;
   showGridLines: boolean;
+  /** Low-power mobile rendering mode (disables dynamic shadows & caps DPR at 1). */
+  batterySaver: boolean;
   cameraTargetResetCounter: number;
   notifications: Notification[];
   /** The new-player walkthrough: on or off, and where it has got to. */
@@ -65,6 +67,7 @@ interface UIState {
   setScreen: (screen: UIState['screen']) => void;
   setMenu: (menu: UIState['menu']) => void;
   toggleGridLines: () => void;
+  setBatterySaver: (enabled: boolean) => void;
   resetCamera: () => void;
   showNotification: (msg: string) => void;
   dismissNotification: (id: number) => void;
@@ -77,12 +80,21 @@ export interface Notification {
 }
 
 const GUIDE_KEY = 'village-survival-guide';
+const BATTERY_SAVER_KEY = 'village-survival-battery-saver';
 
 const loadGuideEnabled = (): boolean => {
   try {
     return localStorage.getItem(GUIDE_KEY) !== 'off';
   } catch {
     return true;
+  }
+};
+
+const loadBatterySaver = (): boolean => {
+  try {
+    return localStorage.getItem(BATTERY_SAVER_KEY) === 'on';
+  } catch {
+    return false;
   }
 };
 
@@ -168,6 +180,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     }),
   setMenu: (menu) => set({ menu }),
   showGridLines: true,
+  batterySaver: loadBatterySaver(),
   cameraTargetResetCounter: 0,
   notifications: [],
 
@@ -347,6 +360,15 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   toggleGridLines: () =>
     set((state) => ({ showGridLines: !state.showGridLines })),
+
+  setBatterySaver: (enabled) => {
+    try {
+      localStorage.setItem(BATTERY_SAVER_KEY, enabled ? 'on' : 'off');
+    } catch {
+      // Session-only fallback
+    }
+    set({ batterySaver: enabled });
+  },
 
   resetCamera: () =>
     set((state) => ({

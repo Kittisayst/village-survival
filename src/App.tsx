@@ -51,7 +51,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+    <main className="relative w-[100dvw] h-[100dvh] overflow-hidden bg-slate-950 select-none">
       {inGame && (
         <>
           {/* Resources, time and the main actions */}

@@ -15,6 +15,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { JobType } from '../../types/game.types';
 import { VillagerPortrait } from './VillagerPortrait';
+import { useDrawerClass } from './panelStyles';
 
 type SortKey = 'str' | 'int' | 'agi' | null;
 
@@ -41,6 +42,7 @@ export const JobPanel: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'all' | JobType>('all');
   const [sortBy, setSortBy] = useState<SortKey>(null);
+  const drawerClass = useDrawerClass(true);
 
   const jobTabs = useMemo(() => {
     return JOB_LIST.map((cfg) => ({
@@ -75,12 +77,12 @@ export const JobPanel: React.FC = () => {
   return (
     <aside
       aria-label="ລາຍຊື່ຊາວບ້ານ"
-      className="fixed right-32 top-3 bottom-28 z-20 w-96 flex bg-slate-950/92 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl text-slate-100 overflow-hidden"
+      className={`${drawerClass} flex bg-slate-950/92 backdrop-blur-md border border-white/15 shadow-2xl text-slate-100 overflow-hidden`}
     >
       {/* Left Vertical Job Tabs */}
       <nav
         aria-label="ກອງຕາມອາຊີບ"
-        className="w-16 shrink-0 border-r border-white/15 bg-black/50 flex flex-col items-center gap-2 p-2 overflow-y-auto overflow-x-hidden"
+        className="w-14 sm:w-16 shrink-0 border-r border-white/15 bg-black/50 flex flex-col items-center gap-2 p-1.5 sm:p-2 overflow-y-auto overflow-x-hidden"
       >
         {/* All Villagers Tab */}
         <button

@@ -475,7 +475,7 @@ export const BuildingLayer: React.FC = () => {
             houseVacancy={houseVacancy}
             isSelected={selectedBuildingId === b.id}
             onSelect={(e) => {
-              if (selectedBuildType) return;
+              if (e.delta > 10 || selectedBuildType) return;
               e.stopPropagation();
               selectBuilding(b.id);
             }}

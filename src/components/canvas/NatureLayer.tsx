@@ -481,7 +481,7 @@ export const NatureLayer: React.FC = () => {
   }, [natureNodes]);
 
   const handleSelect = (id: string, e: ThreeEvent<MouseEvent>) => {
-    if (selectedBuildType) return;
+    if (e.delta > 10 || selectedBuildType) return;
     e.stopPropagation();
     selectNature(id);
   };

@@ -32,6 +32,7 @@ import { hasGearStore, isMineralResource } from '../../data/equipment';
 import { resourceCapacity, storageUpgradeHint } from '../../data/storage';
 import { QUESTS } from '../../data/quests';
 import { evaluateVillagerVoices } from '../../data/villagerVoices';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 /*
  * A quiet HUD that leaves the village on screen: resources down the right edge,
@@ -120,7 +121,46 @@ const ResourceRow: React.FC<{
   );
 };
 
-const ResourceColumn: React.FC = () => {
+/** Compact tappable resource chip for the mobile horizontal top bar. */
+const MobileResourceChip: React.FC<{
+  type: ResourceType;
+  low: boolean;
+  limit?: number;
+  hint?: string;
+}> = ({ type, low, limit, hint }) => {
+  const value = useGameStore((s) => s.resources[type]);
+  const showNotification = useUIStore((s) => s.showNotification);
+  const Icon = RESOURCE_ICONS[type];
+  const full = limit !== undefined && limit > 0 && value >= limit;
+
+  const handleTap = () => {
+    const label = RESOURCE_LABELS[type].name;
+    const cap = limit !== undefined ? `/${limit}` : '';
+    const extra = full ? ` (ເຕັມສາງແລ້ວ${hint ? ` — ${hint}` : ''})` : low ? ' (ໃກ້ໝົດ!)' : '';
+    showNotification(`${label}: ${value}${cap}${extra}`);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleTap}
+      aria-label={`${RESOURCE_LABELS[type].name} ${value}`}
+      className={`pointer-events-auto shrink-0 flex items-center gap-1 px-2 py-1 rounded-full bg-slate-950/70 border text-xs tabular-nums cursor-pointer active:scale-95 transition ${
+        low
+          ? 'border-rose-400/70 text-rose-200'
+          : full
+          ? 'border-amber-400/70 text-amber-200'
+          : 'border-white/15 text-white'
+      }`}
+    >
+      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <span className="font-semibold">{value}</span>
+      {limit !== undefined && <span className="text-[10px] opacity-65">/{limit}</span>}
+    </button>
+  );
+};
+
+const useVisibleResources = () => {
   const resources = useGameStore((s) => s.resources);
   const season = useGameStore((s) => s.season);
   const buildings = useGameStore((s) => s.buildings);
@@ -144,6 +184,12 @@ const ResourceColumn: React.FC = () => {
     return !isMineralResource(type) || showMinerals;
   });
 
+  return { visibleResources, running, buildings };
+};
+
+const ResourceColumn: React.FC = () => {
+  const { visibleResources, running, buildings } = useVisibleResources();
+
   return (
     <ul
       aria-label="ຊັບພະຍາກອນ"
@@ -163,13 +209,124 @@ const ResourceColumn: React.FC = () => {
   );
 };
 
+const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) => {
+  const gameSpeed = useGameStore((s) => s.gameSpeed);
+  const setGameSpeed = useGameStore((s) => s.setGameSpeed);
+  const setMenu = useUIStore((s) => s.setMenu);
+  const day = useGameStore((s) => s.day);
+  const year = useGameStore((s) => s.year);
+  const season = useGameStore((s) => s.season);
+  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const temperature = useGameStore((s) => s.temperature);
+  const { visibleResources, running, buildings } = useVisibleResources();
+
+  const hour = Math.floor(timeOfDay * 24);
+  const isNight = hour < 6 || hour >= 19;
+
+  const speedBtn = (speed: 0 | 1 | 2, label: string, icon: React.ReactNode) => (
+    <button
+      type="button"
+      onClick={() => setGameSpeed(speed)}
+      aria-label={label}
+      aria-pressed={gameSpeed === speed}
+      className={`w-8 h-8 flex items-center justify-center rounded-lg border text-xs transition cursor-pointer ${
+        gameSpeed === speed
+          ? 'bg-white text-slate-900 border-white shadow'
+          : 'bg-slate-950/65 text-white border-white/25'
+      }`}
+    >
+      {icon}
+    </button>
+  );
+
+  return (
+    <header
+      className="fixed inset-x-0 top-0 z-20 pointer-events-none bg-gradient-to-b from-slate-950/80 via-slate-950/40 to-transparent"
+      style={{
+        paddingTop: 'max(0.35rem, var(--safe-top))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingBottom: '0.5rem',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        {/* Left: Menu + compact speed controls */}
+        <div className="pointer-events-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setMenu('pause')}
+            aria-label="ເມນູ"
+            className="w-9 h-9 flex items-center justify-center rounded-lg bg-slate-950/65 border border-white/20 text-white cursor-pointer"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          {speedBtn(0, 'ຢຸດເວລາ', <Pause className="w-3.5 h-3.5" />)}
+          {speedBtn(1, 'ຄວາມໄວປົກກະຕິ', <Play className="w-3.5 h-3.5" />)}
+          {speedBtn(2, 'ເລັ່ງຄວາມໄວ 2 ເທົ່າ', <FastForward className="w-3.5 h-3.5" />)}
+        </div>
+
+        {/* Right: Compact Day / Season / Temp / Sun-Moon ring */}
+        <div className="pointer-events-auto hud-ink flex items-center gap-2 text-white">
+          <div className="text-right leading-tight">
+            <div className="text-sm font-semibold whitespace-nowrap">
+              ມື້ {(year - 1) * 20 + day}
+            </div>
+            <div className="text-[10px] text-slate-200 whitespace-nowrap">
+              {SEASON_NAMES[season]} • {temperature}°C • {String(hour).padStart(2, '0')}:00
+            </div>
+          </div>
+          <div
+            role="img"
+            aria-label={isNight ? 'ກາງຄືນ' : 'ກາງວັນ'}
+            className="w-8 h-8 rounded-full p-0.5 shrink-0"
+            style={{
+              background: `conic-gradient(#fbbf24 ${timeOfDay * 360}deg, rgb(255 255 255 / 0.25) 0)`,
+            }}
+          >
+            <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center">
+              <span
+                className={`w-3 h-3 rounded-full ${
+                  isNight ? 'bg-transparent shadow-[inset_-4px_-2px_0_0_#c7d2fe]' : 'bg-amber-400'
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Horizontal scrollable resource chips (hidden during placement so top banner stays unobstructed) */}
+      {!hideResources && (
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <div
+            aria-label="ຊັບພະຍາກອນ"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto py-0.5"
+          >
+            {visibleResources.map((type) => (
+              <MobileResourceChip
+                key={type}
+                type={type}
+                low={running(type)}
+                limit={resourceCapacity(type, buildings)}
+                hint={storageUpgradeHint(type)}
+              />
+            ))}
+          </div>
+          <div className="shrink-0">
+            <Countdowns />
+          </div>
+        </div>
+      )}
+    </header>
+  );
+};
+
 /** The diamond-shaped button used all along the bottom bar. */
 const Diamond: React.FC<{
   label: string;
   onClick: () => void;
   active?: boolean;
   disabled?: boolean;
-  size?: 'small' | 'large';
+  size?: 'small' | 'medium' | 'large';
   children: React.ReactNode;
 }> = ({ label, onClick, active, disabled, size = 'small', children }) => (
   <button
@@ -179,12 +336,12 @@ const Diamond: React.FC<{
     aria-pressed={active}
     disabled={disabled}
     className={`group relative flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-      size === 'large' ? 'w-24 h-24' : 'w-12 h-12'
+      size === 'large' ? 'w-24 h-24' : size === 'medium' ? 'w-16 h-16' : 'w-12 h-12'
     }`}
   >
     <span
       className={`absolute rotate-45 border-2 border-white/90 shadow-lg transition-colors ${
-        size === 'large' ? 'inset-4' : 'inset-2'
+        size === 'large' ? 'inset-4' : size === 'medium' ? 'inset-2.5' : 'inset-2'
       } ${active ? 'bg-white' : 'bg-slate-900/45 group-hover:bg-slate-900/70'}`}
     />
     <span className={`relative ${active ? 'text-slate-900' : 'text-white'}`}>{children}</span>
@@ -220,7 +377,7 @@ const SystemControls: React.FC = () => {
   );
 };
 
-const Actions: React.FC = () => {
+const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
   const questsDone = useGameStore((s) => s.questsDone.length);
@@ -268,20 +425,24 @@ const Actions: React.FC = () => {
   const hasBuilders = villagers.some((v) => v.job === 'builder' || v.job === 'laborer');
   const showNoBuilderAlert = hasStalledSite && !hasBuilders;
 
-  const side =
-    'pointer-events-auto hud-ink flex flex-col items-center min-w-16 rounded-lg text-white cursor-pointer hover:text-amber-200';
+  const side = compact
+    ? 'pointer-events-auto hud-ink flex flex-col items-center justify-center min-w-[54px] min-h-[44px] px-1 rounded-lg text-white cursor-pointer hover:text-amber-200 active:scale-95 transition'
+    : 'pointer-events-auto hud-ink flex flex-col items-center min-w-16 rounded-lg text-white cursor-pointer hover:text-amber-200';
+  const iconCls = compact ? 'w-5 h-5' : 'w-8 h-8';
+  const numCls = compact ? 'text-xs font-medium tabular-nums leading-tight' : 'text-lg font-light tabular-nums';
+  const lblCls = compact ? 'text-[10px] leading-tight whitespace-nowrap' : 'text-xs';
 
   return (
-    <div className="relative flex items-end gap-3">
+    <div className={`relative flex items-end ${compact ? 'gap-1.5 sm:gap-3' : 'gap-3'}`}>
       {showNoBuilderAlert && (
         <button
           type="button"
           onClick={toggleJobPanel}
           title="ກົດເພື່ອປັບອາຊີບຊາວບ້ານ"
-          className="pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-950/90 border border-rose-400/70 text-rose-200 text-xs font-semibold whitespace-nowrap shadow-lg animate-pulse cursor-pointer hover:bg-rose-900"
+          className="pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 max-w-[92vw] flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-950/90 border border-rose-400/70 text-rose-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap truncate shadow-lg animate-pulse cursor-pointer hover:bg-rose-900"
         >
           <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-          ບໍ່ມີຊ່າງກໍ່ສ້າງ/ແຮງງານວ່າງ! ກົດເພື່ອປັບອາຊີບ
+          <span className="truncate">ບໍ່ມີຊ່າງກໍ່ສ້າງ/ແຮງງານວ່າງ! ກົດເພື່ອປັບອາຊີບ</span>
         </button>
       )}
 
@@ -293,7 +454,7 @@ const Actions: React.FC = () => {
           aria-expanded={isVoicesOpen}
         >
           <div className="relative">
-            <MessageCircle className={`w-8 h-8 ${isVoicesOpen ? 'text-amber-200' : ''}`} />
+            <MessageCircle className={`${iconCls} ${isVoicesOpen ? 'text-amber-200' : ''}`} />
             {urgentVoices.length > 0 && (
               <span
                 className={`absolute -top-1 -right-1.5 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center tabular-nums shadow ${
@@ -304,10 +465,10 @@ const Actions: React.FC = () => {
               </span>
             )}
           </div>
-          <span className="text-lg font-light tabular-nums">
+          <span className={numCls}>
             {urgentVoices.length > 0 ? urgentVoices.length : '✓'}
           </span>
-          <span className="text-xs">ສຽງຊາວບ້ານ</span>
+          <span className={lblCls}>ສຽງຊາວບ້ານ</span>
         </button>
       )}
 
@@ -317,20 +478,25 @@ const Actions: React.FC = () => {
         title="ພາລະກິດ"
         aria-expanded={isQuestOpen}
       >
-        <ScrollText className={`w-8 h-8 ${isQuestOpen ? 'text-amber-200' : ''}`} />
-        <span className="text-lg font-light tabular-nums">
+        <ScrollText className={`${iconCls} ${isQuestOpen ? 'text-amber-200' : ''}`} />
+        <span className={numCls}>
           {questsDone}/{QUESTS.length}
         </span>
-        <span className="text-xs">ພາລະກິດ</span>
+        <span className={lblCls}>ພາລະກິດ</span>
       </button>
 
       <div className="pointer-events-auto hud-ink flex flex-col items-center text-white">
         <div className={buildGlow ? 'guide-glow !rounded-full' : ''}>
-          <Diamond label="ສ້າງອາຄານ" size="large" active={isBuildOpen || !founded} onClick={toggleBuild}>
-            <Hammer className="w-8 h-8" />
+          <Diamond
+            label="ສ້າງອາຄານ"
+            size={compact ? 'medium' : 'large'}
+            active={isBuildOpen || !founded}
+            onClick={toggleBuild}
+          >
+            <Hammer className={compact ? 'w-6 h-6' : 'w-8 h-8'} />
           </Diamond>
         </div>
-        <span className="text-sm tracking-widest">ສ້າງ</span>
+        <span className={compact ? 'text-[11px] tracking-wider' : 'text-sm tracking-widest'}>ສ້າງ</span>
       </div>
 
       <button
@@ -339,11 +505,11 @@ const Actions: React.FC = () => {
         title="ຈັດການອາຊີບຊາວບ້ານ"
         aria-expanded={isJobPanelOpen}
       >
-        <User className={`w-8 h-8 ${isJobPanelOpen ? 'text-amber-200' : ''}`} />
-        <span className="text-lg font-light tabular-nums">
-          {villagers.length} / {maxPopulation}
+        <User className={`${iconCls} ${isJobPanelOpen ? 'text-amber-200' : ''}`} />
+        <span className={numCls}>
+          {villagers.length}/{maxPopulation}
         </span>
-        <span className="text-xs">ຊາວບ້ານ</span>
+        <span className={lblCls}>ຊາວບ້ານ</span>
       </button>
 
       {buildings.length > 0 && (
@@ -353,9 +519,9 @@ const Actions: React.FC = () => {
           title="ລາຍຊື່ອາຄານທັງໝົດ"
           aria-expanded={isBuildingsPanelOpen}
         >
-          <Building2 className={`w-8 h-8 ${isBuildingsPanelOpen ? 'text-amber-200' : ''}`} />
-          <span className="text-lg font-light tabular-nums">{buildings.length}</span>
-          <span className="text-xs">ອາຄານ</span>
+          <Building2 className={`${iconCls} ${isBuildingsPanelOpen ? 'text-amber-200' : ''}`} />
+          <span className={numCls}>{buildings.length}</span>
+          <span className={lblCls}>ອາຄານ</span>
         </button>
       )}
     </div>
@@ -409,19 +575,36 @@ const DayClock: React.FC = () => {
 export const Hud: React.FC = () => {
   // The placement controls take the centre of the bar
   const placing = useUIStore((s) => s.selectedBuildType !== null);
+  const { isCompact } = useMobileLayout();
+
+  if (isCompact) {
+    return (
+      <>
+        <MobileTopBar hideResources={placing} />
+        {!placing && (
+          <footer
+            className="fixed inset-x-0 bottom-0 z-30 pt-4 px-2 flex items-end justify-center pointer-events-none bg-gradient-to-t from-slate-950/75 to-transparent"
+            style={{ paddingBottom: 'max(0.4rem, var(--safe-bottom))' }}
+          >
+            <Actions compact />
+          </footer>
+        )}
+      </>
+    );
+  }
 
   return (
-  <>
-    <ResourceColumn />
-    <footer className="fixed inset-x-0 bottom-0 z-30 px-4 pb-2 pt-8 flex items-end justify-between gap-2 pointer-events-none bg-gradient-to-t from-slate-950/60 to-transparent">
-      <SystemControls />
-      {!placing && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-2">
-          <Actions />
-        </div>
-      )}
-      <DayClock />
-    </footer>
-  </>
+    <>
+      <ResourceColumn />
+      <footer className="fixed inset-x-0 bottom-0 z-30 px-4 pb-2 pt-8 flex items-end justify-between gap-2 pointer-events-none bg-gradient-to-t from-slate-950/60 to-transparent">
+        <SystemControls />
+        {!placing && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-2">
+            <Actions />
+          </div>
+        )}
+        <DayClock />
+      </footer>
+    </>
   );
 };

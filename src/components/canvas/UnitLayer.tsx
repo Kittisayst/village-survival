@@ -833,7 +833,7 @@ export const UnitLayer: React.FC = () => {
           index={idx}
           isSelected={selectedVillagerId === v.id}
           onSelect={(e) => {
-            if (selectedBuildType) return;
+            if (e.delta > 10 || selectedBuildType) return;
             e.stopPropagation();
             selectVillager(v.id);
           }}
@@ -847,7 +847,7 @@ export const UnitLayer: React.FC = () => {
           enemy={enemy}
           isSelected={selectedEnemyId === enemy.id}
           onSelect={(e) => {
-            if (selectedBuildType) return;
+            if (e.delta > 10 || selectedBuildType) return;
             e.stopPropagation();
             selectEnemy(enemy.id);
           }}

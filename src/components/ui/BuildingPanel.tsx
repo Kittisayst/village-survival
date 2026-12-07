@@ -23,6 +23,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity, JobType, VillagerEntity } from '../../types/game.types';
 import { formatCost } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
+import { useDrawerClass } from './panelStyles';
 import { ConstructionPanel } from './ConstructionPanel';
 import { VillagerPortrait } from './VillagerPortrait';
 
@@ -662,6 +663,7 @@ export const BuildingPanel: React.FC<{ building: BuildingEntity }> = ({ building
 /** Details of the selected building: its workers, output and upgrades. */
 const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const [tab, setTab] = useState<Tab>('workers');
+  const drawerClass = useDrawerClass();
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const villagers = useGameStore((s) => s.villagers);
 
@@ -682,7 +684,7 @@ const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => 
   return (
     <aside
       aria-label={config.nameLao}
-      className="fixed right-32 top-3 bottom-28 z-20 w-80 flex flex-col bg-slate-950/85 border border-white/15 rounded-xl shadow-2xl text-white"
+      className={`${drawerClass} flex flex-col bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-2xl text-white overflow-hidden`}
     >
       <header className="flex gap-3 p-3">
         <BuildingThumb type={building.type} level={building.level} />

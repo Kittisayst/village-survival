@@ -5,6 +5,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingThumb } from './BuildingThumb';
 import { confirmPlacement } from './confirmPlacement';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 const round =
   'pointer-events-auto hud-ink w-14 h-14 flex items-center justify-center rounded-full text-white cursor-pointer hover:text-amber-200';
@@ -19,6 +20,7 @@ export const PlacementBar: React.FC = () => {
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const canPlace = useGameStore((s) => s.canPlaceBuilding);
   useGameStore((s) => s.gridVersion);
+  const { isCompact } = useMobileLayout();
 
   if (!type) return null;
   const config = BUILDINGS_CONFIG[type];
@@ -26,9 +28,18 @@ export const PlacementBar: React.FC = () => {
 
   return (
     <>
-      <div className="fixed top-2 inset-x-0 z-30 flex flex-col items-center pointer-events-none">
-        <h2 className="hud-ink text-2xl font-light tracking-wide text-white">{config.nameLao}</h2>
-        <div className="w-full flex items-center gap-3 px-8">
+      <div
+        className="fixed inset-x-0 z-30 flex flex-col items-center pointer-events-none px-2"
+        style={{
+          top: isCompact
+            ? 'calc(3.1rem + var(--safe-top))'
+            : 'max(0.5rem, var(--safe-top))',
+        }}
+      >
+        <h2 className="hud-ink text-lg md:text-2xl font-light tracking-wide text-white text-center">
+          {config.nameLao}
+        </h2>
+        <div className="w-full flex items-center gap-3 px-4 md:px-8">
           <span className="flex-1 border-t-2 border-white/70" />
           <button
             onClick={() => selectBuildType(null)}
@@ -41,16 +52,19 @@ export const PlacementBar: React.FC = () => {
           </button>
           <span className="flex-1 border-t-2 border-white/70" />
         </div>
-        <p className="hud-ink text-xs text-white">
+        <p className="hud-ink text-[11px] md:text-xs text-white text-center px-2">
           {!pinned
-            ? 'ກົດເທິງແຜນທີ່ເພື່ອເລືອກບ່ອນ'
+            ? 'ແຕະເທິງແຜນທີ່ເພື່ອເລືອກບ່ອນ'
             : valid
-            ? 'ກົດ "ວາງອາຄານ" ຫຼື ກົດບ່ອນເດີມອີກເທື່ອ'
+            ? 'ກົດ "ວາງອາຄານ" ຫຼື ແຕະບ່ອນເດີມອີກເທື່ອ'
             : 'ວາງບ່ອນນີ້ບໍ່ໄດ້ (ບໍ່ວ່າງ)'}
         </p>
       </div>
 
-      <div className="fixed bottom-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-4 pointer-events-none">
+      <div
+        className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-4 pointer-events-none"
+        style={{ bottom: 'max(0.5rem, var(--safe-bottom))' }}
+      >
         <button className={round} onClick={() => rotate(-90)} aria-label="ໝຸນຊ້າຍ" title="ໝຸນຊ້າຍ">
           <RotateCcw className="w-9 h-9" />
         </button>

@@ -9,6 +9,7 @@ import { JOBS_CONFIG } from '../../data/jobsConfig';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { VillagerPortrait } from './VillagerPortrait';
+import { useDrawerClass } from './panelStyles';
 
 const SEVERITY_STYLE: Record<VoiceSeverity, string> = {
   critical: 'border-l-rose-500 bg-rose-950/75 hover:bg-rose-950/95 text-rose-50',
@@ -47,6 +48,7 @@ export const VillagerVoices: React.FC = () => {
   const selectVillager = useUIStore((s) => s.selectVillager);
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
   const toggleBuildingsPanel = useUIStore((s) => s.toggleBuildingsPanel);
+  const drawerClass = useDrawerClass();
 
   const voices = useMemo(
     () =>
@@ -91,7 +93,7 @@ export const VillagerVoices: React.FC = () => {
   return (
     <aside
       aria-label="ສຽງຊາວບ້ານ"
-      className="fixed right-32 top-3 bottom-28 z-20 w-80 flex flex-col bg-slate-950/92 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl text-slate-100 overflow-hidden"
+      className={`${drawerClass} flex flex-col bg-slate-950/92 backdrop-blur-md border border-white/15 shadow-2xl text-slate-100 overflow-hidden`}
     >
       <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/15 bg-black/40 shrink-0">
         <div className="flex items-center gap-2">

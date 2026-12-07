@@ -7,6 +7,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity } from '../../types/game.types';
 import { BuildingThumb } from './BuildingThumb';
+import { useDrawerClass } from './panelStyles';
 
 function sortWeight(b: BuildingEntity): number {
   if (isVillageCenter(b)) return 0;
@@ -23,6 +24,7 @@ export const BuildingsPanel: React.FC = () => {
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const buildings = useGameStore((s) => s.buildings);
   const villagers = useGameStore((s) => s.villagers);
+  const drawerClass = useDrawerClass();
 
   const sorted = useMemo(
     () =>
@@ -39,7 +41,7 @@ export const BuildingsPanel: React.FC = () => {
   return (
     <aside
       aria-label="ລາຍຊື່ອາຄານ"
-      className="fixed right-32 top-3 bottom-28 z-20 w-80 flex flex-col bg-slate-950/92 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl text-slate-100 overflow-hidden"
+      className={`${drawerClass} flex flex-col bg-slate-950/92 backdrop-blur-md border border-white/15 shadow-2xl text-slate-100 overflow-hidden`}
     >
       <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/15 bg-black/40 shrink-0">
         <div className="flex items-center gap-2">

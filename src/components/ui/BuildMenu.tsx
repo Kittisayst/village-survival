@@ -9,6 +9,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { useGameStore } from '../../store/useGameStore';
 import { BuildPanel } from './BuildPanel';
 import { PlacementBar } from './PlacementBar';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 /** Banners for the current placement or rally mode, plus the build panel. */
 export const BuildMenu: React.FC = () => {
@@ -24,38 +25,46 @@ export const BuildMenu: React.FC = () => {
   const wood = useGameStore(
     (s) => s.buildings.find((b) => b.type === 'campfire')?.delivered?.wood ?? 0
   );
+  const { isCompact } = useMobileLayout();
 
   return (
     <>
-      <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none">
+      <div
+        className="fixed left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none w-max max-w-[94vw]"
+        style={{
+          bottom: isCompact
+            ? 'calc(5.2rem + var(--safe-bottom))'
+            : '8rem',
+        }}
+      >
       {/* Road Paint Mode Banner */}
       {roadBrush && (
-        <div className="pointer-events-auto flex items-center gap-3 bg-slate-950/92 border border-amber-400/70 text-amber-100 px-4 py-1.5 rounded-full shadow-lg text-xs">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-slate-950/92 border border-amber-400/70 text-amber-100 px-3 sm:px-4 py-1.5 rounded-2xl sm:rounded-full shadow-lg text-[11px] sm:text-xs text-center">
           <span>
             {roadBrush === 'dirt'
-              ? '🛤️ ກຳລັງປູທາງດິນ (+25% ຄວາມໄວ) — ຄລິກ ຫຼື ກົດຄ້າງລາກເທິງພື້ນ'
+              ? '🛤️ ປູທາງດິນ (+25%) — ແຕະ ຫຼື ລາກເທິງພື້ນ'
               : roadBrush === 'stone'
-              ? '🪨 ກຳລັງປູທາງຫີນ (+45% ຄວາມໄວ • 1 ຫີນ/ຊ່ອງ) — ຄລິກ ຫຼື ລາກ'
-              : '🧹 ໂໝດລົບທາງຍ່າງ — ຄລິກ ຫຼື ລາກເທິງທາງທີ່ຕ້ອງການລົບ'}
+              ? '🪨 ປູທາງຫີນ (+45% • 1 ຫີນ/ຊ່ອງ) — ແຕະ ຫຼື ລາກ'
+              : '🧹 ລົບທາງຍ່າງ — ແຕະ ຫຼື ລາກເທິງທາງ'}
           </span>
           <button
             type="button"
             onClick={() => setRoadBrush(null)}
-            className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
-            ສຳເລັດ (Esc)
+            ສຳເລັດ{isCompact ? '' : ' (Esc)'}
           </button>
         </div>
       )}
 
       {/* Rally Point Mode Banner */}
       {isSettingRallyPoint && (
-        <div className="pointer-events-auto flex items-center gap-3 bg-rose-950/90 border border-rose-500/70 text-rose-200 px-4 py-1.5 rounded-full shadow-lg text-xs">
-          <span>🚩 ຄລິກໃສ່ພື້ນທີ່ເທິງແຜນທີ່ ເພື່ອກຳນົດຈຸດລວມພົນທະຫານ (Rally Point)</span>
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-rose-950/90 border border-rose-500/70 text-rose-200 px-3 sm:px-4 py-1.5 rounded-2xl sm:rounded-full shadow-lg text-[11px] sm:text-xs text-center">
+          <span>🚩 ແຕະເທິງແຜນທີ່ ເພື່ອກຳນົດຈຸດລວມພົນທະຫານ</span>
           <button
             onClick={() => setSettingRallyPoint(false)}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-rose-800 hover:bg-rose-700 text-white cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-800 hover:bg-rose-700 text-white cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
             ຍົກເລີກ
@@ -64,14 +73,14 @@ export const BuildMenu: React.FC = () => {
       )}
 
       {lighting && (
-        <div className="pointer-events-auto bg-orange-950/95 border border-orange-400/70 text-orange-100 px-4 py-2 rounded-full shadow-lg text-xs font-semibold">
+        <div className="pointer-events-auto bg-orange-950/95 border border-orange-400/70 text-orange-100 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full shadow-lg text-[11px] sm:text-xs font-semibold text-center">
           🔥 ຊາວບ້ານກຳລັງສ້າງກອງໄຟ (ໄມ້ {Math.min(wood, CAMPFIRE_BUILD_WOOD)}/{CAMPFIRE_BUILD_WOOD})
         </div>
       )}
 
       {!founded && !placing && (
-        <div className="pointer-events-auto bg-orange-950/95 border border-orange-400/70 text-orange-100 px-4 py-2 rounded-full shadow-lg text-xs font-semibold">
-          🔥 ເລີ່ມຕົ້ນ: ເລືອກ "ກອງໄຟ" ແລ້ວຄລິກວາງເທິງແຜນທີ່
+        <div className="pointer-events-auto bg-orange-950/95 border border-orange-400/70 text-orange-100 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full shadow-lg text-[11px] sm:text-xs font-semibold text-center">
+          🔥 ເລີ່ມຕົ້ນ: ເລືອກ "ກອງໄຟ" ແລ້ວແຕະວາງເທິງແຜນທີ່
         </div>
       )}
       </div>

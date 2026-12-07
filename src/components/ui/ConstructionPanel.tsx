@@ -8,6 +8,7 @@ import { BuildingEntity } from '../../types/game.types';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
 import { MenuButton } from './menu/MenuButton';
+import { useDrawerClass } from './panelStyles';
 
 /** What a building site needs, how far along it is, and how to stop it. */
 const Bar: React.FC<{ value: number; colour: string; label: string }> = ({
@@ -33,6 +34,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
   const togglePause = useGameStore((s) => s.toggleConstruction);
   const demolishBuilding = useGameStore((s) => s.demolishBuilding);
   const [confirming, setConfirming] = useState(false);
+  const drawerClass = useDrawerClass();
 
   const config = BUILDINGS_CONFIG[building.type];
   const campfire = building.type === 'campfire';
@@ -62,7 +64,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
   return (
     <aside
       aria-label={config.nameLao}
-      className="fixed right-32 top-3 bottom-28 z-20 w-80 flex flex-col overflow-y-auto bg-slate-950/85 border border-white/15 rounded-xl shadow-2xl text-white"
+      className={`${drawerClass} flex flex-col overflow-y-auto bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-2xl text-white`}
     >
       <header className="flex gap-3 p-3">
         <BuildingThumb type={building.type} level={building.level} />

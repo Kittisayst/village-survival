@@ -450,9 +450,11 @@ export const Terrain: React.FC = () => {
       }
     };
     window.addEventListener('pointerup', stopPaint);
+    window.addEventListener('pointercancel', stopPaint);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('pointerup', stopPaint);
+      window.removeEventListener('pointercancel', stopPaint);
       window.removeEventListener('keydown', onKey);
     };
   }, [setRoadBrush]);
@@ -467,7 +469,8 @@ export const Terrain: React.FC = () => {
   };
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (!roadBrush || e.button !== 0) return;
+    if (!roadBrush) return;
+    if (e.pointerType !== 'touch' && e.button !== 0) return;
     e.stopPropagation();
     const [gx, gz] = gridManager.worldToGrid(e.point.x, e.point.z);
     if (!gridManager.isInBounds(gx, gz)) return;
@@ -496,6 +499,7 @@ export const Terrain: React.FC = () => {
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    if (e.delta > 10) return;
     if (e.button !== 0 || roadBrush) return;
 
     const [gx, gz] = gridManager.worldToGrid(e.point.x, e.point.z);

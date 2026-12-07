@@ -18,7 +18,7 @@ const readSlots = (): SlotSummary[] =>
   Array.from({ length: SLOT_COUNT }, (_, i) => getSlotSummary(i + 1));
 
 const panel =
-  'w-full max-w-md max-h-[92vh] overflow-y-auto bg-slate-950/85 border border-white/10 rounded-2xl p-6 shadow-2xl text-white';
+  'w-full max-w-md max-h-[90dvh] overflow-y-auto bg-slate-950/85 border border-white/10 rounded-2xl p-5 sm:p-6 shadow-2xl text-white';
 
 const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [slots, setSlots] = useState(readSlots);
@@ -122,14 +122,14 @@ export const TitleScreen: React.FC = () => {
         ) : screen === 'slots' ? (
           <SaveSlots onBack={() => setScreen('title')} />
         ) : (
-          <div className="flex flex-col items-center gap-8 w-72">
+          <div className="flex flex-col items-center gap-5 sm:gap-8 w-64 sm:w-72">
             <h1 className="flex flex-col items-center text-center text-amber-100 drop-shadow-[0_4px_8px_rgb(0_0_0/0.8)]">
-              <Flame className="w-20 h-20 text-amber-200" strokeWidth={1.5} />
-              <span className="text-3xl tracking-[0.35em] font-semibold">VILLAGE</span>
-              <span className="text-6xl font-black tracking-wide">SURVIVAL</span>
-              <span className="mt-1 text-sm tracking-[0.5em] text-orange-300">— 3D —</span>
+              <Flame className="w-14 h-14 sm:w-20 sm:h-20 text-amber-200" strokeWidth={1.5} />
+              <span className="text-2xl sm:text-3xl tracking-[0.35em] font-semibold">VILLAGE</span>
+              <span className="text-4xl sm:text-6xl font-black tracking-wide">SURVIVAL</span>
+              <span className="mt-1 text-xs sm:text-sm tracking-[0.5em] text-orange-300">— 3D —</span>
             </h1>
-            <div className="w-full flex flex-col gap-4">
+            <div className="w-full flex flex-col gap-3 sm:gap-4">
               <MenuButton autoFocus onClick={() => setScreen('slots')}>
                 ເລີ່ມເກມ
               </MenuButton>

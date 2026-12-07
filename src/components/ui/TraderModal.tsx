@@ -29,7 +29,7 @@ export const TraderModal: React.FC = () => {
       {!modalOpen && (
         <button
           onClick={openModal}
-          className="fixed bottom-24 right-5 z-30 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-xl border-2 border-amber-200 cursor-pointer transition animate-bounce"
+          className="fixed bottom-24 right-3 md:right-5 z-30 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-xl border-2 border-amber-200 cursor-pointer transition animate-bounce"
         >
           <span>⛵</span>
           <span>ເຮືອພໍ່ຄ້າຈອດທ່າ • ແລກປ່ຽນ</span>
@@ -39,11 +39,11 @@ export const TraderModal: React.FC = () => {
       {/* Barter Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4"
           onClick={closeModal}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-amber-500/50 shadow-2xl overflow-hidden text-slate-100"
+            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl bg-slate-900 border border-amber-500/50 shadow-2xl overflow-hidden text-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-amber-900/60 to-slate-900 border-b border-slate-700/80">
@@ -62,7 +62,7 @@ export const TraderModal: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-4 flex flex-col gap-2.5">
+            <div className="p-3.5 sm:p-4 flex flex-col gap-2.5 overflow-y-auto">
               {offers.map((offer) => {
                 const giveInfo = RESOURCE_LAO[offer.giveResource];
                 const have = Math.floor(resources[offer.giveResource] ?? 0);

@@ -12,6 +12,7 @@ import { costEntries } from '../../utils/cost';
 import { materialsFor } from '../../data/construction';
 import { currentQuest, isUnlocked } from '../../data/quests';
 import { BuildingThumb } from './BuildingThumb';
+import { useDrawerClass } from './panelStyles';
 
 /** Right-hand list of everything that can be built right now. */
 export const BuildPanel: React.FC = () => {
@@ -26,6 +27,7 @@ export const BuildPanel: React.FC = () => {
   const stone = useGameStore((s) => s.resources.stone);
   const questsDone = useGameStore((s) => s.questsDone);
   const target = useUIStore((s) => s.guide?.target);
+  const drawerClass = useDrawerClass();
   const hasQuarry = buildings.some((b) => b.type === 'quarry' && b.isConstructed);
 
   // Before the village is founded the campfire is the only thing that can be built
@@ -51,7 +53,7 @@ export const BuildPanel: React.FC = () => {
   return (
     <aside
       aria-label="ສ້າງ"
-      className="fixed right-32 top-3 bottom-28 z-20 w-80 flex flex-col bg-slate-950/85 border border-white/15 rounded-xl shadow-2xl text-white"
+      className={`${drawerClass} flex flex-col bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-2xl text-white overflow-hidden`}
     >
       <header className="flex items-center justify-between px-3 py-2 border-b-2 border-white/60">
         <span className="w-8" />
