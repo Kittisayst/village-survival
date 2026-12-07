@@ -8,6 +8,7 @@ import {
   RoadType,
 } from '../types/game.types';
 import {
+  getInnerRiverSpan,
   GRID_HEIGHT,
   GRID_SIZE,
   GRID_WIDTH,
@@ -41,6 +42,7 @@ export class GridManager {
     villager: new EasyStar.js(),
   };
   private stepCache = new Map<string, [number, number] | null>();
+  private eastBankReachableCache: boolean | null = null;
 
   constructor() {
     // 4-directional on purpose: moving between side-by-side cells can never slip past a corner
@@ -113,6 +115,7 @@ export class GridManager {
   private syncPathfinderGrid(): void {
     this.easystar.setGrid(this.getWalkableMatrix());
     this.stepCache.clear();
+    this.eastBankReachableCache = null;
   }
 
   private isWallCell(x: number, z: number): boolean {
@@ -201,6 +204,62 @@ export class GridManager {
       }
     }
     return false;
+  }
+
+  /**
+   * Cached O(1) check whether Map 2 (East bank) is genuinely walkable from Map 1's starting valley.
+   * Automatically invalidated whenever any building, bridge, tree, or road updates the grid.
+   */
+  public isEastBankReachableFromStart(): boolean {
+    if (this.mapId !== 'twin_banks') return true;
+    if (this.eastBankReachableCache !== null) return this.eastBankReachableCache;
+    const [startGX, startGZ] = MAPS.twin_banks.startGrid;
+    const [wx, wz] = this.gridToWorldCenter(startGX, startGZ);
+    const ok = this.isEastBankReachable(wx, wz);
+    this.eastBankReachableCache = ok;
+    return ok;
+  }
+
+  /**
+   * Clears any non-infinite trees sitting on the dry-land bridgehead apron (within 2 cells
+   * of any land tile adjacent to a bridge) so villagers can always step off bridges onto Map 2.
+   * Returns the remaining natureNodes array (same reference if nothing needed clearing).
+   */
+  public clearBridgeheadTrees(
+    buildings: BuildingEntity[],
+    natureNodes: NatureNodeEntity[]
+  ): NatureNodeEntity[] {
+    if (this.mapId !== 'twin_banks') return natureNodes;
+    const bridges = buildings.filter((b) => b.type === 'bridge');
+    if (bridges.length === 0) return natureNodes;
+
+    const dirs: ReadonlyArray<[number, number]> = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    const removedIds = new Set<string>();
+    for (const b of bridges) {
+      for (const [dx, dz] of dirs) {
+        const lx = b.gridX + dx;
+        const lz = b.gridZ + dz;
+        const shore = this.getCell(lx, lz);
+        if (!shore || shore.terrain !== 'land') continue;
+        // Clear any blocking trees within a 2-tile landing apron around this shore bridgehead
+        for (let oz = -2; oz <= 2; oz++) {
+          for (let ox = -2; ox <= 2; ox++) {
+            const c = this.getCell(lx + ox, lz + oz);
+            if (!c || c.terrain !== 'land' || c.occupantType !== 'tree' || !c.occupantId) continue;
+            removedIds.add(c.occupantId);
+            this.clearRect(c.x, c.z, 1, 1);
+          }
+        }
+      }
+    }
+
+    if (removedIds.size === 0) return natureNodes;
+    return natureNodes.filter((n) => !removedIds.has(n.id));
   }
 
   /**
@@ -610,8 +669,8 @@ export class GridManager {
     if (mapId === 'twin_banks') {
       // Map 1 (West 50x50 valley): 1 Stone deposit in NW foothill so players can quarry & upgrade bridges early
       placeDepositInBox('rock', 6, 22, 5, 16, 1);
-      // Map 2 (East 50x50 valley): 2nd Stone deposit + mountain-embedded Iron (North wall) & Coal (East wall) mineshafts!
-      placeDepositInBox('rock', 58, 65, 6, 16, 2);
+      // Map 2 (East 50x50 valley): 2nd Stone deposit (kept well inland from the East shore) + mountain-embedded Iron & Coal mineshafts!
+      placeDepositInBox('rock', 61, 68, 6, 16, 2);
       const [ironGX, ironGZ] = MAP2_IRON_MINESHAFT_GRID;
       const [coalGX, coalGZ] = MAP2_COAL_MINESHAFT_GRID;
       // Iron mineshaft embedded in North mountain wall (rotation = 0 → tunnel opens South into Map 2)
@@ -631,7 +690,10 @@ export class GridManager {
         const distFromStart = Math.hypot(x - startGX, z - startGZ);
         if (distFromStart < clearingRadius) continue;
         // Keep clear walkable forecourts in front of Map 2's North Iron & East Coal mineshaft tunnels
+        // and a 2-tile sandy corridor along both inner riverbanks so every bridge landing is walkable
         if (mapId === 'twin_banks') {
+          const [riverMinX, riverMaxX] = getInnerRiverSpan(z);
+          if (x >= riverMinX - 2 && x <= riverMaxX + 2) continue;
           const [ironGX, ironGZ] = MAP2_IRON_MINESHAFT_GRID;
           const [coalGX, coalGZ] = MAP2_COAL_MINESHAFT_GRID;
           if (Math.hypot(x - (ironGX + 0.5), z - (ironGZ + 3.0)) < 3.6) continue;

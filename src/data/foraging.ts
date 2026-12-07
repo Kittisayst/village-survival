@@ -1,5 +1,6 @@
 import { BuildingEntity, NatureNodeEntity, ResourceType, Season } from '../types/game.types';
 import { BUILDINGS_CONFIG } from './buildingsConfig';
+import { getInnerRiverSpan } from './maps';
 import { GRID_HEIGHT, GRID_WIDTH, gridManager } from '../engine/GridManager';
 import { useGameStore } from '../store/useGameStore';
 
@@ -163,6 +164,10 @@ export function replenishTrees(season: Season): void {
       const z = 2 + Math.floor(Math.random() * (GRID_HEIGHT - 4));
       const dist = Math.hypot(x - startX, z - startZ);
       if (dist < 10) continue;
+      if (state.mapId === 'twin_banks') {
+        const [riverMinX, riverMaxX] = getInnerRiverSpan(z);
+        if (x >= riverMinX - 2 && x <= riverMaxX + 2) continue;
+      }
       if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
 
       const id = `tree_${x}_${z}_${Date.now()}_${i}`;

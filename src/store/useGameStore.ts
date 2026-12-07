@@ -434,6 +434,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     };
 
     gridManager.occupyBuilding(newBuilding);
+    const nextNatureNodes =
+      type === 'bridge'
+        ? gridManager.clearBridgeheadTrees([newBuilding], state.natureNodes)
+        : state.natureNodes;
     // Auto-clear any roads underneath the newly placed building footprint
     let nextRoads = state.roads;
     let roadsChanged = false;
@@ -453,6 +457,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     set({
       buildings: [...state.buildings, newBuilding],
+      ...(nextNatureNodes !== state.natureNodes ? { natureNodes: nextNatureNodes } : {}),
       ...(roadsChanged ? { roads: nextRoads } : {}),
       gridVersion: state.gridVersion + 1,
       ...(isCampfire ? { gameSpeed: 1 as const } : {}),
@@ -482,6 +487,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!isHallUpgrade && !materialsComplete(target)) return false;
 
     let updated: BuildingEntity;
+    let nextNatureNodes = state.natureNodes;
     if (!isHallUpgrade) {
       updated = {
         ...target,
@@ -491,6 +497,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
       if (done && updated.type === 'bridge') {
         gridManager.occupyBuilding(updated);
+        nextNatureNodes = gridManager.clearBridgeheadTrees([updated], state.natureNodes);
       }
     } else if (!done) {
       updated = { ...target, hallProgress: next };
@@ -509,6 +516,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     set({
       buildings: state.buildings.map((b) => (b.id === buildingId ? updated : b)),
+      ...(nextNatureNodes !== state.natureNodes ? { natureNodes: nextNatureNodes } : {}),
       ...((isHallUpgrade || updated.type === 'bridge') && done
         ? { gridVersion: state.gridVersion + 1 }
         : {}),

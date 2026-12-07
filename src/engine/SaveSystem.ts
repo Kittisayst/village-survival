@@ -222,9 +222,12 @@ export function loadGame(slot: number = activeSlot): boolean {
     const walkable = n.type === 'berry' || n.type === 'herb' || n.type === 'mushroom';
     gridManager.occupyRect(n.gridX, n.gridZ, w, d, n.type, n.id, walkable);
   }
+  // Ensure any existing bridge landings are free of blocking shoreline trees
+  const cleanedNatureNodes = gridManager.clearBridgeheadTrees(state.buildings, state.natureNodes);
 
   useGameStore.setState((current) => ({
     ...state,
+    natureNodes: cleanedNatureNodes,
     gameSpeed: 0,
     gameOverReason: undefined,
     projectiles: [],

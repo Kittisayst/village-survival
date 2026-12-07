@@ -3,6 +3,7 @@ import { BuildingEntity, BuildingType, JobType, MapId } from '../types/game.type
 import { isFounded, isVillageCenter } from './buildingsConfig';
 import { populationCap } from './housing';
 import { GRID_HEIGHT, GRID_WIDTH, MAPS, getInnerRiverSpan } from './maps';
+import { gridManager } from '../engine/GridManager';
 
 /** The guided 4-Act path teaching the complete Game Loop from Day 1 to Boss Victory. */
 export interface Quest {
@@ -71,7 +72,9 @@ export function hasBridgeAcrossRiver(
           else if (nx > maxX) touchesEast = true;
         }
       }
-      if (touchesWest && touchesEast) return true;
+      if (touchesWest && touchesEast) {
+        return includePlanned || gridManager.isEastBankReachableFromStart();
+      }
     }
   }
 
