@@ -169,7 +169,7 @@ function buildCurvedWaterfallGeometry(width: number, height: number, forwardCurv
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    const t = (y + height / 2) / height; // 0 = base, 1 = top lip
+    const t = Math.max(0, Math.min(1, (y + height / 2) / height)); // 0 = base, 1 = top lip (clamped to prevent NaN in Math.pow)
     const zCurve = (1 - Math.pow(t, 1.55)) * forwardCurve;
     const bulge = Math.cos((x / (width * 0.5)) * (Math.PI * 0.5)) * 0.32 * Math.sin(t * Math.PI);
     pos.setXYZ(i, x, y + height / 2, zCurve + bulge);

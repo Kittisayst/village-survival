@@ -158,7 +158,7 @@ export const SettingsPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       </section>
 
       <div className="pt-1">
-        <MenuButton autoFocus onClick={onBack}>
+        <MenuButton onClick={onBack}>
           ກັບຄືນ
         </MenuButton>
       </div>

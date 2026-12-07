@@ -18,6 +18,17 @@ import { useDrawerClass } from './panelStyles';
 export const BuildPanel: React.FC = () => {
   const isBuildOpen = useUIStore((s) => s.isBuildOpen);
   const isQuestOpen = useUIStore((s) => s.isQuestOpen);
+  const hasOtherDrawerOpen = useUIStore(
+    (s) =>
+      s.isQuestOpen ||
+      s.isJobPanelOpen ||
+      s.isBuildingsPanelOpen ||
+      s.isVoicesOpen ||
+      s.selectedBuildingId !== null ||
+      s.selectedVillagerId !== null ||
+      s.selectedEnemyId !== null ||
+      s.selectedNatureId !== null
+  );
   const toggleBuild = useUIStore((s) => s.toggleBuild);
   const selectedBuildType = useUIStore((s) => s.selectedBuildType);
   const selectBuildType = useUIStore((s) => s.selectBuildType);
@@ -36,8 +47,8 @@ export const BuildPanel: React.FC = () => {
   // While the first fire is being built there is nothing to choose
   if (!unplaced && (!founded || !isBuildOpen)) return null;
   // The campfire card shows by itself, so it makes way for the quest list
-  // Out of the way while the player chooses a spot
-  if (isQuestOpen || selectedBuildType) return null;
+  // Out of the way while the player opens another drawer or chooses a spot
+  if (hasOtherDrawerOpen || isQuestOpen || selectedBuildType) return null;
 
   const buildable = BUILDING_LIST.filter((b) =>
     founded ? b.type !== 'town_hall' && b.type !== 'campfire' : b.type === 'campfire'
