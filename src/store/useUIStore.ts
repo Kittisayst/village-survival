@@ -30,6 +30,8 @@ interface UIState {
   showGridLines: boolean;
   /** Low-power mobile rendering mode (disables dynamic shadows & caps DPR at 1). */
   batterySaver: boolean;
+  /** Collapses top-left quest tracker card into a tiny corner pill (handy on phones). */
+  questTrackerCollapsed: boolean;
   cameraTargetResetCounter: number;
   notifications: Notification[];
   /** The new-player walkthrough: on or off, and where it has got to. */
@@ -68,6 +70,7 @@ interface UIState {
   setMenu: (menu: UIState['menu']) => void;
   toggleGridLines: () => void;
   setBatterySaver: (enabled: boolean) => void;
+  toggleQuestTracker: () => void;
   resetCamera: () => void;
   showNotification: (msg: string) => void;
   dismissNotification: (id: number) => void;
@@ -81,6 +84,7 @@ export interface Notification {
 
 const GUIDE_KEY = 'village-survival-guide';
 const BATTERY_SAVER_KEY = 'village-survival-battery-saver';
+const QUEST_COLLAPSED_KEY = 'village-survival-quest-collapsed';
 
 const loadGuideEnabled = (): boolean => {
   try {
@@ -93,6 +97,14 @@ const loadGuideEnabled = (): boolean => {
 const loadBatterySaver = (): boolean => {
   try {
     return localStorage.getItem(BATTERY_SAVER_KEY) === 'on';
+  } catch {
+    return false;
+  }
+};
+
+const loadQuestCollapsed = (): boolean => {
+  try {
+    return localStorage.getItem(QUEST_COLLAPSED_KEY) === 'on';
   } catch {
     return false;
   }
@@ -181,6 +193,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   setMenu: (menu) => set({ menu }),
   showGridLines: true,
   batterySaver: loadBatterySaver(),
+  questTrackerCollapsed: loadQuestCollapsed(),
   cameraTargetResetCounter: 0,
   notifications: [],
 
@@ -369,6 +382,17 @@ export const useUIStore = create<UIState>((set, get) => ({
     }
     set({ batterySaver: enabled });
   },
+
+  toggleQuestTracker: () =>
+    set((state) => {
+      const next = !state.questTrackerCollapsed;
+      try {
+        localStorage.setItem(QUEST_COLLAPSED_KEY, next ? 'on' : 'off');
+      } catch {
+        // Session-only fallback
+      }
+      return { questTrackerCollapsed: next };
+    }),
 
   resetCamera: () =>
     set((state) => ({

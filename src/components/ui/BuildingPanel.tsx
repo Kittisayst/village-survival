@@ -414,26 +414,26 @@ const CraftQueueSection: React.FC<{ building: BuildingEntity }> = ({ building })
                   <div className="font-semibold text-slate-100">{item.nameLao}</div>
                   <div className="text-[11px] text-amber-200">{formatCost(item.cost)}</div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => queueCraft(building.id, item.id, -1)}
                     disabled={queued <= 0}
                     aria-label={`ຫຼຸດຄິວ ${item.nameLao}`}
-                    className="w-7 h-7 flex items-center justify-center rounded bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                    className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition disabled:opacity-30 cursor-pointer"
                   >
-                    <Minus className="w-3.5 h-3.5" />
+                    <Minus className="w-4 h-4" />
                   </button>
-                  <span className="w-7 text-center font-bold tabular-nums text-amber-300">
+                  <span className="w-6 text-center font-bold tabular-nums text-amber-300">
                     {queued}
                   </span>
                   <button
                     onClick={() => queueCraft(building.id, item.id, 1)}
                     aria-label={`ເພີ່ມຄິວ ${item.nameLao}`}
-                    className={`w-7 h-7 flex items-center justify-center rounded bg-emerald-600/80 hover:bg-emerald-500 cursor-pointer ${
+                    className={`w-10 h-10 flex items-center justify-center rounded-xl bg-emerald-600/85 hover:bg-emerald-500 active:scale-95 transition cursor-pointer ${
                       target === `craft:${item.id}` ? 'guide-glow' : ''
                     }`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -702,9 +702,9 @@ const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => 
         <button
           onClick={() => selectBuilding(null)}
           aria-label="ປິດ"
-          className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg hover:bg-white/10 cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center shrink-0 rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 transition cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <X className="w-5 h-5" />
         </button>
       </header>
 

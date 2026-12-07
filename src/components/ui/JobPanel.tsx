@@ -143,9 +143,9 @@ export const JobPanel: React.FC = () => {
           <button
             onClick={toggleJobPanel}
             aria-label="ປິດ"
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer shrink-0"
+            className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white active:scale-95 transition cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </header>
 

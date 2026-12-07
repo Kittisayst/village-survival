@@ -66,7 +66,11 @@ export const PauseMenu: React.FC = () => {
       aria-label="ເມນູເກມ"
       className="fixed inset-0 z-[45] flex justify-center bg-slate-950/60"
     >
-      <div className="w-full max-w-sm h-full overflow-y-auto flex flex-col justify-center gap-4 px-8 py-6 bg-slate-900/95 text-white shadow-2xl">
+      <div
+        className={`w-full ${
+          menu === 'settings' ? 'max-w-md px-5 sm:px-7' : 'max-w-sm px-8'
+        } max-h-full my-auto overflow-y-auto flex flex-col gap-4 py-6 bg-slate-900/95 backdrop-blur-md text-white shadow-2xl border border-white/10 sm:rounded-2xl`}
+      >
         {menu === 'settings' ? (
           <SettingsPanel onBack={() => setMenu('pause')} />
         ) : (

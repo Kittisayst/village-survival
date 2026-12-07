@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ScrollText, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ScrollText, X } from 'lucide-react';
 import { pausesTime } from '../../data/guide';
 import { currentQuest, Quest, QUESTS } from '../../data/quests';
 import { GuideDirector } from './GuideDirector';
@@ -56,6 +56,8 @@ const QuestTracker: React.FC = () => {
   const acknowledged = useUIStore((s) => s.acknowledgedQuest);
   const acknowledge = useUIStore((s) => s.acknowledgeQuest);
   const setGuideEnabled = useUIStore((s) => s.setGuideEnabled);
+  const collapsed = useUIStore((s) => s.questTrackerCollapsed);
+  const toggleCollapsed = useUIStore((s) => s.toggleQuestTracker);
   const { isCompact } = useMobileLayout();
   const hidden = useUIStore(
     (s) =>
@@ -78,26 +80,63 @@ const QuestTracker: React.FC = () => {
   const guided = !!steps && pausesTime(quest.id);
   const mustRead = guided && !steps.action && steps.needsAck && acknowledged !== quest.id;
 
+  // Compact corner pill when the player hides the quest card (auto-expands only for blocking tutorial ack)
+  if (collapsed && !mustRead) {
+    return (
+      <button
+        type="button"
+        onClick={toggleCollapsed}
+        aria-label={`ສະແດງພາລະກິດ (${done.length + 1}/${QUESTS.length})`}
+        title="ສະແດງພາລະກິດ"
+        className={
+          isCompact
+            ? 'fixed left-2 top-[calc(5.5rem+var(--safe-top))] z-10 min-h-10 px-3 py-2 rounded-full bg-slate-950/85 backdrop-blur-md border border-amber-400/55 shadow-lg flex items-center gap-1.5 text-xs text-amber-200 cursor-pointer hover:bg-slate-900 active:scale-95 transition'
+            : 'fixed left-4 top-4 z-10 min-h-10 px-3.5 py-2 rounded-full bg-slate-950/85 backdrop-blur-md border border-amber-400/55 shadow-lg flex items-center gap-2 text-xs text-amber-200 cursor-pointer hover:bg-slate-900 active:scale-95 transition'
+        }
+      >
+        <ScrollText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span className="font-semibold tabular-nums">
+          {done.length + 1}/{QUESTS.length}
+        </span>
+        <ChevronDown className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+      </button>
+    );
+  }
+
   return (
     <section
       aria-live="polite"
       className={
         isCompact
-          ? 'fixed left-2 top-[calc(5.2rem+var(--safe-top))] z-10 w-[min(16.5rem,74vw)] bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-2.5 py-2 text-white space-y-2'
-          : 'fixed left-4 top-4 z-10 w-72 bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white space-y-2'
+          ? 'fixed left-2 top-[calc(5.5rem+var(--safe-top))] z-10 w-[min(16.5rem,74vw)] bg-slate-950/88 backdrop-blur-md border border-white/12 border-l-4 border-l-amber-400 rounded-r-xl px-2.5 py-2 text-white space-y-2 shadow-xl'
+          : 'fixed left-4 top-4 z-10 w-72 bg-slate-950/88 backdrop-blur-md border border-white/12 border-l-4 border-l-amber-400 rounded-r-xl px-3 py-2 text-white space-y-2 shadow-xl'
       }
     >
-      <button onClick={toggleQuests} className="block w-full text-left cursor-pointer">
-        <span className="block text-xs text-amber-300">
-          ພາລະກິດ {done.length + 1}/{QUESTS.length}
-          {guided && paused && ' • ⏸ ເວລາຢຸດລໍທ່ານ'}
-        </span>
-        <span className="block text-sm font-semibold">
-          {quest.title}
-          <Progress quest={quest} />
-        </span>
-        {!steps && <span className="block text-xs text-slate-300">{quest.hint}</span>}
-      </button>
+      <div className="flex items-start gap-1.5">
+        <button onClick={toggleQuests} className="flex-1 min-w-0 text-left cursor-pointer">
+          <span className="block text-xs text-amber-300">
+            ພາລະກິດ {done.length + 1}/{QUESTS.length}
+            {guided && paused && ' • ⏸ ເວລາຢຸດລໍທ່ານ'}
+          </span>
+          <span className="block text-sm font-semibold">
+            {quest.title}
+            <Progress quest={quest} />
+          </span>
+          {!steps && <span className="block text-xs text-slate-300">{quest.hint}</span>}
+        </button>
+
+        {!mustRead && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label="ເຊື່ອງພາລະກິດ"
+            title="ເຊື່ອງພາລະກິດ"
+            className="w-10 h-10 -mt-1 -mr-1 shrink-0 flex items-center justify-center rounded-xl bg-white/8 text-slate-300 hover:text-white hover:bg-white/15 active:scale-95 transition cursor-pointer"
+          >
+            <ChevronUp className="w-4 h-4" />
+          </button>
+        )}
+      </div>
 
       {steps && (
         <ol className="space-y-1">
@@ -162,9 +201,9 @@ const QuestPanel: React.FC = () => {
         <button
           onClick={toggleQuests}
           aria-label="ປິດ"
-          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 transition cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <X className="w-5 h-5" />
         </button>
       </header>
 

@@ -312,7 +312,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
               <Swords className="w-3.5 h-3.5 text-slate-300" />
               <span className="tabular-nums">{villager.str}</span>
             </div>
-            <span className="text-[10px] text-slate-400">ກຳລັງ</span>
+            <span className="text-xs text-slate-300">ກຳລັງ</span>
           </div>
 
           <div
@@ -323,7 +323,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
               <Zap className="w-3.5 h-3.5 text-slate-300" />
               <span className="tabular-nums">{villager.agi}</span>
             </div>
-            <span className="text-[10px] text-slate-400">ຄວາມວ່ອງໄວ</span>
+            <span className="text-xs text-slate-300">ຄວາມວ່ອງໄວ</span>
           </div>
 
           <div
@@ -334,7 +334,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
               <Sparkles className="w-3.5 h-3.5 text-slate-300" />
               <span className="tabular-nums">{villager.int}</span>
             </div>
-            <span className="text-[10px] text-slate-400">ສະຕິປັນຍາ</span>
+            <span className="text-xs text-slate-300">ສະຕິປັນຍາ</span>
           </div>
         </div>
 
@@ -347,7 +347,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
             <span>{traitCfg.icon}</span>
           </div>
           <div className="text-xs font-semibold text-white">ນິໄສ: {traitCfg.nameLao}</div>
-          <div className="text-[10px] text-slate-400">{traitCfg.description}</div>
+          <div className="text-xs text-slate-300">{traitCfg.description}</div>
         </div>
 
         {/* Inline Equipment Picker Tray (shown when clicking hand or body diamond) */}
@@ -357,21 +357,21 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
               <span className="font-semibold text-slate-200">
                 {activeSlot === 'hand' ? 'ອາວຸດ / ເຄື່ອງມື' : 'ຊຸດ / ເກາະ'}
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 {activeEquipped && (
                   <button
                     onClick={() => {
                       unequipSlot(villager.id, activeSlot);
                       setActiveSlot(null);
                     }}
-                    className="px-2 py-0.5 rounded bg-rose-900/80 hover:bg-rose-800 text-rose-100 text-[10px] cursor-pointer"
+                    className="min-h-9 px-2.5 py-1 rounded-lg bg-rose-900/80 hover:bg-rose-800 text-rose-100 text-xs font-medium cursor-pointer"
                   >
                     ຖອດອອກ
                   </button>
                 )}
                 <button
                   onClick={() => setActiveSlot(null)}
-                  className="text-slate-400 hover:text-white cursor-pointer"
+                  className="w-9 h-9 flex items-center justify-center rounded-lg bg-white/8 text-slate-300 hover:text-white hover:bg-white/15 cursor-pointer"
                   aria-label="ປິດຊ່ອງເລືອກ"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -589,9 +589,9 @@ export const Inspector: React.FC = () => {
           <button
             onClick={() => selectEnemy(null)}
             aria-label="ປິດ"
-            className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center shrink-0 rounded-xl bg-white/8 text-slate-300 hover:bg-slate-800 hover:text-white active:scale-95 transition cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -657,9 +657,9 @@ export const Inspector: React.FC = () => {
           <button
             onClick={() => selectNature(null)}
             aria-label="ປິດ"
-            className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:bg-slate-800 cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center shrink-0 rounded-xl bg-white/8 text-slate-300 hover:bg-slate-800 hover:text-white active:scale-95 transition cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 

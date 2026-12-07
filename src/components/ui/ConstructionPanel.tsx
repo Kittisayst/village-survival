@@ -75,9 +75,9 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
         <button
           onClick={() => selectBuilding(null)}
           aria-label="ປິດ"
-          className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg hover:bg-white/10 cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center shrink-0 rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 transition cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <X className="w-5 h-5" />
         </button>
       </header>
 

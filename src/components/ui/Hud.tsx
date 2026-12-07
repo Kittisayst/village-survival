@@ -185,7 +185,7 @@ const MobileResourceChip: React.FC<{
       type="button"
       onClick={handleTap}
       aria-label={`${RESOURCE_LABELS[type].name} ${value}`}
-      className={`pointer-events-auto shrink-0 flex items-center gap-1 px-2 py-1 rounded-full bg-slate-950/70 border text-xs tabular-nums cursor-pointer active:scale-95 transition ${
+      className={`pointer-events-auto shrink-0 min-h-8 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/75 border text-xs tabular-nums cursor-pointer active:scale-95 transition ${
         low
           ? 'border-rose-400/70 text-rose-200'
           : full
@@ -283,10 +283,10 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
       onClick={() => setGameSpeed(speed)}
       aria-label={label}
       aria-pressed={gameSpeed === speed}
-      className={`w-8 h-8 flex items-center justify-center rounded-lg border text-xs transition cursor-pointer ${
+      className={`w-9 h-9 flex items-center justify-center rounded-xl border text-xs transition active:scale-95 cursor-pointer ${
         gameSpeed === speed
           ? 'bg-white text-slate-900 border-white shadow'
-          : 'bg-slate-950/65 text-white border-white/25'
+          : 'bg-slate-950/70 text-white border-white/25'
       }`}
     >
       {icon}
@@ -305,27 +305,27 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
     >
       <div className="flex items-center justify-between gap-2">
         {/* Left: Menu + compact speed controls */}
-        <div className="pointer-events-auto flex items-center gap-1">
+        <div className="pointer-events-auto flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setMenu('pause')}
             aria-label="ເມນູ"
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-slate-950/65 border border-white/20 text-white cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-950/70 border border-white/25 text-white active:scale-95 transition cursor-pointer"
           >
             <Menu className="w-5 h-5" />
           </button>
-          {speedBtn(0, 'ຢຸດເວລາ', <Pause className="w-3.5 h-3.5" />)}
-          {speedBtn(1, 'ຄວາມໄວປົກກະຕິ', <Play className="w-3.5 h-3.5" />)}
-          {speedBtn(2, 'ເລັ່ງຄວາມໄວ 2 ເທົ່າ', <FastForward className="w-3.5 h-3.5" />)}
+          {speedBtn(0, 'ຢຸດເວລາ', <Pause className="w-4 h-4" />)}
+          {speedBtn(1, 'ຄວາມໄວປົກກະຕິ', <Play className="w-4 h-4" />)}
+          {speedBtn(2, 'ເລັ່ງຄວາມໄວ 2 ເທົ່າ', <FastForward className="w-4 h-4" />)}
           {canToggle && (
             <button
               type="button"
               onClick={handleFullscreenToggle}
               aria-label={isFullscreen ? 'ອອກຈາກເຕັມຈໍ' : 'ເປີດເຕັມຈໍ'}
               title={isFullscreen ? 'ອອກຈາກເຕັມຈໍ' : 'ເປີດເຕັມຈໍ'}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border bg-slate-950/65 text-white border-white/25 cursor-pointer"
+              className="w-9 h-9 flex items-center justify-center rounded-xl border bg-slate-950/70 text-white border-white/25 active:scale-95 transition cursor-pointer"
             >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
           )}
         </div>

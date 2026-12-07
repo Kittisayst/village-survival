@@ -109,9 +109,9 @@ export const VillagerVoices: React.FC = () => {
           type="button"
           onClick={toggleVoices}
           aria-label="ປິດ"
-          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 transition cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <X className="w-5 h-5" />
         </button>
       </header>
 
