@@ -1,9 +1,14 @@
 import { damageTakenMultiplier } from '../data/equipment';
 import { canCollectHides, CARCASS_DAYS, CARCASS_HIDES } from '../data/hides';
-import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
+import { BUILDINGS_CONFIG, isFounded, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
-import { ENEMY_CONFIG, isRaidDay, FIRST_RAID_DAY } from '../data/wavesConfig';
+import {
+  ENEMY_CONFIG,
+  FIRST_BEAR_DAY,
+  FIRST_RAID_DAY,
+  isRaidDay,
+} from '../data/wavesConfig';
 import {
   BuildingEntity,
   EnemyEntity,
@@ -95,11 +100,11 @@ export class CombatSystem {
     useUIStore.getState().showNotification('🐻 ໝີຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
   }
 
-  public onNewDay(year: number, day: number, season: string): void {
+  public onNewDay(year: number, day: number, _season: string): void {
     const state = useGameStore.getState();
-    const totalDaysElapsed = (year - 1) * 20 + day;
+    const totalDaysElapsed = (year - 1) * 25 + day;
 
-    // 1. One-day advance raid warning (e.g., Day 7, 14, 19...)
+    // 1. One-day advance raid warning (e.g., Day 9, 16, 23...)
     if (isRaidDay(totalDaysElapsed + 1)) {
       useUIStore
         .getState()
@@ -110,7 +115,7 @@ export class CombatSystem {
         );
     }
 
-    // The first attack is a wolf, not bandits; it comes with the other animals
+    // The first attack is a wolf pack, not bandits; it comes with the other animals
     if (totalDaysElapsed === FIRST_RAID_DAY) return;
 
     // 2. Bandit Wave Raid every 7 days
@@ -128,40 +133,94 @@ export class CombatSystem {
     }
   }
 
-  /** The late-night prowl: the lone wolf of the first raid day, or the season's beasts. */
+  /**
+   * Late-night wildlife prowl (23:00): every unscheduled night brings scaled wild animals
+   * so no night feels empty, while avoiding double-spawns on Day 1, Day 5 (First Bear), and Bandit Raid days.
+   */
   public onAnimalHour(year: number, day: number, season: string): void {
     const state = useGameStore.getState();
-    const totalDaysElapsed = (year - 1) * 20 + day;
+    if (!isFounded(state.buildings)) return;
+
+    const totalDaysElapsed = (year - 1) * 25 + day;
     const prowl = (type: 'wolf' | 'bear' | 'alpha_wolf') => {
       const [x, z] = this.pickBeastSpawn();
       state.spawnEnemy(type, x, z);
     };
 
-    // The first attack is a single wolf, a gentle warning of what is to come
+    // Day 1 (sendFirstWolf) & Day 5 (sendFirstBear) have their own scripted encounters
+    if (!state.firstWolfCame || totalDaysElapsed === FIRST_BEAR_DAY) return;
+
+    // Day 10 (FIRST_RAID_DAY): 2 hungry wolves as the first real pack test
     if (totalDaysElapsed === FIRST_RAID_DAY) {
       prowl('wolf');
-      useUIStore.getState().showNotification('🐺 ໝາປ່າຕົວໜຶ່ງກຳລັງເຂົ້າມາ!');
+      prowl('wolf');
+      useUIStore.getState().showNotification('🐺 ຄືນທີ 10: ໝາປ່າ 2 ໂຕ ກຳລັງບຸກເຂົ້າມາ!');
       return;
     }
-    // Bandits have this day to themselves
+
+    // Bandit Raid days belong to bandits alone
     if (isRaidDay(totalDaysElapsed)) return;
 
-    // Winter / Autumn Wildlife spawns (Wolves, Bears, and Year 2+ Alpha Wolves)
-    if (season === 'winter' || (season === 'autumn' && day % 2 === 0)) {
-      const count = season === 'winter' ? 2 : 1;
+    // Every other unscheduled night spawns a balanced wildlife encounter scaled by progression & season
+    const spawned: Array<'wolf' | 'bear' | 'alpha_wolf'> = [];
+
+    if (totalDaysElapsed <= 4) {
+      // Early Spring (Days 2-4): 1 wolf per night so campfire guards stay active & earn meat/hides
+      spawned.push('wolf');
+    } else if (totalDaysElapsed <= 9) {
+      // Summer Year 1 (Days 6-9): 1-2 beasts (occasional bear on Day 8-9)
+      const count = totalDaysElapsed >= 8 ? 2 : 1;
       for (let i = 0; i < count; i++) {
-        if (season === 'winter' && year >= 2 && Math.random() < 0.25) {
-          prowl('alpha_wolf');
-        } else if (season === 'winter' && Math.random() < 0.25) {
-          prowl('bear');
+        spawned.push(i === 0 && totalDaysElapsed >= 8 && Math.random() < 0.25 ? 'bear' : 'wolf');
+      }
+    } else if (year === 1 && season === 'autumn') {
+      // Autumn Year 1 (Days 11-15): 2 beasts every night (wolves + 30% bear)
+      spawned.push(Math.random() < 0.3 ? 'bear' : 'wolf');
+      spawned.push('wolf');
+    } else if (year === 1 && season === 'winter') {
+      // Winter Year 1 (Days 16-25): 2-3 hungry winter beasts (wolves, bears, late-winter alpha wolf)
+      const count = day >= 21 ? 3 : 2;
+      for (let i = 0; i < count; i++) {
+        if (i === 0 && day >= 20 && Math.random() < 0.22) {
+          spawned.push('alpha_wolf');
+        } else if (Math.random() < 0.3) {
+          spawned.push('bear');
         } else {
-          prowl('wolf');
+          spawned.push('wolf');
         }
       }
-      useUIStore
-        .getState()
-        .showNotification('🐺 ຝູງສັດປ່າຫິວໂຫຍປາກົດຕົວຕາມຂອບປ່າ!');
+    } else {
+      // Year 2+ every unscheduled night scales by season
+      const count = season === 'winter' ? (year >= 3 ? 4 : 3) : season === 'autumn' ? 3 : 2;
+      const alphaChance = season === 'winter' ? 0.35 : season === 'autumn' ? 0.25 : 0.15;
+      const bearChance = season === 'winter' ? 0.35 : season === 'autumn' ? 0.3 : 0.25;
+      for (let i = 0; i < count; i++) {
+        if (i === 0 && Math.random() < alphaChance) {
+          spawned.push('alpha_wolf');
+        } else if (Math.random() < bearChance) {
+          spawned.push('bear');
+        } else {
+          spawned.push('wolf');
+        }
+      }
     }
+
+    for (const type of spawned) prowl(type);
+
+    const hasAlpha = spawned.includes('alpha_wolf');
+    const hasBear = spawned.includes('bear');
+    const total = spawned.length;
+    const msg = hasAlpha
+      ? `🐺 ຍາມເດິກ: ຈ່າຝູງໝາປ່ານຳຝູງ (${total} ໂຕ) ບຸກເຂົ້າມາ!`
+      : hasBear && total > 1
+      ? `🐻 ຍາມເດິກ: ໝີປ່າ ແລະ ໝາປ່າ (${total} ໂຕ) ປາກົດຕົວຕາມຂອບປ່າ!`
+      : hasBear
+      ? '🐻 ຍາມເດິກ: ໝີປ່າຕົວໜຶ່ງກຳລັງຍ່ອງເຂົ້າມາ!'
+      : total === 1
+      ? '🐺 ຍາມເດິກ: ໝາປ່າຕົວໜຶ່ງກຳລັງຍ່ອງເຂົ້າມາ!'
+      : `🐺 ຍາມເດິກ: ຝູງໝາປ່າ ${total} ໂຕ ກຳລັງບຸກເຂົ້າມາ!`;
+
+    useUIStore.getState().showNotification(msg);
   }
 
   private updateWatchtowers(_dt: number): void {
