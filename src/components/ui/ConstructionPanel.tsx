@@ -9,6 +9,7 @@ import { RESOURCE_LABELS } from '../../utils/cost';
 import { BuildingThumb } from './BuildingThumb';
 import { MenuButton } from './menu/MenuButton';
 import { useDrawerClass } from './panelStyles';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 /** What a building site needs, how far along it is, and how to stop it. */
 const Bar: React.FC<{ value: number; colour: string; label: string }> = ({
@@ -35,6 +36,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
   const demolishBuilding = useGameStore((s) => s.demolishBuilding);
   const [confirming, setConfirming] = useState(false);
   const drawerClass = useDrawerClass();
+  const { isLandscapeShort } = useMobileLayout();
 
   const config = BUILDINGS_CONFIG[building.type];
   const campfire = building.type === 'campfire';
@@ -66,11 +68,19 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
       aria-label={config.nameLao}
       className={`${drawerClass} flex flex-col overflow-y-auto bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-2xl text-white`}
     >
-      <header className="flex gap-3 p-3">
-        <BuildingThumb type={building.type} level={building.level} />
+      <header className={`flex items-center gap-2.5 shrink-0 ${isLandscapeShort ? 'px-2.5 py-2' : 'p-3'}`}>
+        <BuildingThumb
+          type={building.type}
+          level={building.level}
+          className={isLandscapeShort ? '!w-10 !h-10 rounded-lg' : 'rounded-lg'}
+        />
         <div className="flex-1 min-w-0">
-          <h3 className="text-lg font-light">{config.nameLao}</h3>
-          <p className="text-xs text-slate-300">{config.levels[0].description}</p>
+          <h3 className={isLandscapeShort ? 'text-sm font-semibold truncate' : 'text-lg font-light'}>
+            {config.nameLao}
+          </h3>
+          {!isLandscapeShort && (
+            <p className="text-xs text-slate-300">{config.levels[0].description}</p>
+          )}
         </div>
         <button
           onClick={() => selectBuilding(null)}

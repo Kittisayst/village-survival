@@ -1,5 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowUpCircle, Flag, Menu, Minus, Package, Plus, Trash2, User, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpCircle,
+  Flag,
+  Flame,
+  Heart,
+  Menu,
+  Minus,
+  Package,
+  Plus,
+  Sparkles,
+  Star,
+  Swords,
+  Trash2,
+  User,
+  Utensils,
+  X,
+  Zap,
+} from 'lucide-react';
 import {
   BUILDINGS_CONFIG,
   CAMPFIRE_UPGRADE_COST,
@@ -17,11 +35,17 @@ import {
 import { JOBS_CONFIG } from '../../data/jobsConfig';
 import { homeCapacity, homeOf, needsHouse, residentsOf } from '../../data/housing';
 import { availableFor, workersAt, workplaceSlots } from '../../data/workplaces';
-import { isWellSuitedForJob, jobAffinityScore, TRAITS_CONFIG } from '../../data/villagerStats';
+import {
+  isWellSuitedForJob,
+  jobAffinityScore,
+  primaryStatForJob,
+  TRAITS_CONFIG,
+} from '../../data/villagerStats';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity, JobType, VillagerEntity } from '../../types/game.types';
 import { formatCost } from '../../utils/cost';
+import { useMobileLayout } from '../../hooks/useMobile';
 import { BuildingThumb } from './BuildingThumb';
 import { useDrawerClass } from './panelStyles';
 import { ConstructionPanel } from './ConstructionPanel';
@@ -30,7 +54,26 @@ import { VillagerPortrait } from './VillagerPortrait';
 type Tab = 'workers' | 'resources' | 'more';
 
 const wide =
-  'w-full min-h-9 px-3 rounded-lg font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+  'w-full min-h-10 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition disabled:opacity-40 disabled:cursor-not-allowed';
+
+const VitalBadge: React.FC<{ icon: React.ReactNode; value: number; label: string }> = ({
+  icon,
+  value,
+  label,
+}) => {
+  const low = value < 30;
+  return (
+    <span
+      title={`${label}: ${Math.round(value)}`}
+      className={`inline-flex items-center gap-0.5 text-[11px] tabular-nums ${
+        low ? 'text-rose-300 font-semibold' : 'text-slate-300'
+      }`}
+    >
+      {icon}
+      <span>{Math.round(value)}</span>
+    </span>
+  );
+};
 
 const WorkerRow: React.FC<{ villager: VillagerEntity; onRemove: () => void }> = ({
   villager,
@@ -39,40 +82,39 @@ const WorkerRow: React.FC<{ villager: VillagerEntity; onRemove: () => void }> = 
   const job = JOBS_CONFIG[villager.job];
   const selectVillager = useUIStore((s) => s.selectVillager);
   return (
-    <li className="flex items-stretch bg-white/10 rounded-lg overflow-hidden">
+    <li className="flex items-stretch bg-white/[0.07] border border-white/10 rounded-xl overflow-hidden">
       <button
         type="button"
         onClick={() => selectVillager(villager.id)}
         title={`ເບິ່ງລາຍລະອຽດ ${villager.name}`}
-        className="flex-1 min-w-0 flex items-center gap-2.5 p-1.5 text-left hover:bg-white/10 transition cursor-pointer"
+        className="flex-1 min-w-0 flex items-center gap-2.5 p-2 text-left hover:bg-white/10 active:bg-white/15 transition cursor-pointer"
       >
-        <VillagerPortrait job={villager.job} />
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-medium truncate">{villager.name}</span>
+        <VillagerPortrait job={villager.job} gender={villager.gender} className="!w-10 !h-10 rounded-lg" />
+        <span className="flex-1 min-w-0 space-y-0.5">
+          <span className="flex items-center justify-between gap-1.5">
+            <span className="text-sm font-semibold text-white truncate">{villager.name}</span>
+            <span className="text-[11px] text-amber-200/90 shrink-0">{job.nameLao}</span>
+          </span>
           <span className="block text-xs text-slate-300 truncate">{villager.statusText}</span>
-          <span className="block text-xs text-slate-400">
-            {job.nameLao} • HP {Math.round(villager.hp)} • ອີ່ມ {Math.round(villager.hunger)} • ອຸ່ນ{' '}
-            {Math.round(villager.warmth)}
+          <span className="flex items-center gap-2.5">
+            <VitalBadge icon={<Heart className="w-3 h-3 text-emerald-400" />} value={villager.hp} label="HP" />
+            <VitalBadge icon={<Utensils className="w-3 h-3 text-amber-300" />} value={villager.hunger} label="ອີ່ມ" />
+            <VitalBadge icon={<Flame className="w-3 h-3 text-orange-400" />} value={villager.warmth} label="ອຸ່ນ" />
           </span>
         </span>
       </button>
       <button
+        type="button"
         onClick={onRemove}
         aria-label={`ຖອນ ${villager.name} ອອກຈາກວຽກ`}
         title="ຖອນອອກຈາກວຽກ"
-        className="w-10 flex items-center justify-center bg-rose-500/60 hover:bg-rose-500 cursor-pointer shrink-0"
+        className="w-11 flex items-center justify-center bg-rose-500/55 hover:bg-rose-500/85 active:bg-rose-600 transition cursor-pointer shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
     </li>
   );
 };
-
-const Meter: React.FC<{ label: string; value: number }> = ({ label, value }) => (
-  <span className={`block tabular-nums ${value < 30 ? 'text-rose-300' : 'text-slate-300'}`}>
-    {label} {Math.round(value)}
-  </span>
-);
 
 /** Who lives here: the player chooses every resident. */
 const Residents: React.FC<{ building: BuildingEntity }> = ({ building }) => {
@@ -151,40 +193,54 @@ const Residents: React.FC<{ building: BuildingEntity }> = ({ building }) => {
       </ul>
 
       {picking && (
-        <div className="space-y-1.5">
-          <p className="text-xs text-slate-300">ຄົນທີ່ຍັງບໍ່ມີເຮືອນ: {homeless.length}</p>
-          <ul className="space-y-1.5">
-            {homeless.map((v) => (
-              <li key={v.id}>
-                <button
-                  onClick={() => {
-                    const res = assignResident(building.id, v.id);
-                    if (!res.ok && res.reason) showNotification(res.reason);
-                    setPicking(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 p-1.5 rounded-lg bg-white/10 hover:bg-white/25 text-left cursor-pointer transition"
-                >
-                  <VillagerPortrait job={v.job} gender={v.gender} />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium truncate">{v.name}</span>
-                    <span className="block text-xs text-slate-300 truncate">
-                      {JOBS_CONFIG[v.job].nameLao}
+        <div className="space-y-2">
+          <div className="sticky top-0 z-10 -mx-1 px-1 py-1 bg-slate-950/95 backdrop-blur-sm flex items-center justify-between gap-2 border-b border-white/15">
+            <button
+              type="button"
+              onClick={() => setPicking(false)}
+              className="min-h-9 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 transition flex items-center gap-1 text-xs font-semibold text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>ກັບຄືນ</span>
+            </button>
+            <span className="text-xs font-semibold text-amber-200 truncate">
+              ຄົນທີ່ຍັງບໍ່ມີເຮືອນ ({homeless.length})
+            </span>
+          </div>
+          {homeless.length === 0 ? (
+            <p className="text-xs text-slate-300 py-2 text-center">ທຸກຄົນມີເຮືອນຢູ່ແລ້ວ.</p>
+          ) : (
+            <ul className="space-y-2">
+              {homeless.map((v) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = assignResident(building.id, v.id);
+                      if (!res.ok && res.reason) showNotification(res.reason);
+                      setPicking(false);
+                    }}
+                    className="w-full min-h-14 flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.07] border border-white/10 hover:bg-white/15 hover:border-amber-400/50 active:scale-[0.99] text-left cursor-pointer transition"
+                  >
+                    <VillagerPortrait job={v.job} gender={v.gender} className="!w-10 !h-10 rounded-lg" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-semibold text-white truncate">{v.name}</span>
+                      <span className="block text-xs text-slate-300 truncate">
+                        {JOBS_CONFIG[v.job].nameLao} • HP {Math.round(v.hp)}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button onClick={() => setPicking(false)} className={`${wide} bg-white/15 hover:bg-white/25`}>
-            ຍົກເລີກ
-          </button>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </section>
   );
 };
 
-/** Who to hire: everyone free for this job, chosen by the player. */
+/** Who to hire: everyone free for this job, sorted by job affinity with clear primary stat highlight. */
 const WorkerPicker: React.FC<{
   building: BuildingEntity;
   job: JobType;
@@ -197,6 +253,7 @@ const WorkerPicker: React.FC<{
   const free = [...availableFor(villagers, buildings, job)].sort(
     (a, b) => jobAffinityScore(b, job) - jobAffinityScore(a, job)
   );
+  const primaryStat = primaryStatForJob(job);
   const glow = useUIStore((s) => s.guide?.target === 'candidate');
 
   useEffect(() => {
@@ -210,58 +267,117 @@ const WorkerPicker: React.FC<{
     return () => window.removeEventListener('keydown', cancelOnEscape, true);
   }, [onDone]);
 
+  const statBadge = (
+    key: 'str' | 'agi' | 'int',
+    icon: React.ReactNode,
+    value: number,
+    label: string
+  ) => {
+    const isPrimary = primaryStat === key;
+    return (
+      <span
+        title={label}
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold tabular-nums border ${
+          isPrimary
+            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+            : 'bg-white/5 border-white/10 text-slate-300'
+        }`}
+      >
+        {icon}
+        <span>{value}</span>
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-semibold">
-        ເລືອກຄົນເປັນ {JOBS_CONFIG[job].nameLao} (ວ່າງ {free.length} ຄົນ)
-      </h4>
+      {/* Sticky header so Back/Cancel is always 1 tap away in phone landscape */}
+      <div className="sticky top-0 z-10 -mx-1 px-1 py-1 bg-slate-950/95 backdrop-blur-sm flex items-center justify-between gap-2 border-b border-white/15">
+        <button
+          type="button"
+          onClick={onDone}
+          aria-label="ກັບຄືນ"
+          className="min-h-9 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 transition flex items-center gap-1 text-xs font-semibold text-white cursor-pointer shrink-0"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>ກັບຄືນ</span>
+        </button>
+        <h4 className="text-xs font-semibold text-amber-200 truncate">
+          ເລືອກ {JOBS_CONFIG[job].nameLao} ({free.length} ວ່າງ)
+        </h4>
+      </div>
 
       {free.length === 0 ? (
-        <p className="text-xs text-slate-300">
+        <p className="text-xs text-slate-300 py-4 text-center">
           ບໍ່ມີຄົນວ່າງ. ຖອນຄົນອອກຈາກວຽກອື່ນກ່ອນ.
         </p>
       ) : (
-        <ul className={`space-y-1.5 ${glow ? 'guide-glow' : ''}`}>
-          {free.map((v) => (
-            <li key={v.id}>
-              <button
-                onClick={() => {
-                  const res = assignWorker(building.id, job, v.id);
-                  if (!res.ok && res.reason) showNotification(res.reason);
-                  onDone();
-                }}
-                className="w-full flex items-stretch rounded-lg overflow-hidden bg-white/10 hover:bg-white/25 text-left cursor-pointer"
-              >
-                <span className="w-14 flex items-center justify-center bg-white/10">
-                  <User className="w-8 h-8" style={{ color: JOBS_CONFIG[v.job].color }} />
-                </span>
-                  <span className="flex-1 min-w-0 px-2 py-1.5">
-                    <span className="flex items-center gap-1.5 text-sm">
-                      <span className="truncate">{v.name}</span>
-                      {isWellSuitedForJob(v, job) && (
-                        <span className="px-1 py-0.5 rounded bg-amber-400/20 border border-amber-300/60 text-amber-200 text-[10px] font-semibold shrink-0">
-                          ⭐ ເໝາະສົມ
-                        </span>
+        <ul className={`space-y-2 ${glow ? 'guide-glow p-1' : ''}`}>
+          {free.map((v) => {
+            const suited = isWellSuitedForJob(v, job);
+            const trait = TRAITS_CONFIG[v.trait];
+            return (
+              <li key={v.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = assignWorker(building.id, job, v.id);
+                    if (!res.ok && res.reason) showNotification(res.reason);
+                    onDone();
+                  }}
+                  className={`w-full min-h-16 flex items-center gap-2.5 p-2 rounded-xl border text-left cursor-pointer active:scale-[0.99] transition ${
+                    suited
+                      ? 'bg-amber-500/[0.08] border-amber-400/40 hover:bg-amber-500/15'
+                      : 'bg-white/[0.06] border-white/10 hover:bg-white/15 hover:border-white/25'
+                  }`}
+                >
+                  <div className="relative shrink-0">
+                    <VillagerPortrait
+                      job={v.job}
+                      gender={v.gender}
+                      className="!w-11 !h-11 rounded-lg border-white/25"
+                    />
+                    <span className="absolute -bottom-1 -right-1 px-1 py-0.5 rounded bg-slate-950 border border-white/40 text-[10px] font-bold text-amber-200 leading-none tabular-nums">
+                      Lv.{v.level}
+                    </span>
+                  </div>
+
+                  <div className="flex-1 min-w-0 space-y-1">
+                    {/* Row 1: Name + Suited badge + Vitals */}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-sm font-semibold text-white truncate">{v.name}</span>
+                        {suited && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/60 text-amber-200 text-[10px] font-semibold shrink-0">
+                            <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+                            <span>ເໝາະສົມ</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <VitalBadge icon={<Heart className="w-3 h-3 text-emerald-400" />} value={v.hp} label="HP" />
+                        <VitalBadge icon={<Utensils className="w-3 h-3 text-amber-300" />} value={v.hunger} label="ອີ່ມ" />
+                      </div>
+                    </div>
+
+                    {/* Row 2: Highlighted Job Primary Stat + All 3 Stats + Trait */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 shrink-0">
+                        {statBadge('str', <Swords className="w-3 h-3" />, v.str, 'ກຳລັງ (STR)')}
+                        {statBadge('agi', <Zap className="w-3 h-3" />, v.agi, 'ຄວາມວ່ອງໄວ (AGI)')}
+                        {statBadge('int', <Sparkles className="w-3 h-3" />, v.int, 'ສະຕິປັນຍາ (INT)')}
+                      </div>
+                      {trait && (
+                        <span className="text-[11px] text-slate-300 truncate">{trait.nameLao}</span>
                       )}
-                    </span>
-                    <span className="block text-[11px] text-slate-300 truncate">
-                      {TRAITS_CONFIG[v.trait]?.icon} {TRAITS_CONFIG[v.trait]?.nameLao} • ກຳລັງ {v.str} / ວ່ອງໄວ {v.agi} / ປັນຍາ {v.int}
-                    </span>
-                  </span>
-                <span className="px-2 py-1.5 text-right text-xs">
-                  <Meter label="HP" value={v.hp} />
-                  <Meter label="ອີ່ມ" value={v.hunger} />
-                  <Meter label="ອຸ່ນ" value={v.warmth} />
-                </span>
-              </button>
-            </li>
-          ))}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-
-      <button onClick={onDone} className={`${wide} bg-white/15 hover:bg-white/25`}>
-        ຍົກເລີກ
-      </button>
     </div>
   );
 };
@@ -664,7 +780,9 @@ export const BuildingPanel: React.FC<{ building: BuildingEntity }> = ({ building
 const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const [tab, setTab] = useState<Tab>('workers');
   const drawerClass = useDrawerClass();
+  const { isLandscapeShort } = useMobileLayout();
   const selectBuilding = useUIStore((s) => s.selectBuilding);
+  const pickingJob = useUIStore((s) => s.pickingJob);
   const villagers = useGameStore((s) => s.villagers);
 
   const config = BUILDINGS_CONFIG[building.type];
@@ -675,29 +793,41 @@ const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => 
     jobs.reduce((total, j) => total + workersAt(villagers, building.id, j.job).length, 0) +
     residentsOf(villagers, building.id).length;
 
+  const tabIconCls = isLandscapeShort ? 'w-4 h-4' : 'w-5 h-5';
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'workers', label: slots ? `${hired}/${slots}` : 'ຄົນ', icon: <User className="w-6 h-6" /> },
-    { id: 'resources', label: 'ຂໍ້ມູນ', icon: <Package className="w-6 h-6" /> },
-    { id: 'more', label: 'ເພີ່ມເຕີມ', icon: <Menu className="w-6 h-6" /> },
+    { id: 'workers', label: slots ? `${hired}/${slots}` : 'ຄົນ', icon: <User className={tabIconCls} /> },
+    { id: 'resources', label: 'ຂໍ້ມູນ', icon: <Package className={tabIconCls} /> },
+    { id: 'more', label: 'ເພີ່ມເຕີມ', icon: <Menu className={tabIconCls} /> },
   ];
+
+  // In short phone landscape while picking a worker, hide the tab bar so candidates get maximum vertical space
+  const compactPicking = isLandscapeShort && tab === 'workers' && pickingJob !== null;
 
   return (
     <aside
       aria-label={config.nameLao}
-      className={`${drawerClass} flex flex-col bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-2xl text-white overflow-hidden`}
+      className={`${drawerClass} flex flex-col bg-slate-950/92 backdrop-blur-md border border-white/15 shadow-2xl text-white overflow-hidden`}
     >
-      <header className="flex gap-3 p-3">
-        <BuildingThumb type={building.type} level={building.level} />
+      <header className={`flex items-center gap-2.5 shrink-0 ${isLandscapeShort ? 'px-2.5 py-2' : 'p-3'}`}>
+        <BuildingThumb
+          type={building.type}
+          level={building.level}
+          className={isLandscapeShort ? '!w-10 !h-10 rounded-lg' : 'rounded-lg'}
+        />
         <div className="flex-1 min-w-0">
-          <h3 className="text-lg font-light">{config.nameLao}</h3>
-          <p className="text-xs text-slate-400">
+          <h3 className={`font-semibold truncate ${isLandscapeShort ? 'text-sm' : 'text-lg font-light'}`}>
+            {config.nameLao}
+          </h3>
+          <p className="text-xs text-slate-400 truncate">
             {building.isConstructed
               ? `${config.nameEn} • Lv.${building.level}`
               : `ກຳລັງກໍ່ສ້າງ ${building.constructionProgress}%`}
           </p>
-          <p className="text-xs text-slate-300 line-clamp-2">
-            {config.levels.find((l) => l.level === building.level)?.description}
-          </p>
+          {!isLandscapeShort && (
+            <p className="text-xs text-slate-300 line-clamp-2">
+              {config.levels.find((l) => l.level === building.level)?.description}
+            </p>
+          )}
         </div>
         <button
           onClick={() => selectBuilding(null)}
@@ -708,24 +838,30 @@ const FinishedPanel: React.FC<{ building: BuildingEntity }> = ({ building }) => 
         </button>
       </header>
 
-      <div role="tablist" className="flex justify-around border-b-2 border-white/60">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`flex flex-col items-center gap-0.5 min-w-20 py-1.5 border-b-4 text-xs cursor-pointer ${
-              tab === t.id ? 'border-white' : 'border-transparent text-slate-400 hover:text-white'
-            }`}
-          >
-            {t.icon}
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {!compactPicking && (
+        <div role="tablist" className="flex justify-around border-b border-white/25 shrink-0 bg-black/25">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex items-center justify-center gap-1.5 flex-1 border-b-2 text-xs font-medium cursor-pointer transition-colors ${
+                isLandscapeShort ? 'flex-row py-2' : 'flex-col py-1.5 gap-0.5'
+              } ${
+                tab === t.id
+                  ? 'border-amber-400 text-white'
+                  : 'border-transparent text-slate-400 hover:text-white'
+              }`}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div role="tabpanel" className="flex-1 overflow-y-auto p-3">
+      <div role="tabpanel" className={`flex-1 overflow-y-auto ${isLandscapeShort ? 'p-2.5' : 'p-3'}`}>
         {tab === 'workers' && <Workers building={building} />}
         {tab === 'resources' && <Resources building={building} />}
         {tab === 'more' && <More building={building} />}

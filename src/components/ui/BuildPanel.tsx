@@ -13,6 +13,7 @@ import { materialsFor } from '../../data/construction';
 import { currentQuest, isUnlocked } from '../../data/quests';
 import { BuildingThumb } from './BuildingThumb';
 import { useDrawerClass } from './panelStyles';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 /** Right-hand list of everything that can be built right now. */
 export const BuildPanel: React.FC = () => {
@@ -39,6 +40,7 @@ export const BuildPanel: React.FC = () => {
   const questsDone = useGameStore((s) => s.questsDone);
   const target = useUIStore((s) => s.guide?.target);
   const drawerClass = useDrawerClass();
+  const { isLandscapeShort } = useMobileLayout();
   const hasQuarry = buildings.some((b) => b.type === 'quarry' && b.isConstructed);
 
   // Before the village is founded the campfire is the only thing that can be built
@@ -66,9 +68,11 @@ export const BuildPanel: React.FC = () => {
       aria-label="ສ້າງ"
       className={`${drawerClass} flex flex-col bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-2xl text-white overflow-hidden`}
     >
-      <header className="flex items-center justify-between px-3 py-2 border-b-2 border-white/60">
-        <span className="w-8" />
-        <h2 className="text-lg font-medium tracking-normal">ສ້າງ</h2>
+      <header className={`flex items-center justify-between px-3 border-b border-white/25 shrink-0 ${isLandscapeShort ? 'py-1.5' : 'py-2'}`}>
+        <span className="w-10" />
+        <h2 className={isLandscapeShort ? 'text-base font-medium tracking-normal' : 'text-lg font-medium tracking-normal'}>
+          ສ້າງ
+        </h2>
         {founded ? (
           <button
             onClick={toggleBuild}

@@ -77,9 +77,7 @@ export const BuildingsPanel: React.FC = () => {
                 onClick={() => selectBuilding(b.id)}
                 className="w-full flex items-center gap-2.5 p-1.5 rounded-lg bg-white/8 hover:bg-white/16 border border-white/10 hover:border-amber-300/60 transition text-left cursor-pointer"
               >
-                <div className="w-11 h-11 shrink-0 rounded-md overflow-hidden">
-                  <BuildingThumb type={b.type} level={b.level} />
-                </div>
+                <BuildingThumb type={b.type} level={b.level} className="!w-11 !h-11 rounded-md" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs font-semibold truncate">{cfg.nameLao}</span>
