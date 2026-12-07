@@ -1,5 +1,5 @@
 import { damageTakenMultiplier } from '../data/equipment';
-import { canCollectHides, CARCASS_DAYS, CARCASS_HIDES } from '../data/hides';
+import { CARCASS_DAYS, CARCASS_HIDES } from '../data/hides';
 import { BUILDINGS_CONFIG, isFounded, isVillageCenter } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
@@ -418,7 +418,7 @@ export class CombatSystem {
               z: enemy.z,
               meat: enemy.rewardFood ?? 0,
               hides,
-              expiresAt: (year - 1) * 20 + day + timeOfDay + CARCASS_DAYS,
+              expiresAt: (year - 1) * 25 + day + timeOfDay + CARCASS_DAYS,
             },
           ],
         });
@@ -444,14 +444,11 @@ export class CombatSystem {
           .getState()
           .showNotification('🏆 ປາບຫົວໜ້າໂຈນປ່າສຳເລັດແລ້ວ! (+10 ອາຫານ, +40 ເຫຼັກ, +20 ຖ່ານຫີນ)');
       } else if (enemy.rewardFood) {
-        const getsHide = hides && canCollectHides(useGameStore.getState().buildings);
         useUIStore
           .getState()
           .showNotification(
             hides
-              ? getsHide
-                ? `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ ແລະ ໜັງ`
-                : `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ (ສ້າງໂຮງລ່າສັດເພື່ອເກັບໜັງໄດ້)`
+              ? `🥩 ລົ້ມ ${enemy.nameLao} ແລ້ວ! ຍາມຈະໄປເກັບຊີ້ນ ແລ້ວກັບມາເກັບໜັງ`
               : `🥩 ລ່າ ${enemy.nameLao} ສຳເລັດ! (+${enemy.rewardFood} ອາຫານ)`
           );
       }

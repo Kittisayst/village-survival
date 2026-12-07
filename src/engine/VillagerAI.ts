@@ -1877,14 +1877,14 @@ export class VillagerAIManager {
     }
   }
 
-  /** Walk to the nearest carcass nobody else is after. */
+  /** Walk to the nearest carcass nobody else is after (Trip 1: meat, Trip 2: hide). */
   private goToCarcass(v: VillagerEntity): boolean {
     const { carcasses, villagers } = useGameStore.getState();
     const claimed = new Set(
       villagers.filter((o) => o.id !== v.id && o.targetType === 'carcass').map((o) => o.targetEntityId)
     );
     const nearest = carcasses
-      .filter((c) => !claimed.has(c.id))
+      .filter((c) => !claimed.has(c.id) && (c.meat > 0 || c.hides > 0))
       .sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
     for (const c of nearest) {
       const [gx, gz] = gridManager.worldToGrid(c.x, c.z);
@@ -1894,27 +1894,55 @@ export class VillagerAIManager {
       v.targetEntityId = c.id;
       v.targetType = 'carcass';
       v.state = 'MOVE_TO_TARGET';
-      v.statusText = canCollectHides(useGameStore.getState().buildings)
-        ? '🥩 ກຳລັງໄປເກັບຊີ້ນ ແລະ ໜັງ'
-        : '🥩 ກຳລັງໄປເກັບຊີ້ນ';
+      v.statusText = c.meat > 0 ? '🥩 ກຳລັງໄປເກັບຊີ້ນ' : '🧥 ກຳລັງກັບໄປເກັບໜັງສັດ';
       return true;
     }
     return false;
   }
 
-  /** The carcass becomes meat (and hides once a hunting lodge is built) to carry home. */
+  /**
+   * 2-trip carcass harvesting:
+   * - Trip 1: butcher meat and haul it to storage (carcass remains on the ground with meat=0 if hides remain)
+   * - Trip 2: return to the carcass, skin the hide, remove the carcass, and haul hide to storage
+   */
   private skin(v: VillagerEntity): void {
-    const { carcasses, buildings } = useGameStore.getState();
+    const { carcasses } = useGameStore.getState();
     const carcass = carcasses.find((c) => c.id === v.targetEntityId);
     if (!carcass) {
       this.resetToIdle(v, 'ຊາກບໍ່ມີແລ້ວ');
       return;
     }
+
+    if (carcass.meat > 0) {
+      // Trip 1: harvest meat; keep carcass on the ground if hides are still left to skin
+      v.carryingResource = 'food';
+      v.carryingAmount = carcass.meat;
+      v.carryingHide = 0;
+      if (carcass.hides > 0) {
+        useGameStore.setState({
+          carcasses: carcasses.map((c) => (c.id === carcass.id ? { ...c, meat: 0 } : c)),
+        });
+      } else {
+        useGameStore.setState({ carcasses: carcasses.filter((c) => c.id !== carcass.id) });
+      }
+      this.sendToTownHall(v);
+      v.statusText = `🥩 ກຳລັງຂົນຊີ້ນກັບສາງ (${carcass.meat})`;
+      return;
+    }
+
+    if (carcass.hides > 0) {
+      // Trip 2: skin hide and remove carcass completely
+      v.carryingResource = 'hide';
+      v.carryingAmount = carcass.hides;
+      v.carryingHide = 0;
+      useGameStore.setState({ carcasses: carcasses.filter((c) => c.id !== carcass.id) });
+      this.sendToTownHall(v);
+      v.statusText = `🧥 ກຳລັງຂົນໜັງສັດກັບສາງ (${carcass.hides})`;
+      return;
+    }
+
     useGameStore.setState({ carcasses: carcasses.filter((c) => c.id !== carcass.id) });
-    v.carryingResource = 'food';
-    v.carryingAmount = carcass.meat;
-    v.carryingHide = canCollectHides(buildings) ? carcass.hides : 0;
-    this.sendToTownHall(v);
+    this.resetToIdle(v, 'ເກັບຮ່າງສັດແລ້ວ');
   }
 
   /** A tailor or toolsmith crafts the next queued item into the gear store. */
@@ -1973,6 +2001,9 @@ export class VillagerAIManager {
       if (isVillageCenter(b)) return true;
       if (!b.isConstructed) return false;
       if (v.carryingResource === 'food' && b.type === 'forager_hut') return true;
+      if (v.carryingResource === 'hide' && (b.type === 'tailor' || b.type === 'hunting_lodge')) {
+        return true;
+      }
       if (v.carryingResource === 'herb' && (b.type === 'apothecary' || b.type === 'forager_hut')) {
         return true;
       }
@@ -2128,7 +2159,10 @@ export class VillagerAIManager {
   }
 
   private getWorkingLabel(v: VillagerEntity): string {
-    if (v.targetType === 'carcass') return 'ກຳລັງລອກໜັງ...';
+    if (v.targetType === 'carcass') {
+      const carcass = useGameStore.getState().carcasses.find((c) => c.id === v.targetEntityId);
+      return carcass && carcass.meat > 0 ? '🥩 ກຳລັງແລ່ຊີ້ນ...' : '🧥 ກຳລັງລອກໜັງສັດ...';
+    }
     if (v.job === 'tailor') return '🧵 ກຳລັງຕັດເສື້ອໜັງ...';
     if (v.job === 'toolsmith') return '🔨 ກຳລັງຕີອຸປະກອນ...';
     if (v.targetType === 'sticks') return 'ກຳລັງເກັບກິ່ງໄມ້ເປັນຟືນ...';

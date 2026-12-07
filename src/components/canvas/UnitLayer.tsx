@@ -17,6 +17,7 @@ import {
 } from './CharacterModel';
 import { ENEMY_CONFIG } from '../../data/wavesConfig';
 import {
+  CarcassEntity,
   DeerEntity,
   EnemyEntity,
   JobType,
@@ -747,6 +748,46 @@ const ProjectileMesh: React.FC<{ projectile: ProjectileEntity }> = React.memo(({
 
 const PROJECTILE_GEO = new THREE.SphereGeometry(0.11, 8, 8);
 
+const IDLE_POSE = (): Pose => 'idle';
+
+/** Fallen wild beast lying on the ground until guards haul meat (Trip 1) and skin hide (Trip 2). */
+const CarcassMesh: React.FC<{ carcass: CarcassEntity }> = React.memo(({ carcass }) => {
+  const kind: AnimalKind =
+    carcass.kind === 'bear' || carcass.kind === 'alpha_wolf' ? carcass.kind : 'wolf';
+  const baseScale = ENEMY_CONFIG[carcass.kind]?.scale ?? 0.95;
+  // Deterministic yaw from id so fallen beasts lie at natural angles
+  let hash = 0;
+  for (let i = 0; i < carcass.id.length; i++) hash = (hash * 31 + carcass.id.charCodeAt(i)) | 0;
+  const yaw = ((hash >>> 0) % 360) * (Math.PI / 180);
+  const meatTaken = carcass.meat <= 0;
+
+  return (
+    <group position={[carcass.x, 0, carcass.z]}>
+      {/* Fallen 3D animal lying on its side (slightly flatter once meat is harvested, leaving hide) */}
+      <group
+        position={[0, meatTaken ? 0.16 : 0.24, 0]}
+        rotation={[0, yaw, Math.PI / 2]}
+        scale={[
+          baseScale * (meatTaken ? 0.88 : 1),
+          baseScale * (meatTaken ? 0.82 : 1),
+          baseScale * (meatTaken ? 0.88 : 1),
+        ]}
+      >
+        <Suspense fallback={null}>
+          <AnimalModel kind={kind} getPose={IDLE_POSE} />
+        </Suspense>
+      </group>
+      {/* Subtle folded hide roll beside carcass once meat has been hauled away */}
+      {meatTaken && carcass.hides > 0 && (
+        <mesh position={[0.26, 0.08, 0.12]} rotation={[0, yaw + 0.5, Math.PI / 2]}>
+          <cylinderGeometry args={[0.09, 0.09, 0.34, 7]} />
+          <meshStandardMaterial color={COAT_COLOUR} roughness={0.88} flatShading />
+        </mesh>
+      )}
+    </group>
+  );
+});
+
 const VillagerGuideArrow: React.FC<{ villager: VillagerEntity; onClick: () => void }> = ({
   villager,
   onClick,
@@ -869,18 +910,9 @@ export const UnitLayer: React.FC = () => {
 
       <WandererLayer />
 
-      {/* Beasts lying where they fell */}
+      {/* Beasts lying where they fell (Trip 1: meat, Trip 2: hide) */}
       {carcasses.map((c) => (
-        <group key={c.id} position={[c.x, 0.1, c.z]} scale={c.kind === 'bear' ? 1.5 : 1}>
-          <mesh>
-            <boxGeometry args={[0.7, 0.18, 0.34]} />
-            <meshStandardMaterial color={c.kind === 'bear' ? '#5b3a1e' : '#6b7280'} />
-          </mesh>
-          <mesh position={[0.42, 0.02, 0]}>
-            <boxGeometry args={[0.22, 0.16, 0.2]} />
-            <meshStandardMaterial color={c.kind === 'bear' ? '#4a2f18' : '#4b5563'} />
-          </mesh>
-        </group>
+        <CarcassMesh key={c.id} carcass={c} />
       ))}
 
       {deer.map((d) => (
