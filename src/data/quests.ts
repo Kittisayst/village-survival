@@ -1,9 +1,10 @@
 import type { GameState } from '../store/useGameStore';
-import { BuildingType, JobType } from '../types/game.types';
+import { BuildingEntity, BuildingType, JobType, MapId } from '../types/game.types';
 import { isFounded, isVillageCenter } from './buildingsConfig';
 import { populationCap } from './housing';
+import { GRID_HEIGHT, GRID_WIDTH, MAPS, getInnerRiverSpan } from './maps';
 
-/** The guided 4-Act path (29 Quests) teaching the complete Game Loop from Day 1 to Boss Victory. */
+/** The guided 4-Act path teaching the complete Game Loop from Day 1 to Boss Victory. */
 export interface Quest {
   id: string;
   title: string;
@@ -12,6 +13,69 @@ export interface Quest {
   progress: (s: GameState) => number;
   /** Buildings that appear in the build panel once this quest is reached. */
   unlocks?: BuildingType[];
+  /** Only active on maps with an inner dividing river (e.g. twin_banks). */
+  requiresInnerRiver?: boolean;
+}
+
+/**
+ * True when a 4-connected chain of bridge tiles spans all the way across the inner
+ * dividing river from the West bank (Map 1) to the East bank (Map 2).
+ * Always returns true on maps without an inner river.
+ */
+export function hasBridgeAcrossRiver(
+  mapId: MapId,
+  buildings: BuildingEntity[],
+  includePlanned = false
+): boolean {
+  if (!MAPS[mapId]?.hasInnerRiver) return true;
+  const bridges = buildings.filter(
+    (b) => b.type === 'bridge' && (includePlanned || b.isConstructed)
+  );
+  if (bridges.length === 0) return false;
+
+  const byKey = new Map<string, [number, number]>();
+  for (const b of bridges) {
+    byKey.set(`${b.gridX},${b.gridZ}`, [b.gridX, b.gridZ]);
+  }
+
+  const visited = new Set<string>();
+  const dirs: ReadonlyArray<[number, number]> = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  for (const [startKey, startPos] of byKey) {
+    if (visited.has(startKey)) continue;
+    let touchesWest = false;
+    let touchesEast = false;
+    const stack: Array<[number, number]> = [startPos];
+    visited.add(startKey);
+
+    while (stack.length > 0) {
+      const [gx, gz] = stack.pop()!;
+      for (const [dx, dz] of dirs) {
+        const nx = gx + dx;
+        const nz = gz + dz;
+        if (nx < 0 || nz < 0 || nx >= GRID_WIDTH || nz >= GRID_HEIGHT) continue;
+        const nKey = `${nx},${nz}`;
+        if (byKey.has(nKey)) {
+          if (!visited.has(nKey)) {
+            visited.add(nKey);
+            stack.push([nx, nz]);
+          }
+        } else {
+          const [minX, maxX] = getInnerRiverSpan(nz);
+          if (nx < minX) touchesWest = true;
+          else if (nx > maxX) touchesEast = true;
+        }
+      }
+      if (touchesWest && touchesEast) return true;
+    }
+  }
+
+  return false;
 }
 
 const built = (s: GameState, type: BuildingType) =>
@@ -147,6 +211,15 @@ export const QUESTS: Quest[] = [
     hint: 'ໄມ້ 30, ຫີນ 10. ຊາວບ້ານທີ່ບາດເຈັບຈະຍ່າງມາໂຮງຢາເພື່ອໃຫ້ໝໍຢາປິ່ນປົວດ້ວຍ 🌿 ສະໝຸນໄພ',
     goal: 1,
     progress: (s) => hired(s, 'healer'),
+  },
+  {
+    id: 'bridge',
+    requiresInnerRiver: true,
+    unlocks: ['bridge'],
+    title: 'ສ້າງຂົວຂ້າມແມ່ນ້ຳໄປອີກຝັ່ງ',
+    hint: 'ໄມ້ 6/ຊ່ອງ. ວາງຂົວຕິດແຄມຝັ່ງແລ້ວຕໍ່ກັນຂ້າມແມ່ນ້ຳໄປຝັ່ງຂວາ ເພື່ອຂ້າມໄປສ້າງເໝືອງແຮ່',
+    goal: 1,
+    progress: (s) => yes(hasBridgeAcrossRiver(s.mapId, s.buildings)),
   },
   {
     id: 'miner',
@@ -296,8 +369,15 @@ export const QUESTS: Quest[] = [
   },
 ];
 
+/** Quests applicable to the given map (skips river-bridge quest on maps without an inner river). */
+export const questsForMap = (mapId: MapId = 'twin_banks'): Quest[] => {
+  const hasRiver = MAPS[mapId]?.hasInnerRiver ?? false;
+  return QUESTS.filter((q) => !q.requiresInnerRiver || hasRiver);
+};
+
 /** The first quest not yet completed, or undefined when all are done. */
-export const currentQuest = (done: string[]) => QUESTS.find((q) => !done.includes(q.id));
+export const currentQuest = (done: string[], mapId: MapId = 'twin_banks') =>
+  questsForMap(mapId).find((q) => !done.includes(q.id));
 
 /**
  * Buildings the player may choose: those of every quest reached so far, plus any
@@ -306,9 +386,11 @@ export const currentQuest = (done: string[]) => QUESTS.find((q) => !done.include
 export const isUnlocked = (
   type: BuildingType,
   done: string[],
-  owned: BuildingType[]
+  owned: BuildingType[],
+  mapId: MapId = 'twin_banks'
 ): boolean => {
-  const current = currentQuest(done);
+  const list = questsForMap(mapId);
+  const current = list.find((q) => !done.includes(q.id));
   if (!current || owned.includes(type)) return true;
-  return QUESTS.slice(0, QUESTS.indexOf(current) + 1).some((q) => q.unlocks?.includes(type));
+  return list.slice(0, list.indexOf(current) + 1).some((q) => q.unlocks?.includes(type));
 };

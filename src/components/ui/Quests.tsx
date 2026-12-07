@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { ChevronDown, ChevronUp, ScrollText, X } from 'lucide-react';
 import { pausesTime } from '../../data/guide';
-import { currentQuest, Quest, QUESTS } from '../../data/quests';
+import { currentQuest, Quest, questsForMap } from '../../data/quests';
 import { GuideDirector } from './GuideDirector';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -17,7 +17,7 @@ const useQuestTracking = () => {
     let announce = false;
     const check = () => {
       const state = useGameStore.getState();
-      const newly = QUESTS.filter(
+      const newly = questsForMap(state.mapId).filter(
         (q) => !state.questsDone.includes(q.id) && q.progress(state) >= q.goal
       );
       if (newly.length > 0) {
@@ -50,6 +50,7 @@ const Progress: React.FC<{ quest: Quest }> = ({ quest }) => {
 /** The next thing to do, always on screen so a new player is never lost. */
 const QuestTracker: React.FC = () => {
   const done = useGameStore((s) => s.questsDone);
+  const mapId = useGameStore((s) => s.mapId);
   const paused = useGameStore((s) => s.gameSpeed === 0);
   const toggleQuests = useUIStore((s) => s.toggleQuests);
   const guide = useUIStore((s) => s.guide);
@@ -73,7 +74,9 @@ const QuestTracker: React.FC = () => {
           s.selectedEnemyId !== null ||
           s.selectedNatureId !== null))
   );
-  const quest = currentQuest(done);
+  const activeQuests = questsForMap(mapId);
+  const doneCount = activeQuests.filter((q) => done.includes(q.id)).length;
+  const quest = currentQuest(done, mapId);
   if (!quest || hidden) return null;
 
   const steps = guide?.questId === quest.id ? guide : null;
@@ -86,7 +89,7 @@ const QuestTracker: React.FC = () => {
       <button
         type="button"
         onClick={toggleCollapsed}
-        aria-label={`ສະແດງພາລະກິດ (${done.length + 1}/${QUESTS.length})`}
+        aria-label={`ສະແດງພາລະກິດ (${doneCount + 1}/${activeQuests.length})`}
         title="ສະແດງພາລະກິດ"
         className={
           isCompact
@@ -96,7 +99,7 @@ const QuestTracker: React.FC = () => {
       >
         <ScrollText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
         <span className="font-semibold tabular-nums">
-          {done.length + 1}/{QUESTS.length}
+          {doneCount + 1}/{activeQuests.length}
         </span>
         <ChevronDown className="w-3.5 h-3.5 text-slate-300 shrink-0" />
       </button>
@@ -115,7 +118,7 @@ const QuestTracker: React.FC = () => {
       <div className="flex items-start gap-1.5">
         <button onClick={toggleQuests} className="flex-1 min-w-0 text-left cursor-pointer">
           <span className="block text-xs text-amber-300">
-            ພາລະກິດ {done.length + 1}/{QUESTS.length}
+            ພາລະກິດ {doneCount + 1}/{activeQuests.length}
             {guided && paused && ' • ⏸ ເວລາຢຸດລໍທ່ານ'}
           </span>
           <span className="block text-sm font-semibold">
@@ -184,9 +187,12 @@ const QuestPanel: React.FC = () => {
   const open = useUIStore((s) => s.isQuestOpen);
   const toggleQuests = useUIStore((s) => s.toggleQuests);
   const done = useGameStore((s) => s.questsDone);
+  const mapId = useGameStore((s) => s.mapId);
   const drawerClass = useDrawerClass();
   if (!open) return null;
-  const current = currentQuest(done);
+  const activeQuests = questsForMap(mapId);
+  const doneCount = activeQuests.filter((q) => done.includes(q.id)).length;
+  const current = currentQuest(done, mapId);
 
   return (
     <aside
@@ -196,7 +202,7 @@ const QuestPanel: React.FC = () => {
       <header className="flex items-center justify-between px-3 py-2 border-b-2 border-white/60">
         <ScrollText className="w-5 h-5" />
         <h2 className="text-lg font-light">
-          ພາລະກິດ {done.length}/{QUESTS.length}
+          ພາລະກິດ {doneCount}/{activeQuests.length}
         </h2>
         <button
           onClick={toggleQuests}
@@ -213,7 +219,8 @@ const QuestPanel: React.FC = () => {
 
       {/* Finished quests drop off; the numbers keep their place in the whole path */}
       <ol className="overflow-y-auto p-2 space-y-1.5">
-        {QUESTS.map((q, i) => ({ q, i }))
+        {activeQuests
+          .map((q, i) => ({ q, i }))
           .filter(({ q }) => !done.includes(q.id))
           .map(({ q, i }) => {
           const active = q.id === current?.id;

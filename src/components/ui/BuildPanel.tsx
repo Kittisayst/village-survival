@@ -11,6 +11,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { costEntries } from '../../utils/cost';
 import { materialsFor } from '../../data/construction';
 import { currentQuest, isUnlocked } from '../../data/quests';
+import { MAPS } from '../../data/maps';
 import { BuildingThumb } from './BuildingThumb';
 import { useDrawerClass } from './panelStyles';
 import { useMobileLayout } from '../../hooks/useMobile';
@@ -38,6 +39,7 @@ export const BuildPanel: React.FC = () => {
   const buildings = useGameStore((s) => s.buildings);
   const stone = useGameStore((s) => s.resources.stone);
   const questsDone = useGameStore((s) => s.questsDone);
+  const mapId = useGameStore((s) => s.mapId);
   const target = useUIStore((s) => s.guide?.target);
   const drawerClass = useDrawerClass();
   const { isLandscapeShort } = useMobileLayout();
@@ -52,14 +54,17 @@ export const BuildPanel: React.FC = () => {
   // Out of the way while the player opens another drawer or chooses a spot
   if (hasOtherDrawerOpen || isQuestOpen || selectedBuildType) return null;
 
+  const hasInnerRiver = MAPS[mapId]?.hasInnerRiver ?? false;
   const buildable = BUILDING_LIST.filter((b) =>
-    founded ? b.type !== 'town_hall' && b.type !== 'campfire' : b.type === 'campfire'
+    founded
+      ? b.type !== 'town_hall' && b.type !== 'campfire' && (hasInnerRiver || b.type !== 'bridge')
+      : b.type === 'campfire'
   );
   // Buildings open one quest at a time, with the one being asked for on top
-  const wanted = founded ? currentQuest(questsDone)?.unlocks ?? [] : [];
+  const wanted = founded ? currentQuest(questsDone, mapId)?.unlocks ?? [] : [];
   const owns = buildings.map((b) => b.type);
   const options = buildable
-    .filter((b) => !founded || isUnlocked(b.type, questsDone, owns))
+    .filter((b) => !founded || isUnlocked(b.type, questsDone, owns, mapId))
     .sort((a, b) => Number(wanted.includes(b.type)) - Number(wanted.includes(a.type)));
   const locked = buildable.length - options.length;
 

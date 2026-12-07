@@ -1,4 +1,12 @@
-import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -202,15 +210,19 @@ interface FallingTreeItem {
   thudded: boolean;
 }
 
-const FALL_DURATION = 1.65;
+const FALL_TIP_END = 0.85;
+const FALL_BOUNCE_END = 1.1;
+const FALL_FADE_START = 4.3;
+const FALL_DURATION = 5.0;
 
-/** Single falling tree with gravity-accelerated tip, impact bounce, brief rest & fade-out. */
+/** Single falling tree: gravity tip, impact bounce, rests on the ground, then sinks & disappears at 5s. */
 const FallingTreeMesh: React.FC<{
   item: FallingTreeItem;
   season: Season;
   onDone: (id: string) => void;
-}> = ({ item, season, onDone }) => {
+}> = React.memo(({ item, season, onDone }) => {
   const pivotRef = useRef<THREE.Group>(null);
+  const stumpRef = useRef<THREE.Group>(null);
   const treeClone = useModelClone(MODELS[item.modelKey], SEASON_TINTS[season]);
   const stumpClone = useModelClone(FOREST_PROP_MODELS.tree_stump, SEASON_TINTS[season]);
   const doneRef = useRef(false);
@@ -219,33 +231,43 @@ const FallingTreeMesh: React.FC<{
     if (!pivotRef.current || doneRef.current) return;
     const speed = useGameStore.getState().gameSpeed;
     if (speed === 0) return;
-    item.elapsed += Math.min(delta, 0.08) * Math.max(1, speed * 0.75);
+    item.elapsed += Math.min(delta, 0.08);
     const t = item.elapsed;
 
-    if (t < 0.62) {
+    if (t < FALL_TIP_END) {
       // Accelerating gravity fall from 0 -> ~88 deg
-      const p = t / 0.62;
+      const p = t / FALL_TIP_END;
       const tilt = p * p * (Math.PI * 0.49);
       pivotRef.current.rotation.x = tilt;
       pivotRef.current.position.y = 0;
       pivotRef.current.scale.setScalar(item.scale);
-    } else if (t < 0.80) {
+    } else if (t < FALL_BOUNCE_END) {
       // Impact thud + subtle bounce on forest floor
       if (!item.thudded) {
         item.thudded = true;
         playSfx('place');
       }
-      const p = (t - 0.62) / 0.18;
-      const bounce = Math.sin(p * Math.PI) * 0.10;
+      const p = (t - FALL_TIP_END) / (FALL_BOUNCE_END - FALL_TIP_END);
+      const bounce = Math.sin(p * Math.PI) * 0.09;
       pivotRef.current.rotation.x = Math.PI * 0.49 - bounce;
-    } else if (t < 1.25) {
+      pivotRef.current.position.y = 0;
+      pivotRef.current.scale.setScalar(item.scale);
+    } else if (t < FALL_FADE_START) {
+      // Rest visibly on the forest floor until near 5 seconds
       pivotRef.current.rotation.x = Math.PI * 0.49;
+      pivotRef.current.position.y = 0;
+      pivotRef.current.scale.setScalar(item.scale);
     } else if (t < FALL_DURATION) {
-      // Smoothly sink into ground
-      const p = (t - 1.25) / (FALL_DURATION - 1.25);
+      // Smoothly sink and shrink away (trunk + freshly cut stump) over the final 0.7s
+      const p = (t - FALL_FADE_START) / (FALL_DURATION - FALL_FADE_START);
+      const ease = p * p;
       pivotRef.current.rotation.x = Math.PI * 0.49;
-      pivotRef.current.position.y = -p * 0.55;
-      pivotRef.current.scale.setScalar(item.scale * Math.max(0.01, 1 - p * 0.65));
+      pivotRef.current.position.y = -ease * 0.65;
+      pivotRef.current.scale.setScalar(item.scale * Math.max(0.01, 1 - ease * 0.92));
+      if (stumpRef.current) {
+        stumpRef.current.position.y = -ease * 0.25;
+        stumpRef.current.scale.setScalar(item.scale * 0.85 * Math.max(0.01, 1 - ease * 0.95));
+      }
     } else {
       doneRef.current = true;
       onDone(item.id);
@@ -257,11 +279,13 @@ const FallingTreeMesh: React.FC<{
       <group ref={pivotRef} scale={item.scale}>
         <primitive object={treeClone} rotation={[0, item.rotation - item.fallDir, 0]} />
       </group>
-      {/* Brief freshly cut stump at the base while the trunk falls */}
-      <primitive object={stumpClone} scale={item.scale * 0.85} />
+      {/* Freshly cut stump at the base while the fallen trunk rests */}
+      <group ref={stumpRef} scale={item.scale * 0.85}>
+        <primitive object={stumpClone} />
+      </group>
     </group>
   );
-};
+});
 
 interface PropSpot {
   x: number;
@@ -471,8 +495,14 @@ export const NatureLayer: React.FC = () => {
         };
       });
       setFallingTrees((prev) => [...prev, ...spawned]);
+    } else if (removed.length > 6) {
+      setFallingTrees([]);
     }
   }, [natureNodes]);
+
+  const handleFallDone = useCallback((id: string) => {
+    setFallingTrees((prev) => prev.filter((f) => f.id !== id));
+  }, []);
 
   const groups = useMemo(() => {
     const byModel = new Map<ModelKey, NatureNodeEntity[]>(MODEL_KEYS.map((k) => [k, []]));
@@ -505,7 +535,7 @@ export const NatureLayer: React.FC = () => {
             key={item.id}
             item={item}
             season={season}
-            onDone={(id) => setFallingTrees((prev) => prev.filter((f) => f.id !== id))}
+            onDone={handleFallDone}
           />
         ))}
       </Suspense>

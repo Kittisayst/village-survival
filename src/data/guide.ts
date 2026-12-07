@@ -3,7 +3,7 @@ import { BuildingEntity, BuildingType, EquipmentId, JobType } from '../types/gam
 import { BUILDINGS_CONFIG, isVillageCenter } from './buildingsConfig';
 import { isIndoors, populationCap } from './housing';
 import { JOBS_CONFIG } from './jobsConfig';
-import { QUESTS } from './quests';
+import { hasBridgeAcrossRiver, QUESTS, questsForMap } from './quests';
 import { availableFor } from './workplaces';
 
 /*
@@ -228,6 +228,27 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   workshop: (s, ui) => buildThenHire('workshop', 'builder', s, ui),
   woodcutter: (s, ui) => buildThenHire('woodcutter', 'lumberjack', s, ui),
   apothecary: (s, ui) => buildThenHire('apothecary', 'healer', s, ui),
+  bridge: (s, ui) => {
+    const steps = [
+      'ກົດປຸ່ມ "ສ້າງ" ລຸ່ມຈໍ',
+      'ເລືອກ "ຂົວ" ໃນແຜງສ້າງ',
+      'ວາງຂົວຕິດແຄມຝັ່ງແລ້ວຕໍ່ກັນຂ້າມແມ່ນ້ຳໄປຝັ່ງຂວາ',
+      'ລໍຖ້າຊາວບ້ານຂົນໄມ້ ແລະ ສ້າງຂົວຈົນເຊື່ອມອີກຝັ່ງ',
+    ];
+    const at = (current: number, target: string | null, action = true): Part => ({
+      steps,
+      current,
+      target,
+      action,
+      needsAck: false,
+    });
+    if (hasBridgeAcrossRiver(s.mapId, s.buildings, true)) return at(3, null, false);
+    if (ui.selectedBuildType === 'bridge') {
+      return ui.pinnedCell ? at(2, 'confirm') : at(2, null);
+    }
+    if (!ui.isBuildOpen) return at(0, 'build-button');
+    return at(1, 'card:bridge');
+  },
   miner: (s, ui) => buildThenHire('quarry', 'miner', s, ui),
   iron_mine: (s, ui) => buildThenHire('iron_mine', 'miner', s, ui),
   toolsmith: (s, ui) =>
@@ -242,7 +263,7 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
 
 /** The walkthrough for the current quest, or null if it needs none. */
 export const guideFor = (s: GameState, ui: GuideUI): GuideView | null => {
-  const quest = QUESTS.find((q) => !s.questsDone.includes(q.id));
+  const quest = questsForMap(s.mapId).find((q) => !s.questsDone.includes(q.id));
   if (!quest) return null;
   // Already met but not yet ticked off: say nothing for that moment
   if (quest.progress(s) >= quest.goal) return null;
