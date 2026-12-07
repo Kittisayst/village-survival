@@ -172,7 +172,7 @@ export function replenishTrees(season: Season): void {
 
       const id = `tree_${x}_${z}_${Date.now()}_${i}`;
       const scale = 0.75 + Math.random() * 0.6;
-      const woodAmount = Math.round(20 + ((scale - 0.75) / 0.6) * 20);
+      const woodAmount = Math.round(10 + ((scale - 0.75) / 0.6) * 10); // 10..20 wood by tree size
       gridManager.occupyRect(x, z, 1, 1, 'tree', id, false);
       added.push({
         id,

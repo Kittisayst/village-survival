@@ -69,7 +69,7 @@ export function storageUpgradeHint(resource: ResourceType): string {
     case 'food':
       return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງໝູ່ບ້ານ ຫຼື ສ້າງ/ອັບເກດ ໄຮ່ນາ, ໂຮງເກັບຂອງປ່າ, ໂຮງລ່າສັດ (+40/+80)';
     case 'firewood':
-      return 'ເພີ່ມຄວາມຈຸ: ສ້າງ/ອັບເກດ ໂຮງຕັດຟືນ (+40/+80)';
+      return 'ເພີ່ມຄວາມຈຸ: ສ້າງ/ອັບເກດ ໂຮງຕັດຟືນ (+60/+120)';
     case 'hide':
       return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງໝູ່ບ້ານ, ໂຮງລ່າສັດ ຫຼື ໂຮງຫຍິບ';
     case 'herb':

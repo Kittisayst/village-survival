@@ -45,6 +45,7 @@ export type JobType =
   | 'lumberjack'
   | 'farmer'
   | 'miner'
+  | 'mine_hauler'
   | 'forager'
   | 'hunter'
   | 'guard'
@@ -187,6 +188,8 @@ export interface BuildingEntity {
   hallProgress?: number; // Campfire only: set while it is being built into the Town Hall
   /** Items queued to be crafted at this workshop (tailor / toolsmith). */
   craftQueue?: Partial<Record<EquipmentId, number>>;
+  /** Mined ore piled at this quarry / iron_mine / coal_mine awaiting a mine_hauler. */
+  oreStock?: number;
 }
 
 export interface NatureNodeEntity {
@@ -247,7 +250,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass' | 'heal';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass' | 'heal' | 'collect_ore' | 'deposit_mine';
   // Set while fetching or carrying materials for a building site
   haulSiteId?: string;
   haulResource?: ResourceType;

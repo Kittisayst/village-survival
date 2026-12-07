@@ -12,6 +12,7 @@ export const VillagerPortrait: React.FC<{
   const color = JOBS_CONFIG[job].color;
   const dims = size === 'md' ? 'w-14 h-14 rounded-xl' : 'w-11 h-11 rounded-lg';
   const suffix = gender ? (gender === 'female' ? '_f' : '_m') : '';
+  const portraitJob = job === 'mine_hauler' ? 'laborer' : job;
 
   return (
     <span
@@ -19,7 +20,7 @@ export const VillagerPortrait: React.FC<{
       style={{ borderColor: `${color}99` }}
     >
       <img
-        src={`${import.meta.env.BASE_URL}images/portraits/${job}${suffix}.png`}
+        src={`${import.meta.env.BASE_URL}images/portraits/${portraitJob}${suffix}.png`}
         alt={JOBS_CONFIG[job].nameLao}
         className="w-full h-full object-cover"
       />

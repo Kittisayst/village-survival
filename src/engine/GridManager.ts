@@ -710,7 +710,7 @@ export class GridManager {
         if (r < forestDensity) {
           const id = `tree_${x}_${z}`;
           const scale = 0.75 + rand() * 0.6; // 0.75 (small) .. 1.35 (large)
-          const woodAmount = Math.round(20 + ((scale - 0.75) / 0.6) * 20); // 20..40 wood by tree size
+          const woodAmount = Math.round(10 + ((scale - 0.75) / 0.6) * 10); // 10..20 wood by tree size
           nodes.push({
             id,
             type: 'tree',

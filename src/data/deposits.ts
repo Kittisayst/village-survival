@@ -1,5 +1,23 @@
 import { BuildingEntity, BuildingType, NatureNodeEntity } from '../types/game.types';
 
+export type MineBuildingType = 'quarry' | 'iron_mine' | 'coal_mine';
+
+export const isMineBuilding = (type: BuildingType): type is MineBuildingType =>
+  type === 'quarry' || type === 'iron_mine' || type === 'coal_mine';
+
+/** Mineral resource stored in each mine's local ore stockpile. */
+export const MINE_RESOURCE: Record<MineBuildingType, 'stone' | 'iron' | 'coal'> = {
+  quarry: 'stone',
+  iron_mine: 'iron',
+  coal_mine: 'coal',
+};
+
+/** Max ore that miners can pile up at the mine before a mine_hauler must haul it away. */
+const MINE_STOCK_CAP = [40, 80];
+
+export const mineStockCapacity = (building: BuildingEntity): number =>
+  MINE_STOCK_CAP[building.level - 1] ?? MINE_STOCK_CAP[0];
+
 /** Max distance (in grid tiles between centers) a mining building can be placed from its deposit. */
 export const MINING_PROXIMITY_RADIUS = 5;
 

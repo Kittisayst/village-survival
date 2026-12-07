@@ -56,6 +56,7 @@ import { computeMaxHp, rollVillagerStats } from '../data/villagerStats';
 import {
   depositNameLao,
   isNearMatchingDeposit,
+  mineStockCapacity,
   MINING_PROXIMITY_RADIUS,
   REQUIRED_DEPOSIT_FOR_BUILDING,
 } from '../data/deposits';
@@ -133,6 +134,8 @@ export interface GameState {
   ) => { resource: ResourceType; extracted: number } | null;
   depositResource: (resource: ResourceType, amount: number) => void;
   consumeResource: (resource: ResourceType, amount: number) => number;
+  depositMineStock: (buildingId: string, amount: number) => number;
+  takeMineStock: (buildingId: string, amount: number) => number;
   markNaturePriority: (nodeId: string) => void;
   setVillagerJob: (villagerId: string, job: JobType) => { ok: boolean; reason?: string };
   assignWorker: (
@@ -810,6 +813,41 @@ export const useGameStore = create<GameState>((set, get) => ({
           ...state.resources,
           [resource]: available - taken,
         },
+      });
+    }
+    return taken;
+  },
+
+  depositMineStock: (buildingId, amount) => {
+    if (amount <= 0) return 0;
+    const state = get();
+    const b = state.buildings.find((item) => item.id === buildingId && item.isConstructed);
+    if (!b) return 0;
+    const current = b.oreStock ?? 0;
+    const cap = mineStockCapacity(b);
+    const added = Math.max(0, Math.min(amount, cap - current));
+    if (added > 0) {
+      set({
+        buildings: state.buildings.map((item) =>
+          item.id === buildingId ? { ...item, oreStock: current + added } : item
+        ),
+      });
+    }
+    return added;
+  },
+
+  takeMineStock: (buildingId, amount) => {
+    if (amount <= 0) return 0;
+    const state = get();
+    const b = state.buildings.find((item) => item.id === buildingId && item.isConstructed);
+    if (!b) return 0;
+    const current = b.oreStock ?? 0;
+    const taken = Math.min(current, amount);
+    if (taken > 0) {
+      set({
+        buildings: state.buildings.map((item) =>
+          item.id === buildingId ? { ...item, oreStock: current - taken } : item
+        ),
       });
     }
     return taken;

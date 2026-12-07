@@ -35,6 +35,7 @@ import {
 import { JOBS_CONFIG } from '../../data/jobsConfig';
 import { homeCapacity, homeOf, needsHouse, residentsOf } from '../../data/housing';
 import { availableFor, workersAt, workplaceSlots } from '../../data/workplaces';
+import { isMineBuilding, MINE_RESOURCE, mineStockCapacity } from '../../data/deposits';
 import {
   isWellSuitedForJob,
   jobAffinityScore,
@@ -565,6 +566,44 @@ const CraftQueueSection: React.FC<{ building: BuildingEntity }> = ({ building })
   );
 };
 
+const MineStockCard: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+  const villagers = useGameStore((s) => s.villagers);
+  if (!isMineBuilding(building.type)) return null;
+  const stock = building.oreStock ?? 0;
+  const cap = mineStockCapacity(building);
+  const pct = Math.min(100, Math.round((stock / cap) * 100));
+  const res = MINE_RESOURCE[building.type];
+  const label =
+    res === 'stone'
+      ? '🪨 ກອງຫີນທີ່ເໝືອງ'
+      : res === 'iron'
+      ? '⚔️ ກອງແຮ່ເຫຼັກທີ່ເໝືອງ'
+      : '⬛ ກອງຖ່ານຫີນທີ່ເໝືອງ';
+  const haulers = workersAt(villagers, building.id, 'mine_hauler').length;
+
+  return (
+    <div className="rounded-xl bg-white/[0.07] border border-white/15 px-3 py-2 space-y-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-slate-100">{label}</span>
+        <span className={`font-bold tabular-nums ${stock >= cap ? 'text-amber-300' : 'text-sky-300'}`}>
+          {stock} / {cap}
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+        <div
+          className={`h-full transition-all ${stock >= cap ? 'bg-amber-400' : 'bg-sky-400'}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      {haulers === 0 && (
+        <p className="text-[11px] text-amber-200 leading-snug">
+          💡 ຈ້າງ <strong>ຄົນເກັບແຮ່</strong> ເພື່ອຂົນແຮ່ຈາກກອງນີ້ໄປສົ່ງສາງເກັບເຄື່ອງ
+        </p>
+      )}
+    </div>
+  );
+};
+
 const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const villagers = useGameStore((s) => s.villagers);
   const buildings = useGameStore((s) => s.buildings);
@@ -601,6 +640,7 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
       {(building.type === 'tailor' || building.type === 'toolsmith') && (
         <CraftQueueSection building={building} />
       )}
+      {isMineBuilding(building.type) && <MineStockCard building={building} />}
       <p className="text-xs text-slate-300">ແຮງງານວ່າງ: {idle} ຄົນ</p>
       {jobs.map(({ job, slots }) => {
         const config = JOBS_CONFIG[job];

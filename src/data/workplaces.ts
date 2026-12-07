@@ -5,9 +5,18 @@ export const WORKPLACES: Partial<Record<BuildingType, { job: JobType; slots: num
   campfire: [{ job: 'guard', slots: [5] }],
   town_hall: [{ job: 'guard', slots: [5, 5, 5] }],
   workshop: [{ job: 'builder', slots: [2, 3] }],
-  quarry: [{ job: 'miner', slots: [2, 3] }],
-  iron_mine: [{ job: 'miner', slots: [2, 3] }],
-  coal_mine: [{ job: 'miner', slots: [2, 3] }],
+  quarry: [
+    { job: 'miner', slots: [2, 3] },
+    { job: 'mine_hauler', slots: [1, 2] },
+  ],
+  iron_mine: [
+    { job: 'miner', slots: [2, 3] },
+    { job: 'mine_hauler', slots: [1, 2] },
+  ],
+  coal_mine: [
+    { job: 'miner', slots: [2, 3] },
+    { job: 'mine_hauler', slots: [1, 2] },
+  ],
   apothecary: [{ job: 'healer', slots: [1, 2] }],
   tailor: [{ job: 'tailor', slots: [1, 2] }],
   toolsmith: [{ job: 'toolsmith', slots: [1, 2] }],

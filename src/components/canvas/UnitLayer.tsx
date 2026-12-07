@@ -406,7 +406,7 @@ const VillagerMesh: React.FC<{
         ? 'chop'
         : villager.job === 'farmer'
         ? 'farm'
-        : villager.job === 'forager'
+        : villager.job === 'forager' || villager.job === 'mine_hauler'
         ? 'forage'
         : villager.job === 'tailor'
         ? 'sew'

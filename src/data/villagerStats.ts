@@ -149,7 +149,13 @@ export const primaryStatForJob = (job: JobType): 'str' | 'agi' | 'int' => {
   ) {
     return 'str';
   }
-  if (job === 'hunter' || job === 'archer' || job === 'forager' || job === 'farmer') {
+  if (
+    job === 'hunter' ||
+    job === 'archer' ||
+    job === 'forager' ||
+    job === 'farmer' ||
+    job === 'mine_hauler'
+  ) {
     return 'agi';
   }
   return 'int';
@@ -192,7 +198,10 @@ export const traitDamageMultiplier = (v: VillagerEntity): number => {
 };
 
 export const traitYieldMultiplier = (v: VillagerEntity): number =>
-  v.trait === 'brawny' && (v.job === 'miner' || v.job === 'lumberjack') ? 1.2 : 1;
+  v.trait === 'brawny' &&
+  (v.job === 'miner' || v.job === 'mine_hauler' || v.job === 'lumberjack')
+    ? 1.2
+    : 1;
 
 export const agiMoveMultiplier = (v: VillagerEntity): number =>
   1 + v.agi * 0.04 + (v.trait === 'swift' ? 0.15 : 0);
@@ -220,6 +229,7 @@ const PREFERRED_TRAITS: Partial<Record<JobType, VillagerTrait[]>> = {
   archer: ['keen', 'swift'],
   hunter: ['keen', 'swift', 'hardy'],
   miner: ['brawny', 'hardy', 'diligent'],
+  mine_hauler: ['swift', 'brawny', 'diligent'],
   lumberjack: ['brawny', 'hardy', 'diligent'],
   builder: ['crafty', 'diligent'],
   tailor: ['crafty', 'diligent', 'clever'],

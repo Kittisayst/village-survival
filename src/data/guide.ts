@@ -131,6 +131,20 @@ const newcomer = (s: GameState): Part => {
 
 const ofType = (type: BuildingType) => (b: BuildingEntity) => b.type === type;
 
+/** A mine needs both a miner (digger) and a mine_hauler (collector). */
+const buildThenStaffMine = (
+  type: 'quarry' | 'iron_mine' | 'coal_mine',
+  s: GameState,
+  ui: GuideUI
+): Part => {
+  const b = s.buildings.find(ofType(type));
+  if (!b) return build(type, s, ui);
+  const name = BUILDINGS_CONFIG[type].nameLao;
+  const hasMiner = s.villagers.some((v) => v.job === 'miner' && v.workplaceId === b.id);
+  if (!hasMiner) return hire('miner', ofType(type), name, s, ui);
+  return hire('mine_hauler', ofType(type), name, s, ui);
+};
+
 /** A workplace is only useful once somebody works there. */
 const buildThenHire = (type: BuildingType, job: JobType, s: GameState, ui: GuideUI): Part =>
   s.buildings.some(ofType(type))
@@ -249,8 +263,8 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
     if (!ui.isBuildOpen) return at(0, 'build-button');
     return at(1, 'card:bridge');
   },
-  miner: (s, ui) => buildThenHire('quarry', 'miner', s, ui),
-  iron_mine: (s, ui) => buildThenHire('iron_mine', 'miner', s, ui),
+  miner: (s, ui) => buildThenStaffMine('quarry', s, ui),
+  iron_mine: (s, ui) => buildThenStaffMine('iron_mine', s, ui),
   toolsmith: (s, ui) =>
     s.villagers.some((v) => v.job === 'toolsmith')
       ? wait('ກົດໃສ່ໂຮງສ້າງເຄື່ອງມື ແລ້ວກົດສັ່ງຜະລິດ (+1) ອຸປະກອນ', false)
@@ -258,7 +272,7 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   barracks: (s, ui) => buildThenHire('barracks', 'soldier', s, ui),
   tower: (s, ui) => build('watchtower', s, ui),
   farm: (s, ui) => buildThenHire('farm', 'farmer', s, ui),
-  coal_mine: (s, ui) => buildThenHire('coal_mine', 'miner', s, ui),
+  coal_mine: (s, ui) => buildThenStaffMine('coal_mine', s, ui),
 };
 
 /** The walkthrough for the current quest, or null if it needs none. */

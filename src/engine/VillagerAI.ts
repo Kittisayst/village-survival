@@ -20,7 +20,12 @@ import {
   SKINNING_SECONDS,
 } from '../data/hides';
 import { employerOf } from '../data/workplaces';
-import { depositsNearWorkplace } from '../data/deposits';
+import {
+  depositsNearWorkplace,
+  isMineBuilding,
+  MINE_RESOURCE,
+  mineStockCapacity,
+} from '../data/deposits';
 import {
   BUILDINGS_CONFIG,
   isActiveSite,
@@ -338,7 +343,17 @@ export class VillagerAIManager {
         v.workTimer = 0;
 
         if (v.carryingAmount > 0 && v.carryingResource) {
-          this.sendToTownHall(v);
+          const mine =
+            v.job === 'miner'
+              ? state.buildings.find(
+                  (b) => b.id === v.workplaceId && b.isConstructed && isMineBuilding(b.type)
+                )
+              : undefined;
+          if (mine && (mine.oreStock ?? 0) < mineStockCapacity(mine)) {
+            this.sendToMineStockpile(v, mine);
+          } else {
+            this.sendToTownHall(v);
+          }
           return;
         }
         // Only some jobs keep a pouch; anyone else hands it in first
@@ -408,6 +423,16 @@ export class VillagerAIManager {
       case 'RETURN_TO_STORAGE': {
         const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
         if (arrived) {
+          if (v.targetType === 'deposit_mine' && v.targetEntityId) {
+            const added = useGameStore.getState().depositMineStock(v.targetEntityId, v.carryingAmount);
+            if (added < v.carryingAmount && v.carryingResource) {
+              useGameStore.getState().depositResource(v.carryingResource, v.carryingAmount - added);
+            }
+            v.carryingResource = undefined;
+            v.carryingAmount = 0;
+            this.resetToIdle(v, '⛏️ ກອງແຮ່ໄວ້ທີ່ເໝືອງແລ້ວ');
+            break;
+          }
           if (v.targetType === 'deliver') {
             this.deliver(v);
             break;
@@ -1071,7 +1096,7 @@ export class VillagerAIManager {
       }
     }
 
-    // 4. Miner: works at the nearby deposit matching their workplace (Quarry → stone, Iron Mine → iron)
+    // 4. Miner (ຄົນຂຸດແຮ່): digs at the nearby deposit and piles ore at the mine for collectors
     if (v.job === 'miner') {
       const mCap = mineralCapacity(state.buildings);
       if (mCap <= 0) {
@@ -1079,51 +1104,32 @@ export class VillagerAIManager {
         return;
       }
 
-      if (workplace?.type === 'quarry') {
-        if (state.resources.stone >= mCap) {
-          v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ຫີນ ${mCap})`;
+      if (workplace && isMineBuilding(workplace.type)) {
+        const stockCap = mineStockCapacity(workplace);
+        if ((workplace.oreStock ?? 0) >= stockCap) {
+          v.statusText = `📦 ກອງແຮ່ທີ່${BUILDINGS_CONFIG[workplace.type].nameLao}ເຕັມ (${stockCap}) — ລໍຄົນເກັບ!`;
           return;
         }
+        const depositType =
+          workplace.type === 'quarry'
+            ? 'rock'
+            : workplace.type === 'iron_mine'
+            ? 'iron_ore'
+            : 'coal_ore';
         const nearby = depositsNearWorkplace(workplace, state.natureNodes);
         const pool = nearby.length > 0 ? nearby : state.natureNodes;
-        const deposit = this.findNearestNature(v, pool, ['rock'], workplace);
+        const deposit = this.findNearestNature(v, pool, [depositType], workplace);
         if (deposit) {
-          this.navigateToNature(v, deposit, '⛏️ ກຳລັງໄປຂຸດຫີນຢູ່ແຫຼ່ງຫີນໃຫຍ່');
+          const label =
+            workplace.type === 'quarry'
+              ? '⛏️ ກຳລັງໄປຂຸດຫີນຢູ່ແຫຼ່ງຫີນໃຫຍ່'
+              : workplace.type === 'iron_mine'
+              ? '⛏️ ກຳລັງໄປຂຸດແຮ່ເຫຼັກຢູ່ແຫຼ່ງແຮ່'
+              : '⛏️ ກຳລັງໄປຂຸດຖ່ານຫີນຢູ່ແຫຼ່ງຖ່ານຫີນ';
+          this.navigateToNature(v, deposit, label);
           return;
         }
-        v.statusText = 'ບໍ່ພົບແຫຼ່ງຫີນໃຫຍ່ໃກ້ໂຮງຂຸດ';
-        return;
-      }
-
-      if (workplace?.type === 'iron_mine') {
-        if (state.resources.iron >= mCap) {
-          v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ເຫຼັກ ${mCap})`;
-          return;
-        }
-        const nearby = depositsNearWorkplace(workplace, state.natureNodes);
-        const pool = nearby.length > 0 ? nearby : state.natureNodes;
-        const deposit = this.findNearestNature(v, pool, ['iron_ore'], workplace);
-        if (deposit) {
-          this.navigateToNature(v, deposit, '⛏️ ກຳລັງໄປຂຸດແຮ່ເຫຼັກຢູ່ແຫຼ່ງແຮ່');
-          return;
-        }
-        v.statusText = 'ບໍ່ພົບແຫຼ່ງແຮ່ເຫຼັກໃກ້ເໝືອງ';
-        return;
-      }
-
-      if (workplace?.type === 'coal_mine') {
-        if (state.resources.coal >= mCap) {
-          v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (ຖ່ານຫີນ ${mCap})`;
-          return;
-        }
-        const nearby = depositsNearWorkplace(workplace, state.natureNodes);
-        const pool = nearby.length > 0 ? nearby : state.natureNodes;
-        const deposit = this.findNearestNature(v, pool, ['coal_ore'], workplace);
-        if (deposit) {
-          this.navigateToNature(v, deposit, '⛏️ ກຳລັງໄປຂຸດຖ່ານຫີນຢູ່ແຫຼ່ງຖ່ານຫີນ');
-          return;
-        }
-        v.statusText = 'ບໍ່ພົບແຫຼ່ງຖ່ານຫີນໃກ້ເໝືອງ';
+        v.statusText = `ບໍ່ພົບແຫຼ່ງແຮ່ໃກ້${BUILDINGS_CONFIG[workplace.type].nameLao}`;
         return;
       }
 
@@ -1149,6 +1155,37 @@ export class VillagerAIManager {
         );
         return;
       }
+    }
+
+    // 4a. Mine Collector (ຄົນເກັບແຮ່): collects piled ore from the mine and hauls it to village storage
+    if (v.job === 'mine_hauler') {
+      const mCap = mineralCapacity(state.buildings);
+      if (mCap <= 0) {
+        v.statusText = 'ຕ້ອງມີສາງເກັບເຄື່ອງກ່ອນຈຶ່ງເກັບຫີນ/ແຮ່ໄດ້';
+        return;
+      }
+      if (!workplace || !isMineBuilding(workplace.type)) {
+        v.statusText = 'ລໍຖ້າເໝືອງທີ່ປະຈຳ';
+        return;
+      }
+      const res = MINE_RESOURCE[workplace.type];
+      if (state.resources[res] >= mCap) {
+        v.statusText = `ສາງເກັບເຄື່ອງເຕັມ (${mCap})`;
+        return;
+      }
+      if ((workplace.oreStock ?? 0) > 0) {
+        this.navigateToBuilding(
+          v,
+          workplace,
+          `🧺 ກຳລັງໄປເກັບແຮ່ຢູ່${BUILDINGS_CONFIG[workplace.type].nameLao}`
+        );
+        if (v.state === 'MOVE_TO_TARGET') {
+          v.targetType = 'collect_ore';
+        }
+        return;
+      }
+      v.statusText = `⏳ ລໍຄົນຂຸດກອງແຮ່ຢູ່${BUILDINGS_CONFIG[workplace.type].nameLao}...`;
+      return;
     }
 
     const HERB_STOCK_TARGET = 30;
@@ -1713,6 +1750,30 @@ export class VillagerAIManager {
       this.skin(v);
       return;
     }
+    if (v.targetType === 'collect_ore' && v.targetEntityId) {
+      const mine = state.buildings.find(
+        (b) => b.id === v.targetEntityId && b.isConstructed && isMineBuilding(b.type)
+      );
+      if (!mine || !isMineBuilding(mine.type)) {
+        this.resetToIdle(v, 'ເໝືອງບໍ່ມີຢູ່ແລ້ວ');
+        return;
+      }
+      const res = MINE_RESOURCE[mine.type];
+      const maxLoad = Math.max(
+        1,
+        Math.round(jobCfg.harvestAmount * gatherAmountMultiplier(v) * traitYieldMultiplier(v))
+      );
+      const taken = state.takeMineStock(mine.id, maxLoad);
+      if (taken <= 0) {
+        this.resetToIdle(v, 'ກອງແຮ່ທີ່ເໝືອງໝົດແລ້ວ');
+        return;
+      }
+      v.carryingResource = res;
+      v.carryingAmount = taken;
+      this.sendToTownHall(v);
+      return;
+    }
+
     if (v.targetType === 'sticks') {
       v.carryingResource = 'firewood';
       v.carryingAmount = STICKS_PER_TRIP;
@@ -1839,7 +1900,18 @@ export class VillagerAIManager {
       if (result && result.extracted > 0) {
         v.carryingResource = result.resource;
         v.carryingAmount = result.extracted;
-        this.sendToTownHall(v);
+        // Assigned miners pile freshly dug ore at their mine for mine_haulers to collect
+        const mine =
+          v.job === 'miner'
+            ? state.buildings.find(
+                (b) => b.id === v.workplaceId && b.isConstructed && isMineBuilding(b.type)
+              )
+            : undefined;
+        if (mine) {
+          this.sendToMineStockpile(v, mine);
+        } else {
+          this.sendToTownHall(v);
+        }
         return;
       }
     }
@@ -1995,6 +2067,30 @@ export class VillagerAIManager {
     }
   }
 
+  /** Assigned miners drop freshly dug ore onto their mine's local stockpile. */
+  private sendToMineStockpile(v: VillagerEntity, mine: BuildingEntity): void {
+    const path = gridManager.findPathWorld(
+      v.x,
+      v.z,
+      mine.gridX,
+      mine.gridZ,
+      mine.size[0],
+      mine.size[1]
+    );
+    if (!path) {
+      useGameStore.getState().depositMineStock(mine.id, v.carryingAmount);
+      v.carryingResource = undefined;
+      v.carryingAmount = 0;
+      this.resetToIdle(v, '⛏️ ກອງແຮ່ໄວ້ທີ່ເໝືອງແລ້ວ');
+      return;
+    }
+    v.path = path;
+    v.targetEntityId = mine.id;
+    v.targetType = 'deposit_mine';
+    v.state = 'RETURN_TO_STORAGE';
+    v.statusText = `⛏️ ກຳລັງເອົາແຮ່ໄປກອງທີ່${BUILDINGS_CONFIG[mine.type].nameLao} (+${v.carryingAmount})`;
+  }
+
   private sendToTownHall(v: VillagerEntity): void {
     const state = useGameStore.getState();
     const candidates = state.buildings.filter((b) => {
@@ -2140,6 +2236,11 @@ export class VillagerAIManager {
     if (v.targetType === 'nature' || v.targetType === 'sticks') {
       return state.natureNodes.some((n) => n.id === v.targetEntityId);
     }
+    if (v.targetType === 'collect_ore') {
+      return state.buildings.some(
+        (b) => b.id === v.targetEntityId && b.isConstructed && (b.oreStock ?? 0) > 0
+      );
+    }
     if (v.targetType === 'carcass') {
       return state.carcasses.some((c) => c.id === v.targetEntityId);
     }
@@ -2182,7 +2283,8 @@ export class VillagerAIManager {
     }
     if (v.job === 'hunter' && v.targetType === 'deer') return '🏹 ກຳລັງເລັງກວາງ...';
     if (v.job === 'lumberjack') return 'ກຳລັງຕັດຕົ້ນໄມ້...';
-    if (v.job === 'miner') return 'ກຳລັງຂຸດເຈາະຫີນ/ແຮ່...';
+    if (v.targetType === 'collect_ore') return '🧺 ກຳລັງເກັບແຮ່ໃສ່ກະຕ່າ/ລໍ້...';
+    if (v.job === 'miner') return '⛏️ ກຳລັງຂຸດເຈາະຫີນ/ແຮ່...';
     if (v.job === 'forager') return '🫐 ກຳລັງເກັບຂອງປ່າ...';
     if (v.job === 'farmer') return 'ກຳລັງເກັບກ່ຽວອາຫານ...';
     if (isFighter(v.job)) return '🛡️ ກຳລັງເຝົ້າຍາມ...';

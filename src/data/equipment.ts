@@ -202,6 +202,7 @@ const CART_JOBS = new Set<JobType>([
   'builder',
   'lumberjack',
   'miner',
+  'mine_hauler',
   'farmer',
   'forager',
 ]);

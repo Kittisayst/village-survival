@@ -6,6 +6,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
 import { homeCapacity, needsHouse } from '../../data/housing';
+import { isMineBuilding, mineStockCapacity } from '../../data/deposits';
 import { gridManager } from '../../engine/GridManager';
 import { seasonManager } from '../../engine/SeasonManager';
 import { BuildingEntity, BuildingType, Season } from '../../types/game.types';
@@ -325,6 +326,48 @@ const FarmCropOverlay: React.FC<{ season: Season; day: number; w: number; d: num
   );
 };
 
+/** Visible 3D ore mound piled beside a quarry / iron mine / coal mine awaiting a collector. */
+const MineOrePile: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+  const stock = building.oreStock ?? 0;
+  if (stock <= 0 || !isMineBuilding(building.type)) return null;
+  const fill = Math.min(1, stock / mineStockCapacity(building));
+  const s = 0.55 + fill * 0.65;
+  const color =
+    building.type === 'quarry'
+      ? '#a8a29e'
+      : building.type === 'iron_mine'
+      ? '#38bdf8'
+      : '#1e293b';
+  const accent =
+    building.type === 'quarry'
+      ? '#d6d3d1'
+      : building.type === 'iron_mine'
+      ? '#c2410c'
+      : '#334155';
+  const metalness = building.type === 'iron_mine' ? 0.65 : 0.1;
+
+  return (
+    <group position={[0.72, 0, 0.72]} scale={s}>
+      <mesh position={[0, 0.12, 0]} rotation={[0.2, 0.5, 0.1]} castShadow>
+        <dodecahedronGeometry args={[0.22, 0]} />
+        <meshStandardMaterial color={color} metalness={metalness} roughness={0.65} flatShading />
+      </mesh>
+      {fill >= 0.3 && (
+        <mesh position={[-0.18, 0.09, 0.12]} rotation={[0.6, 0.2, 0.4]} castShadow>
+          <dodecahedronGeometry args={[0.16, 0]} />
+          <meshStandardMaterial color={accent} metalness={metalness} roughness={0.7} flatShading />
+        </mesh>
+      )}
+      {fill >= 0.65 && (
+        <mesh position={[0.14, 0.16, -0.1]} rotation={[0.3, 1.1, 0.2]} castShadow>
+          <dodecahedronGeometry args={[0.15, 0]} />
+          <meshStandardMaterial color={color} metalness={metalness} roughness={0.6} flatShading />
+        </mesh>
+      )}
+    </group>
+  );
+};
+
 const BuildingMesh: React.FC<{
   building: BuildingEntity;
   season: Season;
@@ -399,6 +442,7 @@ const BuildingMesh: React.FC<{
           {building.type === 'farm' && (
             <FarmCropOverlay season={season} day={day} w={w} d={d} />
           )}
+          {isMineBuilding(building.type) && <MineOrePile building={building} />}
           {LIT_BUILDINGS.has(building.type) && (
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}

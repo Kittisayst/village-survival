@@ -227,28 +227,46 @@ export const QUESTS: Quest[] = [
   {
     id: 'miner',
     unlocks: ['quarry'],
-    title: 'ສ້າງໂຮງຂຸດຫີນ (ໃກ້ແຫຼ່ງຫີນ) ແລະ ຈ້າງຄົນຂຸດ',
-    hint: 'ໄມ້ 40. ວາງພາຍໃນ 5 ຊ່ອງຈາກແຫຼ່ງຫີນໃຫຍ່ ແລ້ວຈ້າງຄົນຂຸດຫີນ',
-    goal: 1,
+    title: 'ສ້າງໂຮງຂຸດຫີນ, ຈ້າງຄົນຂຸດ ແລະ ຄົນເກັບ',
+    hint: 'ໄມ້ 40. ວາງພາຍໃນ 5 ຊ່ອງຈາກແຫຼ່ງຫີນໃຫຍ່ ແລ້ວຈ້າງຄົນຂຸດ 1 + ຄົນເກັບ 1',
+    goal: 2,
     progress: (s) =>
-      s.villagers.filter(
-        (v) =>
-          v.job === 'miner' &&
-          s.buildings.some((b) => b.id === v.workplaceId && b.type === 'quarry')
-      ).length,
+      yes(
+        s.villagers.some(
+          (v) =>
+            v.job === 'miner' &&
+            s.buildings.some((b) => b.id === v.workplaceId && b.type === 'quarry')
+        )
+      ) +
+      yes(
+        s.villagers.some(
+          (v) =>
+            v.job === 'mine_hauler' &&
+            s.buildings.some((b) => b.id === v.workplaceId && b.type === 'quarry')
+        )
+      ),
   },
   {
     id: 'iron_mine',
     unlocks: ['iron_mine'],
-    title: 'ສ້າງເໝືອງເຫຼັກ (ໃກ້ແຫຼ່ງເຫຼັກ) ແລະ ຈ້າງຄົນຂຸດ',
-    hint: 'ໄມ້ 40, ຫີນ 15. ວາງໃກ້ແຫຼ່ງແຮ່ເຫຼັກ ເພື່ອຂຸດເຫຼັກກຽມສ້າງອາວຸດ & ເຄື່ອງມື',
-    goal: 1,
+    title: 'ສ້າງເໝືອງເຫຼັກ, ຈ້າງຄົນຂຸດ ແລະ ຄົນເກັບ',
+    hint: 'ໄມ້ 40, ຫີນ 15. ວາງໃກ້ແຫຼ່ງແຮ່ເຫຼັກ ແລ້ວຈ້າງຄົນຂຸດ 1 + ຄົນເກັບ 1',
+    goal: 2,
     progress: (s) =>
-      s.villagers.filter(
-        (v) =>
-          v.job === 'miner' &&
-          s.buildings.some((b) => b.id === v.workplaceId && b.type === 'iron_mine')
-      ).length,
+      yes(
+        s.villagers.some(
+          (v) =>
+            v.job === 'miner' &&
+            s.buildings.some((b) => b.id === v.workplaceId && b.type === 'iron_mine')
+        )
+      ) +
+      yes(
+        s.villagers.some(
+          (v) =>
+            v.job === 'mine_hauler' &&
+            s.buildings.some((b) => b.id === v.workplaceId && b.type === 'iron_mine')
+        )
+      ),
   },
   {
     id: 'toolsmith',
@@ -301,9 +319,9 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'firewood',
-    title: 'ກຽມຟືນ 20 ກ່ອນລະດູໜາວ',
-    hint: 'ໃຫ້ຄົນຕັດໄມ້ຜ່າຟືນຢູ່ໂຮງຕັດຟືນ. ລະດູໜາວເລີ່ມມື້ 16',
-    goal: 20,
+    title: 'ກຽມຟືນ 40 ກ່ອນລະດູໜາວ',
+    hint: 'ໃຫ້ຄົນຕັດໄມ້ຜ່າຟືນຢູ່ໂຮງຕັດຟືນ. ລະດູໜາວເລີ່ມມື້ 16 (ກິນຟືນ 10/ຄືນ)',
+    goal: 40,
     progress: (s) => s.resources.firewood,
   },
   {

@@ -223,7 +223,14 @@ export function loadGame(slot: number = activeSlot): boolean {
     gridManager.occupyRect(n.gridX, n.gridZ, w, d, n.type, n.id, walkable);
   }
   // Ensure any existing bridge landings are free of blocking shoreline trees
-  const cleanedNatureNodes = gridManager.clearBridgeheadTrees(state.buildings, state.natureNodes);
+  // and clamp legacy trees to the max 20 wood cap
+  const cleanedNatureNodes = gridManager
+    .clearBridgeheadTrees(state.buildings, state.natureNodes)
+    .map((n) =>
+      n.type === 'tree' && (n.maxAmount > 20 || n.amount > 20)
+        ? { ...n, maxAmount: Math.min(n.maxAmount, 20), amount: Math.min(n.amount, 20) }
+        : n
+    );
 
   useGameStore.setState((current) => ({
     ...state,
