@@ -82,7 +82,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
       </header>
 
       <div className="px-4 pb-4 flex flex-col gap-4 text-center">
-        <h4 className="text-base font-light tracking-widest border-b-2 border-white/70 pb-2">
+        <h4 className="text-base font-light border-b-2 border-white/70 pb-2">
           {paused ? 'ຢຸດການກໍ່ສ້າງຊົ່ວຄາວ' : hauling ? 'ກຳລັງຂົນວັດສະດຸ' : 'ກຳລັງກໍ່ສ້າງ'}
         </h4>
 

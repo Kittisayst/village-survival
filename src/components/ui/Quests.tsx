@@ -83,8 +83,8 @@ const QuestTracker: React.FC = () => {
       aria-live="polite"
       className={
         isCompact
-          ? 'fixed left-2 top-[calc(5.2rem+var(--safe-top))] z-10 w-[min(16.5rem,74vw)] bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-2.5 py-1.5 text-white space-y-1'
-          : 'fixed left-4 top-4 z-10 w-72 bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white space-y-1.5'
+          ? 'fixed left-2 top-[calc(5.2rem+var(--safe-top))] z-10 w-[min(16.5rem,74vw)] bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-2.5 py-2 text-white space-y-2'
+          : 'fixed left-4 top-4 z-10 w-72 bg-slate-950/85 border-l-4 border-amber-400 rounded-r-lg px-3 py-2 text-white space-y-2'
       }
     >
       <button onClick={toggleQuests} className="block w-full text-left cursor-pointer">
@@ -123,7 +123,7 @@ const QuestTracker: React.FC = () => {
       {mustRead && (
         <button
           onClick={() => acknowledge(quest.id)}
-          className="guide-glow w-full min-h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-bold cursor-pointer"
+          className="guide-glow mt-1 w-full min-h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-bold cursor-pointer"
         >
           ເຂົ້າໃຈແລ້ວ
         </button>
@@ -132,7 +132,7 @@ const QuestTracker: React.FC = () => {
       {guided && (
         <button
           onClick={() => setGuideEnabled(false)}
-          className="block ml-auto text-xs text-slate-400 underline hover:text-white cursor-pointer"
+          className="block ml-auto pt-0.5 text-xs text-slate-400 underline hover:text-white cursor-pointer"
         >
           ຂ້າມການແນະນຳ
         </button>

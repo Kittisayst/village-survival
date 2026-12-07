@@ -54,14 +54,9 @@ export const WeatherFX: React.FC = () => {
   const isWinter = season === 'winter';
 
   return (
-    <points ref={pointsRef}>
+    <points ref={pointsRef} raycast={() => null}>
       <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          count={PARTICLE_COUNT}
-          array={positions}
-          itemSize={3}
-        />
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial
         color={isWinter ? '#f8fafc' : '#7dd3fc'}

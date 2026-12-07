@@ -33,7 +33,7 @@ export const BuildMenu: React.FC = () => {
         className="fixed left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none w-max max-w-[94vw]"
         style={{
           bottom: isCompact
-            ? 'calc(5.2rem + var(--safe-bottom))'
+            ? 'calc(6.0rem + var(--safe-bottom))'
             : '8rem',
         }}
       >

@@ -496,7 +496,7 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
             <Hammer className={compact ? 'w-6 h-6' : 'w-8 h-8'} />
           </Diamond>
         </div>
-        <span className={compact ? 'text-[11px] tracking-wider' : 'text-sm tracking-widest'}>ສ້າງ</span>
+        <span className={compact ? 'text-[11px]' : 'text-sm'}>ສ້າງ</span>
       </div>
 
       <button
@@ -543,7 +543,7 @@ const DayClock: React.FC = () => {
       <Countdowns />
       <div className="flex items-center gap-3">
         <div className="text-right">
-          <div className="text-2xl font-light tracking-wide whitespace-nowrap">
+          <div className="text-2xl font-light whitespace-nowrap">
             ມື້ {(year - 1) * 20 + day}
           </div>
           <div className="text-xs whitespace-nowrap">

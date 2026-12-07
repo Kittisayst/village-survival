@@ -12,12 +12,12 @@ export const Notifications: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 pointer-events-none w-max max-w-[min(32rem,92vw)]"
-      style={{
-        top: isCompact
-          ? 'calc(5.2rem + var(--safe-top))'
-          : 'var(--hud-top, 5rem)',
-      }}
+      className="fixed left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5 pointer-events-none w-max max-w-[min(32rem,92vw)]"
+      style={
+        isCompact
+          ? { bottom: 'calc(6.05rem + var(--safe-bottom))' }
+          : { top: 'var(--hud-top, 5rem)' }
+      }
     >
       {notifications.map((n) => (
         <button

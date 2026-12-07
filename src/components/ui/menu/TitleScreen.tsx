@@ -49,7 +49,7 @@ const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   return (
     <div className={panel}>
-      <h2 className="text-2xl font-light tracking-widest text-center mb-4">ຊ່ອງບັນທຶກ</h2>
+      <h2 className="text-2xl font-light text-center mb-4">ຊ່ອງບັນທຶກ</h2>
 
       <ul className="space-y-3">
         {slots.map((s) => (

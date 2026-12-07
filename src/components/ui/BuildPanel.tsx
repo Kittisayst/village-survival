@@ -57,7 +57,7 @@ export const BuildPanel: React.FC = () => {
     >
       <header className="flex items-center justify-between px-3 py-2 border-b-2 border-white/60">
         <span className="w-8" />
-        <h2 className="text-lg font-light tracking-[0.3em]">ສ້າງ</h2>
+        <h2 className="text-lg font-medium tracking-normal">ສ້າງ</h2>
         {founded ? (
           <button
             onClick={toggleBuild}

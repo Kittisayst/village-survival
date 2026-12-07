@@ -22,35 +22,37 @@ export const SettingsPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <AudioSettingsPanel />
       </section>
 
-      <label className="flex items-center justify-center gap-3 min-h-10 text-sm cursor-pointer">
-        <input
-          type="checkbox"
-          checked={showGridLines}
-          onChange={toggleGridLines}
-          className="w-5 h-5 accent-emerald-500 cursor-pointer"
-        />
-        ສະແດງເສັ້ນຕາຕະລາງ
-      </label>
+      <div className="w-fit mx-auto flex flex-col gap-1.5">
+        <label className="flex items-center gap-3 min-h-10 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={showGridLines}
+            onChange={toggleGridLines}
+            className="w-5 h-5 accent-emerald-500 cursor-pointer shrink-0"
+          />
+          <span>ສະແດງເສັ້ນຕາຕະລາງ</span>
+        </label>
 
-      <label className="flex items-center justify-center gap-3 min-h-10 text-sm cursor-pointer">
-        <input
-          type="checkbox"
-          checked={guideEnabled}
-          onChange={(e) => setGuideEnabled(e.target.checked)}
-          className="w-5 h-5 accent-emerald-500 cursor-pointer"
-        />
-        ແນະນຳຜູ້ຫຼິ້ນໃໝ່
-      </label>
+        <label className="flex items-center gap-3 min-h-10 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={guideEnabled}
+            onChange={(e) => setGuideEnabled(e.target.checked)}
+            className="w-5 h-5 accent-emerald-500 cursor-pointer shrink-0"
+          />
+          <span>ແນະນຳຜູ້ຫຼິ້ນໃໝ່</span>
+        </label>
 
-      <label className="flex items-center justify-center gap-3 min-h-10 text-sm cursor-pointer">
-        <input
-          type="checkbox"
-          checked={batterySaver}
-          onChange={(e) => setBatterySaver(e.target.checked)}
-          className="w-5 h-5 accent-emerald-500 cursor-pointer"
-        />
-        ໂໝດປະຢັດແບັດ (ປິດເງົາ)
-      </label>
+        <label className="flex items-center gap-3 min-h-10 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={batterySaver}
+            onChange={(e) => setBatterySaver(e.target.checked)}
+            className="w-5 h-5 accent-emerald-500 cursor-pointer shrink-0"
+          />
+          <span>ໂໝດປະຢັດແບັດ (ປິດເງົາ)</span>
+        </label>
+      </div>
 
       <MenuButton autoFocus onClick={onBack}>
         ກັບຄືນ

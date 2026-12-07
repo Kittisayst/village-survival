@@ -36,7 +36,7 @@ export const PlacementBar: React.FC = () => {
             : 'max(0.5rem, var(--safe-top))',
         }}
       >
-        <h2 className="hud-ink text-lg md:text-2xl font-light tracking-wide text-white text-center">
+        <h2 className="hud-ink text-lg md:text-2xl font-light text-white text-center">
           {config.nameLao}
         </h2>
         <div className="w-full flex items-center gap-3 px-4 md:px-8">
