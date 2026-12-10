@@ -40,7 +40,9 @@ import {
   canEquipItem,
   EMPTY_GEAR,
   EQUIPMENT_CONFIG,
+  EQUIPMENT_LIST,
   gearCapacity,
+  gearScoreForJob,
   isMineralResource,
   mineralCapacity,
   totalGearCount,
@@ -191,6 +193,7 @@ export interface GameState {
   completeCraft: (buildingId: string, itemId: EquipmentId) => boolean;
   equipItem: (villagerId: string, itemId: EquipmentId) => { ok: boolean; reason?: string };
   unequipSlot: (villagerId: string, slot: EquipmentSlot) => void;
+  autoEquipFromStore: () => { equipped: number };
   renameVillager: (villagerId: string, name: string) => void;
   sayVillager: (villagerId: string, text: string) => void;
   spawnEnemy: (type: EnemyType, worldX: number, worldZ: number) => EnemyEntity;
@@ -1328,6 +1331,65 @@ export const useGameStore = create<GameState>((set, get) => ({
           : v
       ),
     }));
+  },
+
+  autoEquipFromStore: () => {
+    const state = get();
+    const nextGear: GearStock = { ...state.gear };
+    const nextVillagers = state.villagers.map((v) => ({ ...v }));
+
+    const rolePriority = (job: JobType): number => {
+      if (job === 'soldier' || job === 'shieldbearer' || job === 'archer') return 0;
+      if (job === 'guard') return 1;
+      if (job === 'hunter') return 2;
+      if (job !== 'laborer') return 3;
+      return 4;
+    };
+
+    const ordered = nextVillagers
+      .filter((v) => !v.onExpeditionId)
+      .sort((a, b) => rolePriority(a.job) - rolePriority(b.job) || b.level - a.level);
+
+    let equipped = 0;
+    // 2 passes so lower-tier items swapped off one villager can immediately equip another
+    for (let pass = 0; pass < 2; pass++) {
+      let changedInPass = false;
+      for (const slot of ['hand', 'body'] as EquipmentSlot[]) {
+        const slotItems = EQUIPMENT_LIST.filter((it) => it.slot === slot);
+        for (const v of ordered) {
+          const current = slot === 'body' ? v.equippedBody : v.equippedHand;
+          const currentScore = current ? gearScoreForJob(v.job, current) : 0;
+          let bestId: EquipmentId | null = null;
+          let bestScore = currentScore;
+
+          for (const item of slotItems) {
+            if ((nextGear[item.id] ?? 0) <= 0) continue;
+            const score = gearScoreForJob(v.job, item.id);
+            if (score > bestScore) {
+              bestScore = score;
+              bestId = item.id;
+            }
+          }
+
+          if (bestId) {
+            nextGear[bestId] = (nextGear[bestId] ?? 1) - 1;
+            if (current) {
+              nextGear[current] = (nextGear[current] ?? 0) + 1;
+            }
+            if (slot === 'body') v.equippedBody = bestId;
+            else v.equippedHand = bestId;
+            equipped++;
+            changedInPass = true;
+          }
+        }
+      }
+      if (!changedInPass) break;
+    }
+
+    if (equipped > 0) {
+      set({ gear: nextGear, villagers: nextVillagers });
+    }
+    return { equipped };
   },
 
   renameVillager: (villagerId, name) => {

@@ -782,6 +782,8 @@ const GearStoreView: React.FC = () => {
   const gear = useGameStore((s) => s.gear);
   const resources = useGameStore((s) => s.resources);
   const buildings = useGameStore((s) => s.buildings);
+  const autoEquipFromStore = useGameStore((s) => s.autoEquipFromStore);
+  const showNotification = useUIStore((s) => s.showNotification);
   const used = totalGearCount(gear);
   const cap = gearCapacity(buildings);
   const mCap = mineralCapacity(buildings);
@@ -821,6 +823,24 @@ const GearStoreView: React.FC = () => {
           {used} / {cap}
         </span>
       </div>
+
+      <button
+        type="button"
+        disabled={used === 0}
+        onClick={() => {
+          const { equipped } = autoEquipFromStore();
+          showNotification(
+            equipped > 0
+              ? `⚡ ຕິດຕັ້ງອຸປະກອນອັດຕະໂນມັດແລ້ວ ${equipped} ຊິ້ນ!`
+              : '✅ ຊາວບ້ານທຸກຄົນໃສ່ອຸປະກອນທີ່ເໝາະສົມສູງສຸດແລ້ວ'
+          );
+        }}
+        className={`${wide} !py-2 !text-xs bg-emerald-600/85 hover:bg-emerald-500 text-white`}
+      >
+        <Zap className="w-3.5 h-3.5" />
+        <span>⚡ ໃສ່ອຸປະກອນອັດຕະໂນມັດ</span>
+      </button>
+
       <ul className="space-y-1.5">
         {EQUIPMENT_LIST.map((item) => (
           <li
@@ -838,7 +858,7 @@ const GearStoreView: React.FC = () => {
         ))}
       </ul>
       <p className="text-[11px] text-slate-400 leading-relaxed">
-        💡 ກົດໃສ່ຊາວບ້ານເທິງແຜນທີ່ ເພື່ອຕິດຕັ້ງ ຫຼື ຖອດອຸປະກອນອອກ.
+        💡 ກົດປຸ່ມດ້ານເທິງເພື່ອແຈກຂອງທັງໝົດ ຫຼື ກົດໃສ່ຊາວບ້ານເທິງແຜນທີ່ເພື່ອປ່ຽນເອງ.
       </p>
     </div>
   );

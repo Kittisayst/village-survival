@@ -6,7 +6,7 @@
 export const BERRY_PER_TRIP = 1;
 /** Seconds to pick one berry, and to bring in one load from a field. */
 export const BERRY_SECONDS = 12;
-export const FARM_SECONDS = 20;
+export const FARM_SECONDS = 18;
 
 /** What the whole village eats at one meal. */
 export const foodForAMeal = (villagers: number): number => villagers;

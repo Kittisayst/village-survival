@@ -166,7 +166,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 1,
     cost: { wood: 4, hide: 2, iron: 2 },
     craftSeconds: 24,
-    summary: 'ໂຈມຕີໄກ +40%, ນາຍພານໄດ້ຊີ້ນ +1 (ພົນທະນູ/ນາຍພານ)',
+    summary: 'ໂຈມຕີໄກ +40%, ນາຍພານໄດ້ຊີ້ນ +2 (ພົນທະນູ/ນາຍພານ)',
   },
   steel_bow: {
     id: 'steel_bow',
@@ -176,7 +176,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 2,
     cost: { wood: 4, hide: 2, iron: 5, coal: 3 },
     craftSeconds: 34,
-    summary: 'ໂຈມຕີໄກ +85%, ນາຍພານໄດ້ຊີ້ນ +2 (ພົນທະນູ/ນາຍພານ)',
+    summary: 'ໂຈມຕີໄກ +85%, ນາຍພານໄດ້ຊີ້ນ +3 & ໜັງ +1 (ພົນທະນູ/ນາຍພານ)',
   },
   iron_shield: {
     id: 'iron_shield',
@@ -206,7 +206,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 1,
     cost: { wood: 4, iron: 2 },
     craftSeconds: 20,
-    summary: 'ເຮັດວຽກໄວຂຶ້ນ +35% (ຄົນງານ & ໝໍຢາ)',
+    summary: 'ເຮັດວຽກ/ປິ່ນປົວໄວ +35% & ຜົນຜະລິດ +25% (ສາຍຜະລິດ, ຊ່າງ & ໝໍຢາ)',
   },
   steel_tool: {
     id: 'steel_tool',
@@ -216,7 +216,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 2,
     cost: { wood: 4, iron: 5, coal: 3 },
     craftSeconds: 30,
-    summary: 'ເຮັດວຽກໄວຂຶ້ນ +70% (ຄົນງານ & ໝໍຢາ)',
+    summary: 'ເຮັດວຽກ/ປິ່ນປົວໄວ +70% & ຜົນຜະລິດ +50% (ສາຍຜະລິດ, ຊ່າງ & ໝໍຢາ)',
   },
   wooden_cart: {
     id: 'wooden_cart',
@@ -226,7 +226,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 1,
     cost: { wood: 12 },
     craftSeconds: 24,
-    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 2× (16/ຖ້ຽວ), ຂົນຊັບພະຍາກອນ +60% (ສ້າງໃນໂຮງຊ່າງ)',
+    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 2× (16/ຖ້ຽວ), ຂົນໄມ້/ແຮ່ +50% (ແຮງງານ, ຊ່າງ, ຄົນເກັບແຮ່, ຄົນຕັດໄມ້)',
   },
   steel_cart: {
     id: 'steel_cart',
@@ -236,7 +236,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 2,
     cost: { wood: 10, iron: 4, coal: 2 },
     craftSeconds: 36,
-    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 3× (24/ຖ້ຽວ), ຂົນຊັບພະຍາກອນ +100%, ຍ່າງ +10%',
+    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 3× (24/ຖ້ຽວ), ຂົນໄມ້/ແຮ່ +100%, ຍ່າງ +15%',
   },
 };
 
@@ -246,11 +246,7 @@ const CART_JOBS = new Set<JobType>([
   'laborer',
   'builder',
   'lumberjack',
-  'miner',
   'mine_hauler',
-  'farmer',
-  'forager',
-  'fisher',
 ]);
 
 export const canEquipItem = (job: JobType, itemId: EquipmentId): boolean => {
@@ -368,10 +364,14 @@ export const attackDamageMultiplier = (v: VillagerEntity): number => {
 };
 
 export const huntMeatBonus = (v: VillagerEntity): number => {
-  if (v.equippedHand === 'steel_bow') return 2;
-  if (v.equippedHand === 'iron_bow' || v.equippedHand === 'wooden_bow') return 1;
+  if (v.equippedHand === 'steel_bow') return 3;
+  if (v.equippedHand === 'iron_bow') return 2;
+  if (v.equippedHand === 'wooden_bow') return 1;
   return 0;
 };
+
+export const huntHideBonus = (v: VillagerEntity): number =>
+  v.equippedHand === 'steel_bow' ? 1 : 0;
 
 export const workSpeedMultiplier = (v: VillagerEntity): number => {
   if (v.equippedHand === 'steel_tool') return 1.7;
@@ -395,13 +395,63 @@ export const haulLoadFor = (v: VillagerEntity): number => {
 export const gatherAmountMultiplier = (v: VillagerEntity): number => {
   let mult = 1.0;
   if (v.equippedHand === 'steel_cart') mult = 2.0;
-  else if (v.equippedHand === 'wooden_cart') mult = 1.6;
+  else if (v.equippedHand === 'wooden_cart') mult = 1.5;
+  else if (v.equippedHand === 'steel_tool') mult = 1.5;
+  else if (v.equippedHand === 'iron_tool') mult = 1.25;
   if (v.equippedBody === 'leather_pack') mult += 0.35;
   return mult;
 };
 
 export const cartMoveMultiplier = (v: VillagerEntity): number =>
-  v.equippedHand === 'steel_cart' ? 1.1 : 1.0;
+  v.equippedHand === 'steel_cart' ? 1.15 : 1.0;
+
+/** Priority score (0 = incompatible) used by one-click Auto-Equip to match each job to its best gear. */
+export const gearScoreForJob = (job: JobType, itemId: EquipmentId): number => {
+  if (!canEquipItem(job, itemId)) return 0;
+  switch (itemId) {
+    // Hand: Military & Hunting
+    case 'flame_sword':
+      return 100;
+    case 'steel_sword':
+      return 80;
+    case 'iron_sword':
+      return 55;
+    case 'wooden_spear':
+      return 30;
+    case 'steel_shield':
+      return job === 'shieldbearer' ? 85 : 75;
+    case 'iron_shield':
+      return job === 'shieldbearer' ? 55 : 50;
+    case 'steel_bow':
+      return 85;
+    case 'iron_bow':
+      return 55;
+    case 'wooden_bow':
+      return 30;
+    // Hand: Haulers prefer Carts, Producers/Crafters/Healers prefer Tools
+    case 'steel_cart':
+      return job === 'mine_hauler' || job === 'laborer' ? 90 : 82;
+    case 'wooden_cart':
+      return job === 'mine_hauler' || job === 'laborer' ? 65 : 55;
+    case 'steel_tool':
+      return job === 'mine_hauler' || job === 'laborer' ? 50 : 85;
+    case 'iron_tool':
+      return job === 'mine_hauler' || job === 'laborer' ? 35 : 55;
+    // Body: Fighters prefer Armor, Workers prefer Fur Coat > Leather Pack > Leather Coat
+    case 'steel_armor':
+      return 90;
+    case 'iron_armor':
+      return 70;
+    case 'fur_coat':
+      return isFighter(job) ? 55 : 75;
+    case 'leather_pack':
+      return job === 'tailor' || job === 'toolsmith' || job === 'healer' || job === 'hunter'
+        ? 30
+        : 60;
+    case 'leather_coat':
+      return isFighter(job) ? 35 : 45;
+  }
+};
 
 export const bodyTunicColor = (v: VillagerEntity): string | undefined =>
   v.equippedBody ? EQUIPMENT_CONFIG[v.equippedBody]?.tunicColor : undefined;

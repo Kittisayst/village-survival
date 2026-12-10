@@ -8,6 +8,7 @@ import {
   gearCapacity,
   haulLoadFor,
   healingMultiplier,
+  huntHideBonus,
   huntMeatBonus,
   itemsForBuilding,
   mineralCapacity,
@@ -1243,13 +1244,12 @@ export class VillagerAIManager {
     // 3. Farmer
     if (v.job === 'farmer') {
       if (state.season === 'winter') {
-        const berryOrTree = this.findNearestNature(v, state.natureNodes, ['berry', 'tree']);
-        if (berryOrTree) {
-          this.navigateToNature(
-            v,
-            berryOrTree,
-            '❄️ ລະດູໜາວປູກພືດບໍ່ໄດ້ (ຊ່ວຍຫາຟືນ/ອາຫານປ່າ)'
-          );
+        const tree = this.findNearestNature(v, state.natureNodes, ['tree'], workplace);
+        if (tree) {
+          this.navigateToNature(v, tree, '❄️ ລະດູໜາວປູກພືດບໍ່ໄດ້ (ຊ່ວຍຫາຟືນ)');
+          if ((v.state as string) === 'MOVE_TO_TARGET') {
+            v.targetType = 'sticks';
+          }
           return;
         }
         v.statusText = '❄️ ລະດູໜາວໄຮ່ນາຢຸດຜະລິດ';
@@ -1596,7 +1596,7 @@ export class VillagerAIManager {
     const baseMeat = isBoar ? 3 : MEAT_PER_DEER;
     v.carryingResource = 'food';
     v.carryingAmount = Math.round(baseMeat * bonus) + huntMeatBonus(v);
-    v.carryingHide = isBoar ? 3 : DEER_HIDES;
+    v.carryingHide = (isBoar ? 3 : DEER_HIDES) + huntHideBonus(v);
     this.sendToTownHall(v);
   }
 
@@ -1852,11 +1852,21 @@ export class VillagerAIManager {
   private taskSeconds(v: VillagerEntity): number | null {
     const { natureNodes, buildings } = useGameStore.getState();
     if (v.targetType === 'heal') {
+      const { villagers } = useGameStore.getState();
       const apo = buildings.find((i) => i.id === v.targetEntityId);
       const lvl = apo
         ? BUILDINGS_CONFIG.apothecary.levels.find((l) => l.level === apo.level)
         : undefined;
-      return 6 / (lvl?.productionBonus ?? 1);
+      // Healers equipped with Iron/Steel Tools treat patients faster at their Apothecary
+      const healerToolBoost = apo
+        ? Math.max(
+            1,
+            ...villagers
+              .filter((h) => h.job === 'healer' && h.workplaceId === apo.id && !h.onExpeditionId)
+              .map((h) => workSpeedMultiplier(h))
+          )
+        : 1;
+      return 6 / ((lvl?.productionBonus ?? 1) * healerToolBoost);
     }
     if (v.targetType === 'carcass') return SKINNING_SECONDS;
     if (v.targetType === 'sticks') return STICK_SECONDS;
@@ -2063,13 +2073,12 @@ export class VillagerAIManager {
       }
 
       if (b.type === 'fishing_hut') {
-        const lvlCfg = BUILDINGS_CONFIG.fishing_hut.levels.find((l) => l.level === b.level);
-        const bonus = lvlCfg?.productionBonus ?? 1;
+        // Lv.2 productionBonus speeds up fishing duration in taskSeconds (no double-dipping yield)
         v.carryingResource = 'food';
         v.carryingAmount = Math.max(
           1,
           Math.round(
-            jobCfg.harvestAmount * bonus * gatherAmountMultiplier(v) * traitYieldMultiplier(v)
+            jobCfg.harvestAmount * gatherAmountMultiplier(v) * traitYieldMultiplier(v)
           )
         );
         this.sendToTownHall(v);
@@ -2085,8 +2094,15 @@ export class VillagerAIManager {
         const bonus = lvlCfg?.productionBonus ?? 1;
         const autumnMult = state.season === 'autumn' ? 1.2 : 1.0;
         v.carryingResource = 'food';
-        v.carryingAmount = Math.round(
-          jobCfg.harvestAmount * bonus * autumnMult * gatherAmountMultiplier(v)
+        v.carryingAmount = Math.max(
+          1,
+          Math.round(
+            jobCfg.harvestAmount *
+              bonus *
+              autumnMult *
+              gatherAmountMultiplier(v) *
+              traitYieldMultiplier(v)
+          )
         );
         this.sendToTownHall(v);
         return;
