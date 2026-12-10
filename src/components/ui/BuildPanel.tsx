@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import {
   BUILDING_LIST,
@@ -9,12 +9,49 @@ import {
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { costEntries } from '../../utils/cost';
-import { materialsFor } from '../../data/construction';
-import { currentQuest, isUnlocked } from '../../data/quests';
+import { baseBuildSeconds, materialsFor } from '../../data/construction';
+import { currentQuest } from '../../data/quests';
 import { MAPS } from '../../data/maps';
 import { BuildingThumb } from './BuildingThumb';
 import { useDrawerClass } from './panelStyles';
 import { useMobileLayout } from '../../hooks/useMobile';
+import { BuildingType } from '../../types/game.types';
+
+type BuildTab = 'all' | 'living' | 'food' | 'industry' | 'defense';
+
+const BUILD_TABS: Array<{ id: BuildTab; label: string }> = [
+  { id: 'all', label: 'ທັງໝົດ' },
+  { id: 'living', label: 'ທີ່ພັກ/ສາງ' },
+  { id: 'food', label: 'ອາຫານ' },
+  { id: 'industry', label: 'ຜະລິດ/ເໝືອງ' },
+  { id: 'defense', label: 'ປ້ອງກັນ' },
+];
+
+const TAB_FOR_BUILDING: Record<BuildingType, Exclude<BuildTab, 'all'>> = {
+  campfire: 'living',
+  town_hall: 'living',
+  house: 'living',
+  gear_store: 'living',
+  bridge: 'living',
+  pier: 'living',
+  apothecary: 'living',
+  forager_hut: 'food',
+  hunting_lodge: 'food',
+  farm: 'food',
+  fishing_hut: 'food',
+  woodcutter: 'industry',
+  workshop: 'industry',
+  tailor: 'industry',
+  toolsmith: 'industry',
+  quarry: 'industry',
+  iron_mine: 'industry',
+  coal_mine: 'industry',
+  barracks: 'defense',
+  watchtower: 'defense',
+  wall: 'defense',
+  gate: 'defense',
+  ancient_altar: 'defense',
+};
 
 /** Right-hand list of everything that can be built right now. */
 export const BuildPanel: React.FC = () => {
@@ -26,6 +63,7 @@ export const BuildPanel: React.FC = () => {
       s.isJobPanelOpen ||
       s.isBuildingsPanelOpen ||
       s.isVoicesOpen ||
+      s.isChronicleOpen ||
       s.selectedBuildingId !== null ||
       s.selectedVillagerId !== null ||
       s.selectedEnemyId !== null ||
@@ -43,6 +81,7 @@ export const BuildPanel: React.FC = () => {
   const target = useUIStore((s) => s.guide?.target);
   const drawerClass = useDrawerClass();
   const { isLandscapeShort } = useMobileLayout();
+  const [tab, setTab] = useState<BuildTab>('all');
   const hasQuarry = buildings.some((b) => b.type === 'quarry' && b.isConstructed);
 
   // Before the village is founded the campfire is the only thing that can be built
@@ -60,17 +99,26 @@ export const BuildPanel: React.FC = () => {
       ? b.type !== 'town_hall' && b.type !== 'campfire' && (hasInnerRiver || b.type !== 'bridge')
       : b.type === 'campfire'
   );
-  // Buildings open one quest at a time, with the one being asked for on top
+  // Transparent Tech Tree: show all buildings (filtered by category tab), with quest target & ready buildings first
   const wanted = founded ? currentQuest(questsDone, mapId)?.unlocks ?? [] : [];
-  const owns = buildings.map((b) => b.type);
+  const activeTab: BuildTab = target?.startsWith('card:') ? 'all' : tab;
   const options = buildable
-    .filter((b) => !founded || isUnlocked(b.type, questsDone, owns, mapId))
+    .filter((b) => !founded || activeTab === 'all' || TAB_FOR_BUILDING[b.type] === activeTab)
     .sort((a, b) => {
-      const aScore = (wanted.includes(a.type) ? 2 : 0) + (a.type === 'bridge' ? 1 : 0);
-      const bScore = (wanted.includes(b.type) ? 2 : 0) + (b.type === 'bridge' ? 1 : 0);
+      const aReqs = a.requiresBuildings ?? (a.requiresBuilding ? [a.requiresBuilding] : []);
+      const bReqs = b.requiresBuildings ?? (b.requiresBuilding ? [b.requiresBuilding] : []);
+      const aLocked = missingBuildings(aReqs, buildings).length > 0;
+      const bLocked = missingBuildings(bReqs, buildings).length > 0;
+      const aScore =
+        (wanted.includes(a.type) ? 10 : 0) +
+        (a.type === 'bridge' ? 4 : 0) +
+        (aLocked ? 0 : 2);
+      const bScore =
+        (wanted.includes(b.type) ? 10 : 0) +
+        (b.type === 'bridge' ? 4 : 0) +
+        (bLocked ? 0 : 2);
       return bScore - aScore;
     });
-  const locked = buildable.length - options.length;
 
   return (
     <aside
@@ -147,6 +195,25 @@ export const BuildPanel: React.FC = () => {
         </div>
       )}
 
+      {founded && (
+        <div className="px-2 py-1.5 border-b border-white/15 bg-black/20 flex items-center gap-1 overflow-x-auto shrink-0 no-scrollbar">
+          {BUILD_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`min-h-8 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                activeTab === item.id
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'bg-white/8 text-slate-200 hover:bg-white/15'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <ul className="overflow-y-auto p-2 space-y-2">
         {options.map((b) => {
           const level = b.levels[0];
@@ -155,7 +222,7 @@ export const BuildPanel: React.FC = () => {
           const atCap = b.maxCount !== undefined && owned >= b.maxCount;
           const selected = selectedBuildType === b.type;
           const reqs = b.requiresBuildings ?? (b.requiresBuilding ? [b.requiresBuilding] : []);
-          const missingList = missingBuildings(reqs, buildings);
+          const missingList = missingBuildings(reqs, buildings, level.requiresLevel);
           const blocked = atCap || missingList.length > 0;
 
           return (
@@ -213,18 +280,14 @@ export const BuildPanel: React.FC = () => {
                     {level.description}
                   </span>
                   <span className="block text-xs text-slate-400">
-                    HP {level.maxHp} • {b.size[0]}×{b.size[1]}
+                    HP {level.maxHp} • {b.size[0]}×{b.size[1]} • ⏱️ ~
+                    {b.type === 'campfire' ? 15 : baseBuildSeconds(b.type)} ວິ
                   </span>
                 </span>
               </button>
             </li>
           );
         })}
-        {locked > 0 && (
-          <li className="text-center text-xs text-slate-400 py-2">
-            ອີກ {locked} ອາຄານ ຈະເປີດຕາມພາລະກິດ
-          </li>
-        )}
       </ul>
     </aside>
   );

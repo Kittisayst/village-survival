@@ -195,3 +195,62 @@ export function replenishTrees(season: Season): void {
     }));
   }
 }
+
+/**
+ * Woodcutter Lv.2 sustainable forestry: plants up to 2 fresh saplings per day
+ * around each constructed Lv.2 Woodcutter Hut (outside winter & riverbanks).
+ */
+export function replantWoodcutterTrees(season: Season): void {
+  if (season === 'winter') return;
+  const state = useGameStore.getState();
+  const huts = state.buildings.filter(
+    (b) => b.type === 'woodcutter' && b.isConstructed && b.level >= 2
+  );
+  if (huts.length === 0) return;
+
+  const currentCount = state.natureNodes.filter((n) => n.type === 'tree').length;
+  if (currentCount >= MAX_FOREST_TREES + 40) return;
+
+  const added: NatureNodeEntity[] = [];
+  for (const hut of huts) {
+    const cx = hut.gridX + Math.floor(hut.size[0] / 2);
+    const cz = hut.gridZ + Math.floor(hut.size[1] / 2);
+    let planted = 0;
+    for (let tries = 0; tries < 30 && planted < 2; tries++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 3 + Math.random() * 6;
+      const x = Math.round(cx + Math.cos(angle) * dist);
+      const z = Math.round(cz + Math.sin(angle) * dist);
+      if (x < 2 || z < 2 || x >= GRID_WIDTH - 2 || z >= GRID_HEIGHT - 2) continue;
+      if (state.mapId === 'twin_banks') {
+        const [riverMinX, riverMaxX] = getInnerRiverSpan(z);
+        if (x >= riverMinX - 2 && x <= riverMaxX + 2) continue;
+      }
+      if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
+      if (state.roads[`${x},${z}`]) continue;
+
+      const id = `tree_replant_${x}_${z}_${Date.now()}_${planted}`;
+      const scale = 0.78 + Math.random() * 0.45;
+      const woodAmount = Math.round(10 + ((scale - 0.75) / 0.6) * 10);
+      gridManager.occupyRect(x, z, 1, 1, 'tree', id, false);
+      added.push({
+        id,
+        type: 'tree',
+        gridX: x,
+        gridZ: z,
+        amount: woodAmount,
+        maxAmount: woodAmount,
+        scale,
+        rotation: Math.random() * Math.PI * 2,
+      });
+      planted++;
+    }
+  }
+
+  if (added.length > 0) {
+    useGameStore.setState((s) => ({
+      natureNodes: [...s.natureNodes, ...added],
+      gridVersion: s.gridVersion + 1,
+    }));
+  }
+}

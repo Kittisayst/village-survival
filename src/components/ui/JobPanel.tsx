@@ -10,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { JOB_LIST, JOBS_CONFIG } from '../../data/jobsConfig';
+import { veteranRankFor } from '../../data/villagerStats';
 import { populationCap } from '../../data/housing';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -178,8 +179,14 @@ export const JobPanel: React.FC = () => {
                 {/* Card Details */}
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="font-bold text-xs text-white truncate">
-                      {v.name}
+                    <span className="font-bold text-xs text-white truncate flex items-center gap-1">
+                      <span className="truncate">{v.name}</span>
+                      {veteranRankFor(v) && (
+                        <span title={veteranRankFor(v)!.titleLao}>{veteranRankFor(v)!.icon}</span>
+                      )}
+                      {v.illness === 'poison' && <span title="ຕິດພິດ">☠️</span>}
+                      {v.illness === 'frostbite' && <span title="ໄຂ້ໜາວ">🥶</span>}
+                      {v.onExpeditionId && <span title="ກຳລັງອອກສຳຫຼວດ">⛵</span>}
                     </span>
                     {effectiveTab === 'all' && (
                       <span className="text-[10px] text-slate-400 shrink-0">

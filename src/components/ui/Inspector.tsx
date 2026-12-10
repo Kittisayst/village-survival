@@ -1,4 +1,3 @@
-import { HAUL_LOAD } from '../../data/construction';
 import { RESOURCE_LABELS } from '../../utils/cost';
 import React, { useEffect, useState } from 'react';
 import {
@@ -21,6 +20,7 @@ import {
   canEquipItem,
   EQUIPMENT_CONFIG,
   EQUIPMENT_LIST,
+  haulLoadFor,
   mineralCapacity,
 } from '../../data/equipment';
 import { employerOf } from '../../data/workplaces';
@@ -30,6 +30,7 @@ import { JOBS_CONFIG } from '../../data/jobsConfig';
 import {
   MAX_VILLAGER_LEVEL,
   TRAITS_CONFIG,
+  veteranRankFor,
   xpToNextLevel,
 } from '../../data/villagerStats';
 import { BuildingPanel } from './BuildingPanel';
@@ -39,9 +40,12 @@ import { useDrawerClass } from './panelStyles';
 function equipmentEmoji(id?: EquipmentId): string {
   if (!id) return '';
   if (id === 'leather_coat' || id === 'fur_coat') return '🧥';
+  if (id === 'leather_pack') return '🎒';
   if (id === 'iron_armor' || id === 'steel_armor') return '🦺';
+  if (id === 'wooden_spear') return '🔱';
+  if (id === 'wooden_bow' || id === 'iron_bow' || id === 'steel_bow') return '🏹';
+  if (id === 'flame_sword') return '🔥';
   if (id === 'iron_sword' || id === 'steel_sword') return '⚔️';
-  if (id === 'iron_bow' || id === 'steel_bow') return '🏹';
   if (id === 'iron_shield' || id === 'steel_shield') return '🛡️';
   if (id === 'iron_tool' || id === 'steel_tool') return '🛠️';
   if (id === 'wooden_cart' || id === 'steel_cart') return '🛒';
@@ -124,7 +128,7 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
           label: RESOURCE_LABELS[villager.pouchResource]?.name ?? villager.pouchResource,
           icon: RESOURCE_LABELS[villager.pouchResource]?.icon ?? '📦',
           amount: villager.pouchAmount ?? 0,
-          detail: `ຖົງຕິດຕົວ (ໄປໄຊຕ໌ກໍ່ສ້າງ): ${RESOURCE_LABELS[villager.pouchResource]?.name ?? villager.pouchResource} ${villager.pouchAmount}/${HAUL_LOAD}`,
+          detail: `ຖົງຕິດຕົວ (ໄປໄຊຕ໌ກໍ່ສ້າງ): ${RESOURCE_LABELS[villager.pouchResource]?.name ?? villager.pouchResource} ${villager.pouchAmount}/${haulLoadFor(villager)}`,
         }
       : null;
 
@@ -206,7 +210,37 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
               )}
             </div>
 
-            <div className="text-xs text-slate-300">{jobCfg.nameLao}</div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
+              <span>{jobCfg.nameLao}</span>
+              {(() => {
+                const rank = veteranRankFor(villager);
+                return rank ? (
+                  <span
+                    title={`ສັງຫານສັດຕູ ${villager.kills ?? 0} ໂຕ — ໂຈມຕີ +${Math.round(
+                      rank.bonus * 100
+                    )}%`}
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-semibold"
+                  >
+                    {rank.icon} {rank.titleLao}
+                  </span>
+                ) : null;
+              })()}
+              {villager.illness === 'poison' && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-950/90 border border-lime-400/60 text-lime-300 text-[10px] font-semibold animate-pulse">
+                  ☠️ ຕິດພິດ (-HP & ຊ້າລົງ)
+                </span>
+              )}
+              {villager.illness === 'frostbite' && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-950/90 border border-sky-400/60 text-sky-200 text-[10px] font-semibold animate-pulse">
+                  🥶 ໄຂ້ໜາວ (ພັກໃນເຮືອນ/ໂຮງຢາ)
+                </span>
+              )}
+              {villager.onExpeditionId && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-950/90 border border-indigo-400/60 text-indigo-200 text-[10px] font-semibold">
+                  ⛵ ອອກສຳຫຼວດ
+                </span>
+              )}
+            </div>
 
             {/* Diamond Level Badge + XP Bar */}
             <div className="flex items-center gap-2 pt-0.5">
@@ -348,6 +382,14 @@ const VillagerInspectorPanel: React.FC<{ villager: VillagerEntity }> = ({ villag
           </div>
           <div className="text-xs font-semibold text-white">ນິໄສ: {traitCfg.nameLao}</div>
           <div className="text-xs text-slate-300">{traitCfg.description}</div>
+          {((villager.kills ?? 0) > 0 || (villager.expeditionsDone ?? 0) > 0) && (
+            <div className="mt-1.5 flex items-center justify-center gap-3 text-[11px] text-amber-200/90 tabular-nums">
+              {(villager.kills ?? 0) > 0 && <span>⚔️ ສັງຫານ: {villager.kills}</span>}
+              {(villager.expeditionsDone ?? 0) > 0 && (
+                <span>⛵ ສຳຫຼວດ: {villager.expeditionsDone}</span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Inline Equipment Picker Tray (shown when clicking hand or body diamond) */}

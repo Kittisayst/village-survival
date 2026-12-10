@@ -142,13 +142,24 @@ export class CombatSystem {
     if (!isFounded(state.buildings)) return;
 
     const totalDaysElapsed = (year - 1) * 25 + day;
-    const prowl = (type: 'wolf' | 'bear' | 'alpha_wolf') => {
+    const prowl = (type: 'wolf' | 'bear' | 'alpha_wolf' | 'shadow_wolf' | 'alpha_bear') => {
       const [x, z] = this.pickBeastSpawn();
       state.spawnEnemy(type, x, z);
     };
 
     // Day 1 (sendFirstWolf) & Day 5 (sendFirstBear) have their own scripted encounters
     if (!state.firstWolfCame || totalDaysElapsed === FIRST_BEAR_DAY) return;
+
+    // Day 12 Milestone Mini-Boss: Alpha Bear (drops Ancient Relic!)
+    if (totalDaysElapsed === 12) {
+      prowl('alpha_bear');
+      prowl('wolf');
+      useUIStore
+        .getState()
+        .showNotification('🐻‍❄️ ບອສຍ່ອຍ: ໝີຍັກຈ່າຝູງ ບຸກເຂົ້າມາ! ປາບມັນເພື່ອຮັບ 💎 ຫີນສັກສິດ!');
+      state.addChronicle('🐻‍❄️', 'ໝີຍັກຈ່າຝູງບຸກໂຈມຕີໝູ່ບ້ານໃນຄືນມື້ທີ 12!');
+      return;
+    }
 
     // Day 10 (FIRST_RAID_DAY): 2 hungry wolves as the first real pack test
     if (totalDaysElapsed === FIRST_RAID_DAY) {
@@ -162,20 +173,18 @@ export class CombatSystem {
     if (isRaidDay(totalDaysElapsed)) return;
 
     // Every other unscheduled night spawns a balanced wildlife encounter scaled by progression & season
-    const spawned: Array<'wolf' | 'bear' | 'alpha_wolf'> = [];
+    const spawned: Array<'wolf' | 'bear' | 'alpha_wolf' | 'shadow_wolf' | 'alpha_bear'> = [];
+    const isBloodMoon = state.activeNightEvent === 'blood_moon';
 
     if (totalDaysElapsed <= 4) {
-      // Early Spring (Days 2-4): 1 wolf per night so campfire guards stay active & earn meat/hides
       spawned.push('wolf');
     } else if (totalDaysElapsed <= 9) {
-      // Summer Year 1 (Days 6-9): 1-2 beasts (occasional bear on Day 8-9)
       const count = totalDaysElapsed >= 8 ? 2 : 1;
       for (let i = 0; i < count; i++) {
         spawned.push(i === 0 && totalDaysElapsed >= 8 && Math.random() < 0.25 ? 'bear' : 'wolf');
       }
     } else if (year === 1 && season === 'autumn') {
-      // Autumn Year 1 (Days 11-15): 2 beasts every night (wolves + 30% bear)
-      spawned.push(Math.random() < 0.3 ? 'bear' : 'wolf');
+      spawned.push(isBloodMoon ? 'shadow_wolf' : Math.random() < 0.3 ? 'bear' : 'wolf');
       spawned.push('wolf');
     } else if (year === 1 && season === 'winter') {
       // Winter Year 1 (Days 16-25): 2-3 hungry winter beasts (wolves, bears, late-winter alpha wolf)
@@ -242,19 +251,42 @@ export class CombatSystem {
       if (enemy.hp <= 0) continue;
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
 
+      // Bandit Thief fleeing back to map edge with stolen loot!
+      if (enemy.fleeing) {
+        const edgeX = enemy.x >= 0 ? gridManager.width / 2 - 1 : -(gridManager.width / 2 - 1);
+        const dx = edgeX - enemy.x;
+        if (Math.abs(dx) <= 1.2) {
+          useGameStore.setState((s) => ({
+            enemies: s.enemies.filter((e) => e.id !== enemy.id),
+          }));
+          useUIStore
+            .getState()
+            .showNotification('💨 ໂຈນລັກຊັບໜີໄປໄດ້ພ້ອມຊັບພະຍາກອນທີ່ລັກ!');
+          continue;
+        }
+        enemy.x += Math.sign(dx) * enemy.moveSpeed * dt;
+        enemy.rotationY = Math.atan2(dx, 0);
+        continue;
+      }
+
       // Find closest target: prioritize Soldiers/Villagers within 9 units, otherwise nearest Building (or Town Hall)
       let targetX = 0;
       let targetZ = 0;
       let targetDist = Infinity;
       let targetVillager: VillagerEntity | null = null;
       let targetBuilding: BuildingEntity | null = null;
+      const isThief = Boolean(ENEMY_CONFIG[enemy.type].isThief);
 
       for (const v of villagers) {
-        // Archers stationed on top of a watchtower are sheltered; enemies attack the tower instead
-        if (v.hp <= 0 || v.garrisonedBuildingId) continue;
+        // Archers stationed on top of a watchtower or villagers on expedition are safe
+        if (v.hp <= 0 || v.garrisonedBuildingId || v.onExpeditionId) continue;
         const d = Math.hypot(v.x - enemy.x, v.z - enemy.z);
-        // Animals prefer attacking villagers; bandits attack nearby defenders or buildings
-        const weight = enemy.type === 'wolf' || enemy.type === 'bear' ? d * 0.75 : d;
+        // Thieves rush straight to storage unless blocked at point-blank range
+        if (isThief && d > 2.2) continue;
+        const weight =
+          enemy.type === 'wolf' || enemy.type === 'bear' || enemy.type === 'shadow_wolf'
+            ? d * 0.75
+            : d;
         if (weight < targetDist && d < 12) {
           targetDist = d;
           targetX = v.x;
@@ -319,6 +351,12 @@ export class CombatSystem {
             }
             const blow = enemy.damage * damageTakenMultiplier(targetVillager);
             targetVillager.hp = Math.max(0, targetVillager.hp - blow);
+            // Shadow Wolf applies poison cured by the Apothecary
+            if (ENEMY_CONFIG[enemy.type].isPoisonous && targetVillager.hp > 0 && !targetVillager.illness) {
+              targetVillager.illness = 'poison';
+              targetVillager.illnessTimer = 0;
+              useGameStore.getState().sayVillager(targetVillager.id, '☠️ ຖືກພິດ! ຕ້ອງໄປໂຮງຢາ!');
+            }
             if (targetVillager.hp <= 0 && !deadVillagerIds.includes(targetVillager.id)) {
               deadVillagerIds.push(targetVillager.id);
             }
@@ -327,10 +365,28 @@ export class CombatSystem {
             if (ENEMY_CONFIG[enemy.type].isRanged) {
               this.spawnProjectile(enemy.x, 0.6, enemy.z, targetX, 0.6, targetZ, '#f87171');
             }
-            targetBuilding.hp = Math.max(0, targetBuilding.hp - Math.round(enemy.damage * bMult));
-            // Bandits steal a small amount of resources when hitting Town Hall
-            if (isVillageCenter(targetBuilding) && enemy.type.startsWith('bandit')) {
-              useGameStore.getState().consumeResource('food', 2);
+            // Thief loots storage & sprints away!
+            if (
+              ENEMY_CONFIG[enemy.type].isThief &&
+              (isVillageCenter(targetBuilding) || targetBuilding.type === 'gear_store')
+            ) {
+              const st = useGameStore.getState();
+              const candidates: Array<'iron' | 'food' | 'wood'> = ['iron', 'food', 'wood'];
+              const pick = candidates.find((r) => st.resources[r] >= 3) ?? 'food';
+              const stolen = st.consumeResource(pick, 6);
+              enemy.stolenResource = pick;
+              enemy.stolenAmount = stolen;
+              enemy.fleeing = true;
+              if (stolen > 0) {
+                useUIStore
+                  .getState()
+                  .showNotification(`💰 ໂຈນລັກຊັບຂະໂມຍຂອງໄປ ${stolen}! ຮີບສະກັດກ່ອນມັນໜີ!`);
+              }
+            } else {
+              targetBuilding.hp = Math.max(0, targetBuilding.hp - Math.round(enemy.damage * bMult));
+              if (isVillageCenter(targetBuilding) && enemy.type.startsWith('bandit')) {
+                useGameStore.getState().consumeResource('food', 2);
+              }
             }
             if (
               targetBuilding.hp <= 0 &&
@@ -397,15 +453,29 @@ export class CombatSystem {
     }
   }
 
-  public damageEnemy(enemyId: string, damage: number): void {
+  public damageEnemy(enemyId: string, damage: number, killerVillagerId?: string): void {
     const state = useGameStore.getState();
     const enemy = state.enemies.find((e) => e.id === enemyId);
     if (!enemy || enemy.hp <= 0) return;
 
     enemy.hp = Math.max(0, enemy.hp - damage);
     if (enemy.hp <= 0) {
-      // Grant rewards. A beast stays where it fell until someone fetches it.
-      const hides = CARCASS_HIDES[enemy.type];
+      if (killerVillagerId) {
+        const killer = state.villagers.find((v) => v.id === killerVillagerId);
+        if (killer) killer.kills = (killer.kills ?? 0) + 1;
+      }
+
+      if (enemy.stolenResource && enemy.stolenAmount && enemy.stolenAmount > 0) {
+        state.depositResource(enemy.stolenResource, enemy.stolenAmount);
+        useUIStore
+          .getState()
+          .showNotification(`✅ ຊິງຊັບພະຍາກອນຄືນຈາກໂຈນລັກຊັບໄດ້ +${enemy.stolenAmount}!`);
+      }
+
+      // Grant rewards. Blood Moon doubles hides & has a chance to drop an Ancient Relic!
+      const isBloodMoon = state.activeNightEvent === 'blood_moon';
+      const baseHides = CARCASS_HIDES[enemy.type];
+      const hides = baseHides ? (isBloodMoon ? baseHides * 2 : baseHides) : undefined;
       if (hides) {
         const { year, day, timeOfDay, carcasses } = useGameStore.getState();
         useGameStore.setState({
@@ -432,14 +502,28 @@ export class CombatSystem {
         state.depositResource('coal', enemy.rewardCoal);
       }
 
+      const relicGain =
+        (enemy.rewardRelic ?? 0) +
+        (isBloodMoon && !enemy.rewardRelic && Math.random() < 0.25 ? 1 : 0);
+      if (relicGain > 0) {
+        state.addRelics(relicGain);
+        useUIStore
+          .getState()
+          .showNotification(`💎 ໄດ້ຮັບ ຫີນສັກສິດ +${relicGain} ຈາກ ${enemy.nameLao}!`);
+        state.addChronicle('💎', `ປາບ ${enemy.nameLao} ສຳເລັດ ແລະ ໄດ້ຮັບ ຫີນສັກສິດ +${relicGain}!`);
+      }
+
       const wasBoss = Boolean(enemy.isBoss);
+      const remainingEnemies = state.enemies.filter((e) => e.id !== enemyId);
       useGameStore.setState((s) => ({
-        enemies: s.enemies.filter((e) => e.id !== enemyId),
+        enemies: remainingEnemies,
         enemiesKilled: s.enemiesKilled + 1,
         bossDefeated: s.bossDefeated || wasBoss,
+        ...(remainingEnemies.length === 0 && s.alarmActive ? { alarmActive: false } : {}),
       }));
 
       if (wasBoss) {
+        state.addChronicle('🏆', 'ປາບຫົວໜ້າໂຈນປ່າສຳເລັດ! ໝູ່ບ້ານປອດໄພແລ້ວ.');
         useUIStore
           .getState()
           .showNotification('🏆 ປາບຫົວໜ້າໂຈນປ່າສຳເລັດແລ້ວ! (+10 ອາຫານ, +40 ເຫຼັກ, +20 ຖ່ານຫີນ)');

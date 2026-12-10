@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Star, X } from 'lucide-react';
 import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
-import { deliveryPercent, materialLines, materialsComplete } from '../../data/construction';
+import {
+  baseBuildSeconds,
+  deliveryPercent,
+  estimateSiteProgress,
+  materialLines,
+  materialsComplete,
+} from '../../data/construction';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingEntity } from '../../types/game.types';
@@ -33,6 +39,7 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const showNotification = useUIStore((s) => s.showNotification);
   const togglePause = useGameStore((s) => s.toggleConstruction);
+  const togglePriority = useGameStore((s) => s.toggleConstructionPriority);
   const demolishBuilding = useGameStore((s) => s.demolishBuilding);
   const [confirming, setConfirming] = useState(false);
   const drawerClass = useDrawerClass();
@@ -42,12 +49,17 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
   const campfire = building.type === 'campfire';
   const progress = building.constructionProgress;
   const paused = building.constructionPaused;
+  const prioritized = Boolean(building.constructionPriority);
   // Only builders and laborers haul and build; without them nothing happens
-  const hands = useGameStore(
-    (s) => s.villagers.filter((v) => v.job === 'builder' || v.job === 'laborer').length
-  );
+  const villagers = useGameStore((s) => s.villagers);
+  const hands = villagers.filter((v) => v.job === 'builder' || v.job === 'laborer').length;
   const lines = materialLines(building);
   const hauling = !materialsComplete(building);
+  const { activeBuilders, activeHaulers, remainingSeconds } = estimateSiteProgress(
+    building,
+    villagers
+  );
+  const baseSec = campfire ? 15 : baseBuildSeconds(building.type);
 
   const destroy = () => {
     if (!confirming) {
@@ -121,14 +133,34 @@ export const ConstructionPanel: React.FC<{ building: BuildingEntity }> = ({ buil
         <section className="space-y-1.5">
           <h5 className="text-sm">ການກໍ່ສ້າງ {progress}%</h5>
           <Bar value={progress} colour="bg-amber-400" label="ການກໍ່ສ້າງ" />
-          <p className="text-xs text-slate-400">
-            {hauling ? 'ເລີ່ມສ້າງເມື່ອວັດສະດຸຄົບ' : 'ຊ່າງກໍ່ສ້າງ ແລະ ແຮງງານວ່າງ ຈະມາສ້າງ'}
+          <p className="text-xs text-slate-300 tabular-nums">
+            {hauling
+              ? activeHaulers > 0
+                ? `📦 ກຳລັງຂົນວັດສະດຸ (${activeHaulers} ຄົນ) • ເວລາສ້າງພື້ນຖານ ~${baseSec} ວິ`
+                : `ເລີ່ມສ້າງເມື່ອວັດສະດຸຄົບ • ເວລາສ້າງພື້ນຖານ ~${baseSec} ວິ`
+              : activeBuilders > 0 && remainingSeconds !== null
+              ? `🔨 ກຳລັງສ້າງ ${activeBuilders} ຄົນ • ⏱️ ເຫຼືອປະມານ ~${remainingSeconds} ວິ`
+              : `ລໍຖ້າຊ່າງກໍ່ສ້າງ/ແຮງງານມາສ້າງ (~${baseSec} ວິ ຕໍ່ຊ່າງ 1 ຄົນ)`}
           </p>
         </section>
 
         {/* The first campfire is the village itself, so it cannot be stopped or removed */}
         {!campfire && (
           <>
+            <MenuButton
+              tone={prioritized ? 'light' : 'dark'}
+              onClick={() => togglePriority(building.id)}
+              className={
+                prioritized
+                  ? '!bg-amber-400 !text-slate-950 font-bold'
+                  : '!border !border-amber-400/60 !text-amber-200 hover:!bg-amber-500/20'
+              }
+            >
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <Star className={`w-4 h-4 ${prioritized ? 'fill-slate-950' : ''}`} />
+                {prioritized ? 'ກຳລັງສ້າງດ່ວນ (ບຸລິມະສິດ)' : 'ຕັ້ງເປັນ ສ້າງດ່ວນ'}
+              </span>
+            </MenuButton>
             <MenuButton tone="light" onClick={() => togglePause(building.id)}>
               {paused ? 'ສ້າງຕໍ່' : 'ຢຸດຊົ່ວຄາວ'}
             </MenuButton>

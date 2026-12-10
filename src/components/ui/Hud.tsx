@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Anvil,
+  Bell,
+  BookOpen,
   Building2,
   FastForward,
   Flame,
@@ -32,7 +34,8 @@ import { foodForADay } from '../../data/food';
 import { nightBurn } from '../../data/firewood';
 import { hasGearStore, isMineralResource } from '../../data/equipment';
 import { resourceCapacity, storageUpgradeHint } from '../../data/storage';
-import { QUESTS } from '../../data/quests';
+import { questsForMap } from '../../data/quests';
+import { computeVillageMorale } from '../../data/morale';
 import { evaluateVillagerVoices } from '../../data/villagerVoices';
 import { useMobileLayout } from '../../hooks/useMobile';
 import {
@@ -361,7 +364,10 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
               />
             ))}
           </div>
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-1.5">
+            <AlarmBellButton compact />
+            <RelicBadge compact />
+            <MoraleBadge compact />
             <Countdowns />
           </div>
         </div>
@@ -469,7 +475,11 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const hasBuilders = useGameStore((s) =>
     s.villagers.some((v) => v.job === 'builder' || v.job === 'laborer')
   );
-  const questsDone = useGameStore((s) => s.questsDone.length);
+  const mapId = useGameStore((s) => s.mapId);
+  const activeQuests = questsForMap(mapId);
+  const questsDone = useGameStore(
+    (s) => activeQuests.filter((q) => s.questsDone.includes(q.id)).length
+  );
   const isBuildOpen = useUIStore((s) => s.isBuildOpen);
   const toggleBuild = useUIStore((s) => s.toggleBuild);
   const buildGlow = useUIStore((s) => s.guide?.target === 'build-button');
@@ -540,7 +550,7 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
       >
         <ScrollText className={`${iconCls} ${isQuestOpen ? 'text-amber-200' : ''}`} />
         <span className={numCls}>
-          {questsDone}/{QUESTS.length}
+          {questsDone}/{activeQuests.length}
         </span>
         <span className={lblCls}>ພາລະກິດ</span>
       </button>
@@ -588,6 +598,214 @@ const Actions: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   );
 };
 
+/** Compact Alarm Bell toggle (calls non-combatants indoors during raids). */
+const AlarmBellButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const founded = useGameStore((s) => isFounded(s.buildings));
+  const alarmActive = useGameStore((s) => s.alarmActive);
+  const hasEnemies = useGameStore((s) => s.enemies.length > 0);
+  const toggleAlarm = useGameStore((s) => s.toggleAlarm);
+  const showNotification = useUIStore((s) => s.showNotification);
+  if (!founded) return null;
+
+  const handleClick = () => {
+    const next = !alarmActive;
+    toggleAlarm();
+    showNotification(
+      next
+        ? '🔔 ລັ່ນລະຄັງເຕືອນໄພແລ້ວ! ຊາວບ້ານທົ່ວໄປກຳລັງຫຼົບໄພໃນເຮືອນ'
+        : '🔕 ປິດລະຄັງເຕືອນໄພແລ້ວ ຊາວບ້ານກັບໄປເຮັດວຽກຕາມປົກກະຕິ'
+    );
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      aria-pressed={alarmActive}
+      title={alarmActive ? 'ປິດລະຄັງເຕືອນໄພ (ໃຫ້ຊາວບ້ານອອກມາເຮັດວຽກ)' : 'ລັ່ນລະຄັງເຕືອນໄພ (ເອີ້ນຊາວບ້ານຫຼົບໄພໃນເຮືອນ)'}
+      className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border font-semibold cursor-pointer active:scale-95 transition shrink-0 ${
+        alarmActive
+          ? 'bg-rose-600/95 border-rose-300 text-white shadow-lg animate-pulse'
+          : hasEnemies
+          ? 'bg-rose-950/90 border-rose-400/80 text-rose-200 animate-pulse'
+          : 'bg-slate-950/75 border-white/25 text-slate-100 hover:bg-slate-800/90'
+      } ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}`}
+    >
+      <Bell className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+      {!compact && <span>{alarmActive ? 'ກຳລັງຫຼົບໄພ' : 'ລະຄັງ'}</span>}
+    </button>
+  );
+};
+
+/** Compact Relic counter + Chronicle button shown once founded. */
+const RelicBadge: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const founded = useGameStore((s) => isFounded(s.buildings));
+  const relics = useGameStore((s) => s.relics);
+  const isChronicleOpen = useUIStore((s) => s.isChronicleOpen);
+  const toggleChronicle = useUIStore((s) => s.toggleChronicle);
+  if (!founded) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={toggleChronicle}
+      title="ປຶ້ມບັນທຶກໝູ່ບ້ານ & ຫີນສັກສິດບູຮານ"
+      className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border font-semibold tabular-nums cursor-pointer active:scale-95 transition shrink-0 ${
+        isChronicleOpen
+          ? 'bg-amber-500/30 border-amber-300 text-amber-100'
+          : 'bg-slate-950/75 border-white/25 text-amber-200 hover:bg-slate-800/90'
+      } ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}`}
+    >
+      <BookOpen className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+      {relics > 0 && <span>💎{relics}</span>}
+    </button>
+  );
+};
+
+/** Top-center pill showing active or upcoming Special Nights, Bonfire buffs, or waiting Expedition events. */
+const WorldEventStrip: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const activeNightEvent = useGameStore((s) => s.activeNightEvent);
+  const upcomingNightEvent = useGameStore((s) => s.upcomingNightEvent);
+  const bonfireOverdriveUntilDay = useGameStore((s) => s.bonfireOverdriveUntilDay);
+  const feastBuffUntilDay = useGameStore((s) => s.feastBuffUntilDay);
+  const day = useGameStore((s) => s.day);
+  const year = useGameStore((s) => s.year);
+  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const activeExpedition = useGameStore((s) => s.activeExpedition);
+
+  const nowDay = (year - 1) * 25 + day + timeOfDay;
+  const pills: Array<{ key: string; text: string; cls: string }> = [];
+
+  if (activeNightEvent === 'blood_moon') {
+    pills.push({
+      key: 'active-bm',
+      text: '🩸 ຄືນຈັນສີເລືອດ — ສັດຕູແຂງແກ່ງ +30% • ລາງວັນໜັງ 2×',
+      cls: 'bg-rose-950/92 border-rose-400/80 text-rose-100',
+    });
+  } else if (activeNightEvent === 'blizzard') {
+    pills.push({
+      key: 'active-bliz',
+      text: '❄️ ພາຍຸຫິມະ — ໜາວ 2× & ຟືນ 1.5×',
+      cls: 'bg-sky-950/92 border-sky-300/80 text-sky-100',
+    });
+  } else if (activeNightEvent === 'monsoon') {
+    pills.push({
+      key: 'active-mon',
+      text: '⛈️ ພາຍຸຝົນມໍລະສຸມ — ເຄື່ອນໄຫວຊ້າລົງ',
+      cls: 'bg-indigo-950/92 border-indigo-300/80 text-indigo-100',
+    });
+  } else if (upcomingNightEvent !== 'none') {
+    const label =
+      upcomingNightEvent === 'blood_moon'
+        ? '🩸 ຄືນມື້ອື່ນ: ຄືນຈັນສີເລືອດ!'
+        : upcomingNightEvent === 'blizzard'
+        ? '❄️ ມື້ອື່ນ: ພາຍຸຫິມະ! ກຽມຟືນ'
+        : '⛈️ ມື້ອື່ນ: ພາຍຸຝົນມໍລະສຸມ';
+    pills.push({
+      key: 'upcoming',
+      text: label,
+      cls: 'bg-amber-950/90 border-amber-400/70 text-amber-100',
+    });
+  }
+
+  if (bonfireOverdriveUntilDay > nowDay) {
+    pills.push({
+      key: 'overdrive',
+      text: '🔥 ເລັ່ງກອງໄຟ (+20% ໂຈມຕີ • ອົບອຸ່ນ)',
+      cls: 'bg-orange-950/90 border-orange-400/80 text-orange-100',
+    });
+  }
+  if (feastBuffUntilDay > nowDay) {
+    pills.push({
+      key: 'feast',
+      text: '🎉 ງານບຸນ (+25 ຂວັນກຳລັງໃຈ)',
+      cls: 'bg-emerald-950/90 border-emerald-400/80 text-emerald-100',
+    });
+  }
+  if (activeExpedition && activeExpedition.status !== 'event') {
+    pills.push({
+      key: 'exp',
+      text:
+        activeExpedition.status === 'traveling'
+          ? `⛵ ກຳລັງເດີນທາງໄປ ${activeExpedition.siteNameLao}...`
+          : `⛵ ທີມສຳຫຼວດກຳລັງກັບໝູ່ບ້ານ...`,
+      cls: 'bg-cyan-950/90 border-cyan-400/70 text-cyan-100',
+    });
+  }
+
+  if (pills.length === 0) return null;
+
+  return (
+    <div
+      className={`fixed left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-wrap items-center justify-center gap-1.5 max-w-[92vw] ${
+        compact ? 'top-[5.4rem]' : 'top-3'
+      }`}
+    >
+      {pills.map((p) => (
+        <div
+          key={p.key}
+          className={`px-2.5 py-1 rounded-full border shadow-lg text-[11px] font-semibold whitespace-nowrap ${p.cls}`}
+        >
+          {p.text}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** Compact Village Morale badge (shows score + hover/tap tooltip of active factors). */
+const MoraleBadge: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const buildings = useGameStore((s) => s.buildings);
+  const villagers = useGameStore((s) => s.villagers);
+  const resources = useGameStore((s) => s.resources);
+  const fireLit = useGameStore((s) => s.fireLit);
+  const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
+  const year = useGameStore((s) => s.year);
+  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const feastBuffUntilDay = useGameStore((s) => s.feastBuffUntilDay);
+  const showNotification = useUIStore((s) => s.showNotification);
+  if (!isFounded(buildings)) return null;
+
+  const nowDay = (year - 1) * 25 + day + timeOfDay;
+  const morale = computeVillageMorale({
+    buildings,
+    villagers,
+    resources,
+    fireLit,
+    season,
+    feastActive: feastBuffUntilDay > nowDay,
+  });
+  const emoji = morale.tone === 'high' ? '😊' : morale.tone === 'low' ? '😟' : '🙂';
+  const toneCls =
+    morale.tone === 'high'
+      ? 'bg-emerald-950/80 border-emerald-400/60 text-emerald-200'
+      : morale.tone === 'low'
+      ? 'bg-rose-950/85 border-rose-400/70 text-rose-200 animate-pulse'
+      : 'bg-slate-950/75 border-white/25 text-slate-100';
+  const details = morale.factors
+    .map((f) => `${f.delta > 0 ? '+' : ''}${f.delta} ${f.label}`)
+    .join(' • ');
+  const summaryText = `${emoji} ຂວັນກຳລັງໃຈ ${morale.score}% (${morale.labelLao})${
+    details ? ` — ${details}` : ''
+  }`;
+
+  return (
+    <button
+      type="button"
+      onClick={() => showNotification(summaryText)}
+      title={summaryText}
+      aria-label={`ຂວັນກຳລັງໃຈ ${morale.score}%`}
+      className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border font-semibold tabular-nums cursor-pointer active:scale-95 transition shrink-0 ${toneCls} ${
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+      }`}
+    >
+      <span>{emoji}</span>
+      <span>{morale.score}%</span>
+    </button>
+  );
+};
+
 const DayClock: React.FC = () => {
   const day = useGameStore((s) => s.day);
   const year = useGameStore((s) => s.year);
@@ -597,7 +815,12 @@ const DayClock: React.FC = () => {
 
   return (
     <div className="pointer-events-auto hud-ink flex flex-col items-end gap-1 text-white">
-      <Countdowns />
+      <div className="flex items-center gap-2">
+        <AlarmBellButton />
+        <RelicBadge />
+        <MoraleBadge />
+        <Countdowns />
+      </div>
       <div className="flex items-center gap-3">
         <div className="text-right">
           <div className="text-2xl font-light whitespace-nowrap">
@@ -622,6 +845,7 @@ export const Hud: React.FC = () => {
     return (
       <>
         <MobileTopBar hideResources={placing} />
+        {!placing && <WorldEventStrip compact />}
         {!placing && (
           <footer
             className="fixed inset-x-0 bottom-0 z-30 pt-4 px-2 flex items-end justify-center pointer-events-none bg-gradient-to-t from-slate-950/75 to-transparent"
@@ -636,6 +860,7 @@ export const Hud: React.FC = () => {
 
   return (
     <>
+      <WorldEventStrip />
       <ResourceColumn />
       <footer className="fixed inset-x-0 bottom-0 z-30 px-4 pb-2 pt-8 flex items-end justify-between gap-2 pointer-events-none bg-gradient-to-t from-slate-950/60 to-transparent">
         <SystemControls />

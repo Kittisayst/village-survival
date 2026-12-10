@@ -89,11 +89,17 @@ const SiteBar: React.FC<{ building: BuildingEntity; name: string; y: number }> =
 }) => {
   const hauling = !materialsComplete(building);
   const percent = hauling ? deliveryPercent(building) : building.constructionProgress;
+  const priority = Boolean(building.constructionPriority);
 
   return (
     <Html position={[0, y, 0]} center distanceFactor={24} zIndexRange={[5, 0]}>
-      <div className="px-2 py-1 rounded-lg bg-slate-900/95 border border-white/30 text-white text-[10px] font-semibold whitespace-nowrap shadow-md pointer-events-none flex flex-col items-center gap-0.5">
+      <div
+        className={`px-2 py-1 rounded-lg bg-slate-900/95 border text-white text-[10px] font-semibold whitespace-nowrap shadow-md pointer-events-none flex flex-col items-center gap-0.5 ${
+          priority ? 'border-amber-400 ring-1 ring-amber-300/60' : 'border-white/30'
+        }`}
+      >
         <span>
+          {priority ? '⭐ ' : ''}
           {hauling ? '📦' : '🔨'} {name} {hauling ? 'ວັດສະດຸ' : 'ກໍ່ສ້າງ'} {percent}%
         </span>
         <div className="w-24 h-1.5 bg-slate-700 rounded-full overflow-hidden">
@@ -150,7 +156,14 @@ useGLTF.preload(SCAFFOLD_URL);
 if (typeof window !== 'undefined') {
   const deferredUrls: string[] = [];
   for (const config of BUILDING_LIST) {
-    if (config.type === 'campfire' || config.type === 'bridge') continue;
+    if (
+      config.type === 'campfire' ||
+      config.type === 'bridge' ||
+      config.type === 'fishing_hut' ||
+      config.type === 'ancient_altar'
+    ) {
+      continue;
+    }
     for (const { level } of config.levels) {
       deferredUrls.push(buildingUrl(config.type, level));
     }
@@ -368,6 +381,138 @@ const MineOrePile: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   );
 };
 
+/** Stylized 3D Lao Riverside Fishing Hut (stilt jetty, thatch gable roof, bamboo fishing net & drying rack). */
+const FishingHutMesh: React.FC<{ level: number; season: Season }> = React.memo(({ level, season }) => {
+  const woodTex = getGameTexture('wood_planks', 1, 1);
+  const thatchTex = getGameTexture('roof_thatch', 1, 1);
+  const roofColor = season === 'winter' ? '#e2e8f0' : level >= 2 ? '#c28b44' : '#b88948';
+  const timberColor = level >= 2 ? '#8f5d32' : '#a87444';
+
+  return (
+    <group>
+      {/* Wooden stilt deck */}
+      <mesh position={[0, 0.24, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.76, 0.12, 1.76]} />
+        <meshStandardMaterial map={woodTex} color={timberColor} roughness={0.9} />
+      </mesh>
+      {[
+        [-0.74, -0.74],
+        [0.74, -0.74],
+        [-0.74, 0.74],
+        [0.74, 0.74],
+      ].map(([px, pz], i) => (
+        <mesh key={i} position={[px, 0.1, pz]} castShadow>
+          <cylinderGeometry args={[0.06, 0.07, 0.5, 6]} />
+          <meshStandardMaterial color="#5c3a1e" roughness={0.92} />
+        </mesh>
+      ))}
+      {/* Open-sided riverside shelter hut */}
+      <mesh position={[-0.22, 0.72, -0.18]} castShadow receiveShadow>
+        <boxGeometry args={[1.05, 0.85, 1.05]} />
+        <meshStandardMaterial map={woodTex} color="#9c6a3d" roughness={0.88} />
+      </mesh>
+      {/* Sloped bamboo-thatch roof */}
+      <mesh position={[-0.22, 1.38, -0.18]} rotation={[0, Math.PI / 4, 0]} castShadow>
+        <coneGeometry args={[0.98, 0.62, 4]} />
+        <meshStandardMaterial map={thatchTex} color={roofColor} roughness={0.92} flatShading />
+      </mesh>
+      {/* Fishing rod leaning out toward water */}
+      <mesh position={[0.56, 0.68, 0.42]} rotation={[0.55, 0, -0.35]} castShadow>
+        <cylinderGeometry args={[0.022, 0.032, 1.45, 6]} />
+        <meshStandardMaterial color="#b48a4e" roughness={0.85} />
+      </mesh>
+      {/* Woven fish basket + fish drying rack */}
+      <mesh position={[0.52, 0.42, -0.38]} castShadow>
+        <cylinderGeometry args={[0.18, 0.14, 0.28, 8]} />
+        <meshStandardMaterial color="#cfa056" roughness={0.9} flatShading />
+      </mesh>
+      <mesh position={[0.52, 0.56, -0.38]}>
+        <sphereGeometry args={[0.13, 6, 5]} />
+        <meshStandardMaterial color="#38bdf8" roughness={0.35} metalness={0.3} flatShading />
+      </mesh>
+      {level >= 2 && (
+        <mesh position={[-0.55, 0.62, 0.55]} castShadow>
+          <boxGeometry args={[0.55, 0.52, 0.08]} />
+          <meshStandardMaterial color="#78502b" roughness={0.9} />
+        </mesh>
+      )}
+    </group>
+  );
+});
+
+/** Procedural 3D Lao Golden Sacred Stupa (ທາດສັກສິດບູຮານ) — glows radiantly once charged with 3 Ancient Relics. */
+const AncientAltarMesh: React.FC<{ season: Season }> = React.memo(({ season }) => {
+  const altarCharged = useGameStore((s) => s.altarCharged);
+  const stoneTex = getGameTexture('stone_masonry', 2, 2);
+  const baseColor = season === 'winter' ? '#cbd5e1' : '#b8b2a6';
+  const goldColor = altarCharged ? '#fbbf24' : '#d97706';
+
+  return (
+    <group>
+      {/* 2-tier carved stone courtyard plinth */}
+      <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.7, 0.28, 2.7]} />
+        <meshStandardMaterial map={stoneTex} color={baseColor} roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.1, 0.28, 2.1]} />
+        <meshStandardMaterial map={stoneTex} color="#d6d3d1" roughness={0.8} />
+      </mesh>
+      {/* 4 corner guardian mini-stupas */}
+      {[
+        [-0.95, -0.95],
+        [0.95, -0.95],
+        [-0.95, 0.95],
+        [0.95, 0.95],
+      ].map(([cx, cz], idx) => (
+        <group key={idx} position={[cx, 0.28, cz]}>
+          <mesh position={[0, 0.22, 0]} castShadow>
+            <boxGeometry args={[0.34, 0.44, 0.34]} />
+            <meshStandardMaterial color={goldColor} metalness={0.55} roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.62, 0]} castShadow>
+            <coneGeometry args={[0.22, 0.42, 4]} />
+            <meshStandardMaterial color="#facc15" metalness={0.65} roughness={0.28} />
+          </mesh>
+        </group>
+      ))}
+      {/* Central gilded Lao That-style lotus base & tiered spire */}
+      <mesh position={[0, 0.86, 0]} castShadow>
+        <cylinderGeometry args={[0.68, 0.88, 0.6, 8]} />
+        <meshStandardMaterial color={goldColor} metalness={0.65} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 1.5, 0]} castShadow>
+        <cylinderGeometry args={[0.36, 0.64, 0.72, 8]} />
+        <meshStandardMaterial color="#f59e0b" metalness={0.7} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 2.45, 0]} castShadow>
+        <coneGeometry args={[0.36, 1.25, 8]} />
+        <meshStandardMaterial
+          color="#fde047"
+          emissive={altarCharged ? '#f59e0b' : '#000000'}
+          emissiveIntensity={altarCharged ? 0.6 : 0}
+          metalness={0.8}
+          roughness={0.2}
+        />
+      </mesh>
+      {/* Floating Ancient Relic crystal orb at pinnacle */}
+      <mesh position={[0, 3.35, 0]}>
+        <octahedronGeometry args={[altarCharged ? 0.28 : 0.16, 0]} />
+        <meshStandardMaterial
+          color={altarCharged ? '#38bdf8' : '#94a3b8'}
+          emissive={altarCharged ? '#0ea5e9' : '#1e293b'}
+          emissiveIntensity={altarCharged ? 2.2 : 0.2}
+          roughness={0.15}
+          metalness={0.4}
+        />
+      </mesh>
+      {altarCharged && (
+        <pointLight position={[0, 3.4, 0]} color="#fde047" intensity={9} distance={14} />
+      )}
+    </group>
+  );
+});
+
 const BuildingMesh: React.FC<{
   building: BuildingEntity;
   season: Season;
@@ -388,6 +533,14 @@ const BuildingMesh: React.FC<{
     building.type === 'bridge' ? (
       <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
         <BridgeMesh level={building.level} season={season} />
+      </group>
+    ) : building.type === 'fishing_hut' ? (
+      <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
+        <FishingHutMesh level={building.level} season={season} />
+      </group>
+    ) : building.type === 'ancient_altar' ? (
+      <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
+        <AncientAltarMesh season={season} />
       </group>
     ) : building.type !== 'campfire' ? (
       // The footprint is already swapped for rotated buildings; turn the model to match

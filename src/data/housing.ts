@@ -31,6 +31,41 @@ export const homeCapacity = (b: BuildingEntity): number =>
 export const residentsOf = (villagers: VillagerEntity[], buildingId: string) =>
   villagers.filter((v) => v.homeId === buildingId);
 
+/**
+ * Automatically moves homeless villagers (who need a house) into any vacant House or Town Hall beds.
+ * Prefers dedicated Houses (firewood savings) over Town Hall. Returns the same array if no changes.
+ */
+export const autoAssignHousing = (
+  villagers: VillagerEntity[],
+  buildings: BuildingEntity[]
+): VillagerEntity[] => {
+  const homes = buildings
+    .filter((b) => homeCapacity(b) > 0)
+    .sort((a, b) => Number(b.type === 'house') - Number(a.type === 'house'));
+  if (homes.length === 0) return villagers;
+
+  const counts = new Map<string, number>();
+  for (const h of homes) counts.set(h.id, 0);
+  for (const v of villagers) {
+    if (v.homeId && counts.has(v.homeId)) {
+      counts.set(v.homeId, (counts.get(v.homeId) ?? 0) + 1);
+    }
+  }
+
+  let changed = false;
+  const next = villagers.map((v) => {
+    if (!needsHouse(v.job)) return v;
+    if (v.homeId && counts.has(v.homeId)) return v;
+    const openHome = homes.find((h) => (counts.get(h.id) ?? 0) < homeCapacity(h));
+    if (!openHome) return v;
+    counts.set(openHome.id, (counts.get(openHome.id) ?? 0) + 1);
+    changed = true;
+    return { ...v, homeId: openHome.id };
+  });
+
+  return changed ? next : villagers;
+};
+
 /** The first villagers need no beds; every home adds room for newcomers on top. */
 const FOUNDING_PLACES = 6;
 

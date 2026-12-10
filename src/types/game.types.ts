@@ -19,6 +19,7 @@ export type BuildingType =
   | 'town_hall'
   | 'house'
   | 'farm'
+  | 'fishing_hut'
   | 'woodcutter'
   | 'forager_hut'
   | 'hunting_lodge'
@@ -35,7 +36,8 @@ export type BuildingType =
   | 'wall'
   | 'gate'
   | 'pier'
-  | 'bridge';
+  | 'bridge'
+  | 'ancient_altar';
 
 export type BuildingCategory = 'housing' | 'economy' | 'defense';
 
@@ -47,6 +49,7 @@ export type JobType =
   | 'miner'
   | 'mine_hauler'
   | 'forager'
+  | 'fisher'
   | 'hunter'
   | 'guard'
   | 'tailor'
@@ -69,10 +72,14 @@ export type VillagerState =
 export type EquipmentId =
   | 'leather_coat'
   | 'fur_coat'
+  | 'leather_pack'
   | 'iron_armor'
   | 'steel_armor'
+  | 'wooden_spear'
   | 'iron_sword'
   | 'steel_sword'
+  | 'flame_sword'
+  | 'wooden_bow'
   | 'iron_bow'
   | 'steel_bow'
   | 'iron_shield'
@@ -102,10 +109,51 @@ export type EnemyType =
   | 'wolf'
   | 'bear'
   | 'alpha_wolf'
+  | 'shadow_wolf'
+  | 'alpha_bear'
   | 'bandit'
   | 'bandit_archer'
   | 'bandit_raider'
+  | 'bandit_thief'
+  | 'bandit_captain'
   | 'bandit_boss';
+
+export type SpecialNightType = 'none' | 'blood_moon' | 'blizzard' | 'monsoon';
+
+export interface ExpeditionChoice {
+  id: string;
+  labelLao: string;
+  stat: 'str' | 'agi' | 'int';
+  difficulty: number;
+  rewardHint: string;
+}
+
+export interface ActiveExpedition {
+  id: string;
+  siteId: string;
+  siteNameLao: string;
+  crewIds: string[];
+  departDay: number;
+  arriveDay: number;
+  returnDay: number;
+  status: 'traveling' | 'event' | 'returning';
+  eventTitle?: string;
+  eventText?: string;
+  choices?: ExpeditionChoice[];
+  resolvedSummary?: string;
+  lootResources?: Partial<Resources>;
+  lootRelics?: number;
+  lootEquipment?: EquipmentId;
+  lootSurvivor?: boolean;
+}
+
+export interface ChronicleEntry {
+  id: string;
+  day: number;
+  year: number;
+  icon: string;
+  text: string;
+}
 
 export type GameStatus = 'playing' | 'victory' | 'gameover' | 'endless';
 
@@ -183,6 +231,7 @@ export interface BuildingEntity {
   isConstructed: boolean;
   constructionProgress: number; // 0 to 100
   constructionPaused?: boolean; // The player told builders to leave it
+  constructionPriority?: boolean; // Player marked as priority ("ສ້າງດ່ວນ")
   delivered?: Partial<Resources>; // Materials that have reached the site
   attackCooldown?: number;
   hallProgress?: number; // Campfire only: set while it is being built into the Town Hall
@@ -289,6 +338,16 @@ export interface VillagerEntity {
   constructing?: boolean;
   /** Watchtower ID when this archer is physically stationed on top of a tower. */
   garrisonedBuildingId?: string;
+  /** Lifetime enemy kills for Veteran Medals. */
+  kills?: number;
+  /** Completed river expeditions. */
+  expeditionsDone?: number;
+  /** Active affliction cured by the Apothecary or resting indoors. */
+  illness?: 'poison' | 'frostbite';
+  /** Seconds remaining for periodic illness ticks / recovery. */
+  illnessTimer?: number;
+  /** Set while away on a river expedition (hidden from map & safe from local raids). */
+  onExpeditionId?: string;
   attackCooldown: number;
 }
 
@@ -308,9 +367,14 @@ export interface EnemyEntity {
   rewardFood?: number;
   rewardIron?: number;
   rewardCoal?: number;
+  rewardRelic?: number;
   targetId?: string;
   targetKind?: 'villager' | 'building';
   isBoss?: boolean;
+  isMiniBoss?: boolean;
+  stolenResource?: ResourceType;
+  stolenAmount?: number;
+  fleeing?: boolean;
 }
 
 /** A game animal that hunters bring home as food. */

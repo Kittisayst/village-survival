@@ -13,10 +13,16 @@ export interface EnemyStatsConfig {
   buildingDamageMultiplier?: number;
   /** True for ranged enemies (Bandit Archer) that shoot over walls. */
   isRanged?: boolean;
+  /** Applies poison to villagers on hit (cured by Apothecary). */
+  isPoisonous?: boolean;
+  /** Steals from Village Center / Warehouse and flees if unblocked. */
+  isThief?: boolean;
   rewardFood?: number;
   rewardIron?: number;
   rewardCoal?: number;
+  rewardRelic?: number;
   isBoss?: boolean;
+  isMiniBoss?: boolean;
 }
 
 /** A bandit wave arrives every this many days. */
@@ -67,6 +73,32 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     scale: 1.2,
     rewardFood: 4,
   },
+  shadow_wolf: {
+    type: 'shadow_wolf',
+    nameLao: '☠️ ໝາປ່າເງົາພິດ',
+    maxHp: 135,
+    damage: 14,
+    attackRange: 1.45,
+    moveSpeed: 4.3,
+    color: '#581c87',
+    scale: 1.05,
+    isPoisonous: true,
+    rewardFood: 3,
+  },
+  alpha_bear: {
+    type: 'alpha_bear',
+    nameLao: '🐻‍❄️ ໝີຍັກຈ່າຝູງ (ບອສຍ່ອຍ)',
+    maxHp: 420,
+    damage: 26,
+    attackRange: 1.8,
+    moveSpeed: 2.7,
+    color: '#292524',
+    scale: 1.52,
+    buildingDamageMultiplier: 1.4,
+    rewardFood: 6,
+    rewardRelic: 1,
+    isMiniBoss: true,
+  },
   bandit: {
     type: 'bandit',
     nameLao: '🏴‍☠️ ໂຈນດາບ',
@@ -101,6 +133,34 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
     scale: 1.18,
     buildingDamageMultiplier: 2,
     rewardIron: 12,
+  },
+  bandit_thief: {
+    type: 'bandit_thief',
+    nameLao: '💰 ໂຈນລັກຊັບ',
+    maxHp: 95,
+    damage: 9,
+    attackRange: 1.4,
+    moveSpeed: 4.4,
+    color: '#ca8a04',
+    scale: 0.94,
+    isThief: true,
+    rewardIron: 5,
+    rewardFood: 3,
+  },
+  bandit_captain: {
+    type: 'bandit_captain',
+    nameLao: '⚔️ ນາຍກອງໂຈນປ່າ (ບອສຍ່ອຍ)',
+    maxHp: 480,
+    damage: 26,
+    attackRange: 1.7,
+    moveSpeed: 3.0,
+    color: '#7f1d1d',
+    scale: 1.38,
+    buildingDamageMultiplier: 1.4,
+    rewardIron: 20,
+    rewardCoal: 8,
+    rewardRelic: 1,
+    isMiniBoss: true,
   },
   bandit_boss: {
     type: 'bandit_boss',

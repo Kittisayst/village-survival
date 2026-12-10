@@ -23,8 +23,8 @@ export interface EquipmentConfig {
   id: EquipmentId;
   nameLao: string;
   slot: EquipmentSlot;
-  craftedAt: Extract<BuildingType, 'tailor' | 'toolsmith'>;
-  tier: 1 | 2;
+  craftedAt: Extract<BuildingType, 'workshop' | 'tailor' | 'toolsmith'>;
+  tier: 1 | 2 | 3;
   cost: Partial<Resources>;
   craftSeconds: number;
   summary: string;
@@ -34,10 +34,14 @@ export interface EquipmentConfig {
 export const EMPTY_GEAR: GearStock = {
   leather_coat: 0,
   fur_coat: 0,
+  leather_pack: 0,
   iron_armor: 0,
   steel_armor: 0,
+  wooden_spear: 0,
   iron_sword: 0,
   steel_sword: 0,
+  flame_sword: 0,
+  wooden_bow: 0,
   iron_bow: 0,
   steel_bow: 0,
   iron_shield: 0,
@@ -71,6 +75,17 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     summary: 'ກັນໜາວ 80%, ຟື້ນ HP 2.0×, ຫຼຸດດາເມຈ 35% (ທຸກຄົນ)',
     tunicColor: '#451a03',
   },
+  leather_pack: {
+    id: 'leather_pack',
+    nameLao: '🎒 ຖົງຂົນຂອງໜັງ',
+    slot: 'body',
+    craftedAt: 'tailor',
+    tier: 1,
+    cost: { hide: 3, wood: 2 },
+    craftSeconds: 24,
+    summary: 'ຂົນວັດສະດຸ +3/ຖ້ຽວ, ຂົນຊັບພະຍາກອນ +35%, ກັນໜາວ 25% (ຄົນງານ)',
+    tunicColor: '#92400e',
+  },
   iron_armor: {
     id: 'iron_armor',
     nameLao: '🦺 ຊຸດເກາະເຫຼັກ',
@@ -93,6 +108,16 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     summary: 'ຫຼຸດດາເມຈ 65%, ກັນໜາວ 60%, ຟື້ນ HP 1.6× (ທະຫານ/ຍາມ)',
     tunicColor: '#1e293b',
   },
+  wooden_spear: {
+    id: 'wooden_spear',
+    nameLao: '🔱 ຫອກໄມ້',
+    slot: 'hand',
+    craftedAt: 'workshop',
+    tier: 1,
+    cost: { wood: 8 },
+    craftSeconds: 18,
+    summary: 'ໂຈມຕີປະຊິດ +20% (ຍາມ/ທະຫານດາບ — ສ້າງໄດ້ກ່ອນມີເຫຼັກ)',
+  },
   iron_sword: {
     id: 'iron_sword',
     nameLao: '⚔️ ດາບເຫຼັກ',
@@ -112,6 +137,26 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     cost: { wood: 4, iron: 6, coal: 4 },
     craftSeconds: 34,
     summary: 'ໂຈມຕີປະຊິດ +85% (ທະຫານດາບ/ຍາມ)',
+  },
+  flame_sword: {
+    id: 'flame_sword',
+    nameLao: '🔥 ດາບໄຟບູຮານ',
+    slot: 'hand',
+    craftedAt: 'toolsmith',
+    tier: 3,
+    cost: { iron: 10, coal: 10 },
+    craftSeconds: 60,
+    summary: 'ອາວຸດຫາຍາກຈາກເຮືອພໍ່ຄ້າ & ການສຳຫຼວດ: ໂຈມຕີປະຊິດ +135% & ໂອກາດ Crit +25%',
+  },
+  wooden_bow: {
+    id: 'wooden_bow',
+    nameLao: '🏹 ທະນູໄມ້',
+    slot: 'hand',
+    craftedAt: 'workshop',
+    tier: 1,
+    cost: { wood: 8, hide: 1 },
+    craftSeconds: 18,
+    summary: 'ໂຈມຕີໄກ +20%, ນາຍພານໄດ້ຊີ້ນ +1 (ພົນທະນູ/ນາຍພານ)',
   },
   iron_bow: {
     id: 'iron_bow',
@@ -177,11 +222,11 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     id: 'wooden_cart',
     nameLao: '🛒 ລໍ້ຍູ້ໄມ້',
     slot: 'hand',
-    craftedAt: 'toolsmith',
+    craftedAt: 'workshop',
     tier: 1,
-    cost: { wood: 10, iron: 2 },
-    craftSeconds: 26,
-    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 2× (10/ຖ້ຽວ), ຂົນຊັບພະຍາກອນ +60%',
+    cost: { wood: 12 },
+    craftSeconds: 24,
+    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 2× (16/ຖ້ຽວ), ຂົນຊັບພະຍາກອນ +60% (ສ້າງໃນໂຮງຊ່າງ)',
   },
   steel_cart: {
     id: 'steel_cart',
@@ -191,7 +236,7 @@ export const EQUIPMENT_CONFIG: Record<EquipmentId, EquipmentConfig> = {
     tier: 2,
     cost: { wood: 10, iron: 4, coal: 2 },
     craftSeconds: 36,
-    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 3× (15/ຖ້ຽວ), ຂົນຊັບພະຍາກອນ +100%, ຍ່າງ +10%',
+    summary: 'ຂົນວັດສະດຸກໍ່ສ້າງ 3× (24/ຖ້ຽວ), ຂົນຊັບພະຍາກອນ +100%, ຍ່າງ +10%',
   },
 };
 
@@ -205,6 +250,7 @@ const CART_JOBS = new Set<JobType>([
   'mine_hauler',
   'farmer',
   'forager',
+  'fisher',
 ]);
 
 export const canEquipItem = (job: JobType, itemId: EquipmentId): boolean => {
@@ -212,12 +258,17 @@ export const canEquipItem = (job: JobType, itemId: EquipmentId): boolean => {
     case 'leather_coat':
     case 'fur_coat':
       return true;
+    case 'leather_pack':
+      return !isFighter(job);
     case 'iron_armor':
     case 'steel_armor':
       return isFighter(job);
+    case 'wooden_spear':
     case 'iron_sword':
     case 'steel_sword':
+    case 'flame_sword':
       return job === 'soldier' || job === 'guard';
+    case 'wooden_bow':
     case 'iron_bow':
     case 'steel_bow':
       return job === 'archer' || job === 'hunter';
@@ -271,6 +322,7 @@ export const coldMultiplier = (v: VillagerEntity): number => {
   if (v.equippedBody === 'fur_coat') return 0.2;
   if (v.equippedBody === 'steel_armor') return 0.4;
   if (v.equippedBody === 'leather_coat' || v.equippedBody === 'iron_armor') return 0.5;
+  if (v.equippedBody === 'leather_pack') return 0.75;
   return 1;
 };
 
@@ -278,6 +330,7 @@ export const healingMultiplier = (v: VillagerEntity): number => {
   if (v.equippedBody === 'fur_coat') return 2.0;
   if (v.equippedBody === 'steel_armor') return 1.6;
   if (v.equippedBody === 'leather_coat' || v.equippedBody === 'iron_armor') return 1.5;
+  if (v.equippedBody === 'leather_pack') return 1.15;
   return 1;
 };
 
@@ -296,6 +349,8 @@ export const damageTakenMultiplier = (v: VillagerEntity): number => {
 
 export const attackDamageMultiplier = (v: VillagerEntity): number => {
   switch (v.equippedHand) {
+    case 'flame_sword':
+      return 2.35;
     case 'steel_sword':
     case 'steel_bow':
       return 1.85;
@@ -303,6 +358,8 @@ export const attackDamageMultiplier = (v: VillagerEntity): number => {
     case 'iron_bow':
     case 'steel_shield':
       return 1.4;
+    case 'wooden_spear':
+    case 'wooden_bow':
     case 'iron_shield':
       return 1.2;
     default:
@@ -312,7 +369,7 @@ export const attackDamageMultiplier = (v: VillagerEntity): number => {
 
 export const huntMeatBonus = (v: VillagerEntity): number => {
   if (v.equippedHand === 'steel_bow') return 2;
-  if (v.equippedHand === 'iron_bow') return 1;
+  if (v.equippedHand === 'iron_bow' || v.equippedHand === 'wooden_bow') return 1;
   return 0;
 };
 
@@ -326,15 +383,21 @@ export const hasCart = (v: VillagerEntity): boolean =>
   v.equippedHand === 'wooden_cart' || v.equippedHand === 'steel_cart';
 
 export const haulLoadFor = (v: VillagerEntity): number => {
-  if (v.equippedHand === 'steel_cart') return HAUL_LOAD * 3;
-  if (v.equippedHand === 'wooden_cart') return HAUL_LOAD * 2;
-  return HAUL_LOAD;
+  let base = HAUL_LOAD;
+  if (v.equippedHand === 'steel_cart') base = HAUL_LOAD * 3;
+  else if (v.equippedHand === 'wooden_cart') base = HAUL_LOAD * 2;
+  if (v.equippedBody === 'leather_pack') base += 3;
+  // Active RPG Trait: Brawny (Beast of Burden) carries +2 extra per trip!
+  if (v.trait === 'brawny') base += 2;
+  return base;
 };
 
 export const gatherAmountMultiplier = (v: VillagerEntity): number => {
-  if (v.equippedHand === 'steel_cart') return 2.0;
-  if (v.equippedHand === 'wooden_cart') return 1.6;
-  return 1.0;
+  let mult = 1.0;
+  if (v.equippedHand === 'steel_cart') mult = 2.0;
+  else if (v.equippedHand === 'wooden_cart') mult = 1.6;
+  if (v.equippedBody === 'leather_pack') mult += 0.35;
+  return mult;
 };
 
 export const cartMoveMultiplier = (v: VillagerEntity): number =>

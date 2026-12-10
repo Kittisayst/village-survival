@@ -21,14 +21,15 @@ export const WORKPLACES: Partial<Record<BuildingType, { job: JobType; slots: num
   tailor: [{ job: 'tailor', slots: [1, 2] }],
   toolsmith: [{ job: 'toolsmith', slots: [1, 2] }],
   farm: [{ job: 'farmer', slots: [2, 3] }],
+  fishing_hut: [{ job: 'fisher', slots: [2, 3] }],
   woodcutter: [{ job: 'lumberjack', slots: [2, 3] }],
   forager_hut: [{ job: 'forager', slots: [2, 3] }],
   hunting_lodge: [{ job: 'hunter', slots: [2, 3] }],
   watchtower: [{ job: 'archer', slots: [1, 2] }],
   barracks: [
     { job: 'soldier', slots: [3, 4] },
+    { job: 'archer', slots: [2, 3] },
     { job: 'shieldbearer', slots: [0, 2] },
-    { job: 'archer', slots: [0, 3] },
   ],
 };
 

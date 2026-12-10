@@ -3,13 +3,14 @@ import { nightBurn } from '../data/firewood';
 import { isFounded } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
-import { Season } from '../types/game.types';
+import { Season, SpecialNightType } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { saveGame } from './SaveSystem';
 import { SECONDS_PER_DAY } from '../data/pace';
-import { replenishForageNodes, replenishTrees } from '../data/foraging';
+import { replenishForageNodes, replenishTrees, replantWoodcutterTrees } from '../data/foraging';
 import { replenishDeer } from './Wildlife';
 import { useRiverTraderStore } from '../data/riverTrader';
+import { tickExpedition } from '../data/expeditions';
 
 /**
  * Phase 3.1 & 3.4:
@@ -116,6 +117,7 @@ export class SeasonManager {
     // Carcasses left too long are gone
     const now = (nextYear - 1) * DAYS_PER_YEAR + nextDay + nextTime;
     useRiverTraderStore.getState().tick(dt, now, nextSeason);
+    tickExpedition(now);
     const { carcasses } = useGameStore.getState();
     if (carcasses.some((c) => c.expiresAt <= now)) {
       useGameStore.setState({ carcasses: carcasses.filter((c) => c.expiresAt > now) });
@@ -148,26 +150,32 @@ export class SeasonManager {
 
     // As night falls the village fire takes firewood (or coal as 1:3 winter backup!)
     if (prevTime < NIGHTFALL && nextTime >= NIGHTFALL && isFounded(state.buildings)) {
-      const need = nightBurn(nextSeason);
       const current = useGameStore.getState();
-      let fireLit = false;
-      if (current.resources.firewood >= need) {
-        current.consumeResource('firewood', need);
-        fireLit = true;
+      if (current.bonfireOverdriveUntilDay > now) {
+        useGameStore.setState({ fireLit: true });
       } else {
-        const deficit = need - current.resources.firewood;
-        const coalNeeded = Math.ceil(deficit / 3);
-        if ((current.resources.coal ?? 0) >= coalNeeded) {
-          if (current.resources.firewood > 0) {
-            current.consumeResource('firewood', current.resources.firewood);
-          }
-          current.consumeResource('coal', coalNeeded);
+        const baseNeed = nightBurn(nextSeason);
+        const need =
+          current.activeNightEvent === 'blizzard' ? Math.round(baseNeed * 1.5) : baseNeed;
+        let fireLit = false;
+        if (current.resources.firewood >= need) {
+          current.consumeResource('firewood', need);
           fireLit = true;
+        } else {
+          const deficit = need - current.resources.firewood;
+          const coalNeeded = Math.ceil(deficit / 3);
+          if ((current.resources.coal ?? 0) >= coalNeeded) {
+            if (current.resources.firewood > 0) {
+              current.consumeResource('firewood', current.resources.firewood);
+            }
+            current.consumeResource('coal', coalNeeded);
+            fireLit = true;
+          }
         }
-      }
-      useGameStore.setState({ fireLit });
-      if (!fireLit) {
-        useUIStore.getState().showNotification('⚠️ ຟືນ ແລະ ຖ່ານຫີນບໍ່ພໍ ກອງໄຟມອດ! ຄົນອ້ອມໄຟຈະໜາວ');
+        useGameStore.setState({ fireLit });
+        if (!fireLit) {
+          useUIStore.getState().showNotification('⚠️ ຟືນ ແລະ ຖ່ານຫີນບໍ່ພໍ ກອງໄຟມອດ! ຄົນອ້ອມໄຟຈະໜາວ');
+        }
       }
     }
 
@@ -188,10 +196,53 @@ export class SeasonManager {
     }
 
     if (dayChanged) {
+      // Special Night Events (Phase C): promote yesterday's forecast to today's active event,
+      // and forecast the next event 1 day ahead every 6 days (starting Day 6+)
+      const latest = useGameStore.getState();
+      const absDay = (nextYear - 1) * DAYS_PER_YEAR + nextDay;
+      const nextActive: SpecialNightType = latest.upcomingNightEvent;
+      let nextUpcoming: SpecialNightType = 'none';
+
+      if (nextActive !== 'none') {
+        const msg =
+          nextActive === 'blood_moon'
+            ? '🩸 ຄືນນີ້ຄື ຄືນຈັນສີເລືອດ! ສັດຕູໂຈມຕີແຮງ +30% ແຕ່ໄດ້ໜັງ 2× ແລະ ໂອກາດດຣອບຫີນສັກສິດ!'
+            : nextActive === 'blizzard'
+            ? '❄️ ພາຍຸຫິມະພັດເຂົ້າໝູ່ບ້ານ! ຄວາມໜາວເພີ່ມ 2× ແລະ ໃຊ້ຟືນ 1.5× — ແນະນຳໃຫ້ເລັ່ງກອງໄຟ!'
+            : '⛈️ ພາຍຸຝົນມໍລະສຸມຕົກໜັກ! ການເຄື່ອນໄຫວຊ້າລົງ 15%.';
+        useUIStore.getState().showNotification(msg);
+        latest.addChronicle(
+          nextActive === 'blood_moon' ? '🩸' : nextActive === 'blizzard' ? '❄️' : '⛈️',
+          msg
+        );
+      } else if (isFounded(latest.buildings) && absDay >= 6 && absDay % 6 === 0) {
+        const roll = Math.random();
+        if (nextSeason === 'winter') {
+          nextUpcoming = roll < 0.6 ? 'blizzard' : 'blood_moon';
+        } else if (nextSeason === 'summer') {
+          nextUpcoming = 'blood_moon';
+        } else {
+          nextUpcoming = roll < 0.5 ? 'monsoon' : 'blood_moon';
+        }
+        const warn =
+          nextUpcoming === 'blood_moon'
+            ? '⚠️ ພະຍາກອນ: ຄືນມື້ອື່ນຈະເກີດ 🩸 ຄືນຈັນສີເລືອດ! ກະກຽມທະຫານ ແລະ ລະຄັງເຕືອນໄພ'
+            : nextUpcoming === 'blizzard'
+            ? '⚠️ ພະຍາກອນ: ມື້ອື່ນຈະມີ ❄️ ພາຍຸຫິມະ! ສະສົມຟືນ ແລະ ຖ່ານຫີນດ່ວນ'
+            : '⚠️ ພະຍາກອນ: ມື້ອື່ນຈະມີ ⛈️ ພາຍຸຝົນມໍລະສຸມ';
+        useUIStore.getState().showNotification(warn);
+      }
+
+      useGameStore.setState({
+        activeNightEvent: nextActive,
+        upcomingNightEvent: nextUpcoming,
+      });
+
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
       replenishDeer(nextSeason);
       replenishForageNodes(nextSeason);
       replenishTrees(nextSeason);
+      replantWoodcutterTrees(nextSeason);
       useGameStore.getState().checkVictoryOrDefeat();
       // Autosave last, so a reload cannot skip the new day's raid
       saveGame();

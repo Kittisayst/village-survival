@@ -242,6 +242,7 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   workshop: (s, ui) => buildThenHire('workshop', 'builder', s, ui),
   woodcutter: (s, ui) => buildThenHire('woodcutter', 'lumberjack', s, ui),
   apothecary: (s, ui) => buildThenHire('apothecary', 'healer', s, ui),
+  fishing_hut: (s, ui) => buildThenHire('fishing_hut', 'fisher', s, ui),
   bridge: (s, ui) => {
     const steps = [
       'ກົດປຸ່ມ "ສ້າງ" ລຸ່ມຈໍ',
@@ -267,12 +268,18 @@ const PARTS: Record<string, (s: GameState, ui: GuideUI) => Part> = {
   iron_mine: (s, ui) => buildThenStaffMine('iron_mine', s, ui),
   toolsmith: (s, ui) =>
     s.villagers.some((v) => v.job === 'toolsmith')
-      ? wait('ກົດໃສ່ໂຮງສ້າງເຄື່ອງມື ແລ້ວກົດສັ່ງຜະລິດ (+1) ອຸປະກອນ', false)
+      ? wait('ກົດໃສ່ໂຮງຕີເຫຼັກ ແລ້ວກົດສັ່ງຜະລິດ (+1) ອຸປະກອນເຫຼັກ', false)
       : buildThenHire('toolsmith', 'toolsmith', s, ui),
   barracks: (s, ui) => buildThenHire('barracks', 'soldier', s, ui),
-  tower: (s, ui) => build('watchtower', s, ui),
+  tower: (s, ui) => buildThenHire('watchtower', 'archer', s, ui),
   farm: (s, ui) => buildThenHire('farm', 'farmer', s, ui),
+  pier_expedition: (s, ui) => {
+    const pier = s.buildings.find((b) => b.type === 'pier' && b.isConstructed);
+    if (!pier) return build('pier', s, ui);
+    return wait('ກົດໃສ່ທ່າເຮືອ ເລືອກຈຸດໝາຍ + ທີມ 2–4 ຄົນ ແລ້ວກົດ "⛵ ອອກເດີນທາງ"', false);
+  },
   coal_mine: (s, ui) => buildThenStaffMine('coal_mine', s, ui),
+  ancient_altar: (s, ui) => build('ancient_altar', s, ui),
 };
 
 /** The walkthrough for the current quest, or null if it needs none. */

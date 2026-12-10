@@ -14,6 +14,7 @@ import { useMobileLayout } from '../../hooks/useMobile';
 /** Banners for the current placement or rally mode, plus the build panel. */
 export const BuildMenu: React.FC = () => {
   const isSettingRallyPoint = useUIStore((s) => s.isSettingRallyPoint);
+  const rallySlot = useUIStore((s) => s.rallySlot);
   const setSettingRallyPoint = useUIStore((s) => s.setSettingRallyPoint);
   const roadBrush = useUIStore((s) => s.roadBrush);
   const setRoadBrush = useUIStore((s) => s.setRoadBrush);
@@ -60,11 +61,17 @@ export const BuildMenu: React.FC = () => {
 
       {/* Rally Point Mode Banner */}
       {isSettingRallyPoint && (
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-rose-950/90 border border-rose-500/70 text-rose-200 px-3 sm:px-4 py-1.5 rounded-2xl sm:rounded-full shadow-lg text-[11px] sm:text-xs text-center">
-          <span>🚩 ແຕະເທິງແຜນທີ່ ເພື່ອກຳນົດຈຸດລວມພົນທະຫານ</span>
+        <div
+          className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-3 sm:px-4 py-1.5 rounded-2xl sm:rounded-full shadow-lg text-[11px] sm:text-xs text-center border ${
+            rallySlot === 'B'
+              ? 'bg-sky-950/90 border-sky-400/70 text-sky-100'
+              : 'bg-rose-950/90 border-rose-500/70 text-rose-200'
+          }`}
+        >
+          <span>🚩 ແຕະເທິງແຜນທີ່ ເພື່ອກຳນົດຈຸດລວມພົນ ກອງ {rallySlot}</span>
           <button
             onClick={() => setSettingRallyPoint(false)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-800 hover:bg-rose-700 text-white cursor-pointer shrink-0"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
             ຍົກເລີກ

@@ -95,6 +95,18 @@ export class GridManager {
     return this.isWaterCell(gx, gz);
   }
 
+  /** True when footprint [gridX..gridX+w-1, gridZ..gridZ+d-1] borders the South main river or inner river. */
+  public isNearRiver(gridX: number, gridZ: number, w: number, d: number): boolean {
+    if (gridZ + d >= this.height - 2) return true;
+    for (let dz = -1; dz <= d; dz++) {
+      for (let dx = -1; dx <= w; dx++) {
+        if (dx >= 0 && dx < w && dz >= 0 && dz < d) continue;
+        if (this.isWaterCell(gridX + dx, gridZ + dz)) return true;
+      }
+    }
+    return false;
+  }
+
   public canPlaceBridge(gridX: number, gridZ: number): boolean {
     const cell = this.getCell(gridX, gridZ);
     if (!cell || cell.terrain !== 'water' || cell.occupantType !== 'water') return false;

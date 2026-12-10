@@ -1,7 +1,8 @@
 import { isFounded, isVillageCenter } from '../data/buildingsConfig';
-import { populationCap } from '../data/housing';
+import { autoAssignHousing, populationCap } from '../data/housing';
 import { foodForADay, foodForAMeal } from '../data/food';
 import { currentQuest } from '../data/quests';
+import { computeVillageMorale } from '../data/morale';
 import { computeMaxHp, rollVillagerStats } from '../data/villagerStats';
 import { useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
@@ -126,7 +127,17 @@ const checkForVisit = () => {
   const fed = resources.food >= foodForAMeal(villagers.length);
   if (!isFounded(buildings) || !fed || room <= 0) return;
 
-  const gap = season === 'winter' ? WINTER_DAYS_BETWEEN_VISITS : DAYS_BETWEEN_VISITS;
+  const nowDay = (state.year - 1) * DAYS_PER_YEAR + state.day + timeOfDay;
+  const morale = computeVillageMorale({
+    buildings,
+    villagers,
+    resources,
+    fireLit: state.fireLit,
+    season,
+    feastActive: state.feastBuffUntilDay > nowDay,
+  });
+  const baseGap = season === 'winter' ? WINTER_DAYS_BETWEEN_VISITS : DAYS_BETWEEN_VISITS;
+  const gap = morale.tone === 'high' ? Math.max(1, baseGap - 1) : baseGap;
   useGameStore.setState({ nextVisitDay: today + gap });
 
   // Send 2 newcomers when there is plenty of room and food so housing fills smoothly
@@ -226,7 +237,7 @@ export const acceptWanderer = (id: string): { ok: boolean; reason?: string } => 
     ...stats,
   };
   useGameStore.setState({
-    villagers: [...state.villagers, villager],
+    villagers: autoAssignHousing([...state.villagers, villager], state.buildings),
     wanderers: state.wanderers.filter((item) => item.id !== id),
     welcomed: state.welcomed + 1,
   });

@@ -12,7 +12,8 @@ export const VillagerPortrait: React.FC<{
   const color = JOBS_CONFIG[job].color;
   const dims = size === 'md' ? 'w-14 h-14 rounded-xl' : 'w-11 h-11 rounded-lg';
   const suffix = gender ? (gender === 'female' ? '_f' : '_m') : '';
-  const portraitJob = job === 'mine_hauler' ? 'laborer' : job;
+  const portraitJob =
+    job === 'mine_hauler' ? 'laborer' : job === 'fisher' ? 'forager' : job;
 
   return (
     <span

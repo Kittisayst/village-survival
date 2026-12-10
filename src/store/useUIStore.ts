@@ -19,9 +19,11 @@ interface UIState {
   selectedVillagerId: string | null;
   selectedEnemyId: string | null;
   isSettingRallyPoint: boolean;
+  rallySlot: 'A' | 'B';
   isJobPanelOpen: boolean;
   isBuildingsPanelOpen: boolean;
   isVoicesOpen: boolean;
+  isChronicleOpen: boolean;
   isBuildOpen: boolean;
   isQuestOpen: boolean;
   screen: 'title' | 'slots' | 'game';
@@ -60,10 +62,11 @@ interface UIState {
   selectNature: (id: string | null) => void;
   selectVillager: (id: string | null) => void;
   selectEnemy: (id: string | null) => void;
-  setSettingRallyPoint: (active: boolean) => void;
+  setSettingRallyPoint: (active: boolean, slot?: 'A' | 'B') => void;
   toggleJobPanel: () => void;
   toggleBuildingsPanel: () => void;
   toggleVoices: () => void;
+  toggleChronicle: () => void;
   toggleBuild: () => void;
   toggleQuests: () => void;
   setScreen: (screen: UIState['screen']) => void;
@@ -128,9 +131,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectedVillagerId: null,
   selectedEnemyId: null,
   isSettingRallyPoint: false,
+  rallySlot: 'A',
   isJobPanelOpen: false,
   isBuildingsPanelOpen: false,
   isVoicesOpen: false,
+  isChronicleOpen: false,
   isBuildOpen: false,
   isQuestOpen: false,
   guideEnabled: loadGuideEnabled(),
@@ -286,9 +291,10 @@ export const useUIStore = create<UIState>((set, get) => ({
       ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
     }),
 
-  setSettingRallyPoint: (active) =>
+  setSettingRallyPoint: (active, slot = 'A') =>
     set({
       isSettingRallyPoint: active,
+      rallySlot: slot,
       selectedBuildType: null,
     }),
 
@@ -339,6 +345,28 @@ export const useUIStore = create<UIState>((set, get) => ({
         ? { isVoicesOpen: false }
         : {
           isVoicesOpen: true,
+          isBuildingsPanelOpen: false,
+          isJobPanelOpen: false,
+          isBuildOpen: false,
+          isQuestOpen: false,
+          isChronicleOpen: false,
+          selectedBuildType: null,
+          selectedBuildingId: null,
+          previousBuildingId: null,
+          returnToJobPanel: false,
+          selectedNatureId: null,
+          selectedVillagerId: null,
+          selectedEnemyId: null,
+        }
+    ),
+
+  toggleChronicle: () =>
+    set((state) =>
+      state.isChronicleOpen
+        ? { isChronicleOpen: false }
+        : {
+          isChronicleOpen: true,
+          isVoicesOpen: false,
           isBuildingsPanelOpen: false,
           isJobPanelOpen: false,
           isBuildOpen: false,

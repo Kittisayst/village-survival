@@ -5,6 +5,7 @@ import {
   NatureNodeEntity,
   ResourceType,
   Resources,
+  VillagerEntity,
 } from '../types/game.types';
 import { BUILDINGS_CONFIG, CAMPFIRE_BUILD_WOOD } from './buildingsConfig';
 
@@ -13,8 +14,8 @@ import { BUILDINGS_CONFIG, CAMPFIRE_BUILD_WOOD } from './buildingsConfig';
  * anyone can build it. Upgrades are different: they are paid from the store.
  */
 
-/** The most wood, stone or iron one villager carries at once. */
-export const HAUL_LOAD = 5;
+/** The base wood, stone or iron one villager carries at once (carts/packs/brawny increase this). */
+export const HAUL_LOAD = 8;
 
 /** How long gathering one load of material takes, in game seconds. */
 export const MATERIAL_GATHER_SECONDS = 12;
@@ -31,18 +32,103 @@ export const MATERIAL_NODE: Partial<Record<ResourceType, NatureNodeEntity['type'
 export const isMaterialNode = (type: NatureNodeEntity['type']): boolean => type !== 'berry';
 
 /**
- * Seconds one villager needs to build a whole site, at 1x speed. People working
- * together add up: two builders take half as long. Change build times here only.
+ * Seconds ONE dedicated Builder (ຊ່າງກໍ່ສ້າງ) needs to construct each building at 1x speed.
+ * Multiple workers stack additively (2 builders = half the time).
+ * Non-builder Laborers (ແຮງງານ) work at LABORER_BUILD_RATIO slower (2.2x base time).
  */
-const BUILD_SECONDS_BUILDER = 80;
-const BUILD_SECONDS_OTHER = 333;
-/** The first campfire is quick, so a new village gets going: 6 people take 15 seconds. */
+export const LABORER_BUILD_RATIO = 2.2;
+
+/** The first campfire is shared by all 6 starting villagers: 90s / 6 = 15 seconds. */
 const BUILD_SECONDS_CAMPFIRE = 90;
 
+/** Tiered base build times (seconds for 1 Builder at 1x speed). */
+export const BUILD_SECONDS_BY_TYPE: Record<BuildingType, number> = {
+  // Starting fire & Town Hall upgrade
+  campfire: BUILD_SECONDS_CAMPFIRE,
+  town_hall: 100,
+
+  // 1x1 quick tactical & utility structures
+  bridge: 12,
+  wall: 14,
+  gate: 18,
+
+  // 2x2 basic village & gathering huts
+  woodcutter: 35,
+  forager_hut: 35,
+  fishing_hut: 35,
+  house: 40,
+  hunting_lodge: 40,
+  watchtower: 45,
+
+  // 3x3 open field
+  farm: 45,
+
+  // 2x2 mid-tier workshops, storage, mines & pier
+  gear_store: 55,
+  workshop: 55,
+  tailor: 55,
+  apothecary: 55,
+  toolsmith: 65,
+  pier: 65,
+  quarry: 70,
+  iron_mine: 70,
+  coal_mine: 70,
+
+  // 3x3 monumental & military buildings
+  barracks: 90,
+  ancient_altar: 120,
+};
+
+/** Base construction seconds for 1 Builder at 1x speed (used for UI estimates too). */
+export const baseBuildSeconds = (type: BuildingType, isHallUpgrade = false): number => {
+  if (type === 'campfire' && isHallUpgrade) return BUILD_SECONDS_BY_TYPE.town_hall;
+  return BUILD_SECONDS_BY_TYPE[type] ?? 50;
+};
+
 export const buildSeconds = (job: JobType, site: BuildingEntity): number => {
-  // A campfire with hallProgress is being upgraded, which takes the normal time
-  if (site.type === 'campfire' && site.hallProgress === undefined) return BUILD_SECONDS_CAMPFIRE;
-  return job === 'builder' ? BUILD_SECONDS_BUILDER : BUILD_SECONDS_OTHER;
+  // First campfire is built equally fast by everyone so the village starts briskly
+  if (site.type === 'campfire' && site.hallProgress === undefined) {
+    return BUILD_SECONDS_CAMPFIRE;
+  }
+  const base = baseBuildSeconds(site.type, site.hallProgress !== undefined);
+  return job === 'builder' ? base : Math.round(base * LABORER_BUILD_RATIO);
+};
+
+/** Counts active workers at a site and estimates remaining construction seconds at 1x speed. */
+export const estimateSiteProgress = (
+  site: BuildingEntity,
+  villagers: VillagerEntity[]
+): { activeBuilders: number; activeHaulers: number; remainingSeconds: number | null } => {
+  const activeBuilders = villagers.filter(
+    (v) =>
+      !v.onExpeditionId &&
+      v.targetEntityId === site.id &&
+      v.targetType === 'building' &&
+      (v.state === 'WORK' || v.state === 'MOVE_TO_TARGET')
+  );
+  const activeHaulers = villagers.filter(
+    (v) => !v.onExpeditionId && v.haulSiteId === site.id
+  ).length;
+
+  const progress = site.hallProgress ?? site.constructionProgress;
+  const remainingFrac = Math.max(0, (100 - progress) / 100);
+  if (remainingFrac <= 0) {
+    return { activeBuilders: activeBuilders.length, activeHaulers, remainingSeconds: 0 };
+  }
+
+  // Sum per-second completion rate of villagers currently building this site
+  let ratePerSec = 0;
+  for (const v of activeBuilders) {
+    const secs = buildSeconds(v.job, site);
+    if (secs > 0) ratePerSec += 1 / secs;
+  }
+  const remainingSeconds = ratePerSec > 0 ? Math.max(1, Math.ceil(remainingFrac / ratePerSec)) : null;
+
+  return {
+    activeBuilders: activeBuilders.length,
+    activeHaulers,
+    remainingSeconds,
+  };
 };
 
 export const materialsFor = (type: BuildingType): Partial<Resources> =>

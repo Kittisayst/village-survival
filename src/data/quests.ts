@@ -138,7 +138,7 @@ export const QUESTS: Quest[] = [
     id: 'house',
     unlocks: ['house'],
     title: 'ສ້າງເຮືອນພັກ',
-    hint: 'ສ້າງແລ້ວ ເພດານຄົນເພີ່ມເປັນ 8. ກົດໃສ່ເຮືອນເພື່ອເພີ່ມຍາມ/ແຮງງານເຂົ້າຢູ່',
+    hint: 'ສ້າງແລ້ວ ເພດານຄົນເພີ່ມເປັນ 8 ແລະ ຊາວບ້ານຈະຍ້າຍເຂົ້າຢູ່ອັດຕະໂນມັດ',
     goal: 1,
     progress: (s) => built(s, 'house'),
   },
@@ -168,9 +168,9 @@ export const QUESTS: Quest[] = [
   // === ACT 2: Workshops, Gear, Apothecary & Mines (Quests 11–20) ===
   {
     id: 'gear_store',
-    unlocks: ['gear_store', 'pier'],
-    title: 'ສ້າງສາງເກັບເຄື່ອງ',
-    hint: 'ໄມ້ 25, ຫີນ 10. ເກັບອຸປະກອນ ແລະ ແຮ່ທາດ (ປົດລັອກທ່າເຮືອຄ້າຂາຍທາງນ້ຳພ້ອມ)',
+    unlocks: ['gear_store', 'pier', 'fishing_hut'],
+    title: 'ສ້າງສາງເກັບຂອງ (ສາງຍ່ອຍ)',
+    hint: 'ໄມ້ 25, ຫີນ 10. ຮັບສົ່ງທຸກຊັບພະຍາກອນ, ເກັບແຮ່ທາດ & ອຸປະກອນ (ວາງໄດ້ທັງ Map 1 & 2)',
     goal: 1,
     progress: (s) => built(s, 'gear_store'),
   },
@@ -195,7 +195,7 @@ export const QUESTS: Quest[] = [
     id: 'workshop',
     unlocks: ['workshop'],
     title: 'ສ້າງໂຮງຊ່າງ ແລະ ຈ້າງຊ່າງກໍ່ສ້າງ',
-    hint: 'ໄມ້ 30. ຊ່າງກໍ່ສ້າງສ້າງອາຄານໄວ 2× ແລະ ສ້ອມແປງອາຄານທີ່ເສຍຫາຍ',
+    hint: 'ໄມ້ 30. ຊ່າງກໍ່ສ້າງສ້າງໄວ 2×, ສ້ອມອາຄານອັດຕະໂນມັດ & ຜະລິດລໍ້ໄມ້/ຫອກໄມ້/ທະນູໄມ້',
     goal: 1,
     progress: (s) => hired(s, 'builder'),
   },
@@ -211,9 +211,17 @@ export const QUESTS: Quest[] = [
     id: 'apothecary',
     unlocks: ['apothecary'],
     title: 'ສ້າງໂຮງຢາສະໝຸນໄພ ແລະ ຈ້າງໝໍຢາ 1 ຄົນ',
-    hint: 'ໄມ້ 30, ຫີນ 10. ຊາວບ້ານທີ່ບາດເຈັບຈະຍ່າງມາໂຮງຢາເພື່ອໃຫ້ໝໍຢາປິ່ນປົວດ້ວຍ 🌿 ສະໝຸນໄພ',
+    hint: 'ໄມ້ 30, ຫີນ 10. ໝໍຢາປິ່ນປົວບາດເຈັບ ແລະ ແກ້ ☠️ ພິດ / 🥶 ໄຂ້ໜາວ ດ້ວຍ 🌿 ສະໝຸນໄພ',
     goal: 1,
     progress: (s) => hired(s, 'healer'),
+  },
+  {
+    id: 'fishing_hut',
+    unlocks: ['fishing_hut'],
+    title: 'ສ້າງໂຮງຫາປາແຄມແມ່ນ້ຳ ແລະ ຈ້າງຄົນຫາປາ 1 ຄົນ',
+    hint: 'ໄມ້ 25. ວາງຕິດແຄມແມ່ນ້ຳ — ຄົນຫາປາຫາອາຫານໄດ້ຕະຫຼອດປີ ລວມທັງລະດູໜາວ!',
+    goal: 1,
+    progress: (s) => hired(s, 'fisher'),
   },
   {
     id: 'bridge',
@@ -271,25 +279,39 @@ export const QUESTS: Quest[] = [
   {
     id: 'toolsmith',
     unlocks: ['toolsmith'],
-    title: 'ສ້າງໂຮງສ້າງເຄື່ອງມື ແລະ ຜະລິດອຸປະກອນ 1 ຊິ້ນ',
-    hint: 'ໄມ້ 35, ຫີນ 20. ຈ້າງຊ່າງເຄື່ອງມື ແລ້ວສັ່ງຜະລິດດາບ/ທະນູ/ໂລ່/ເຄື່ອງມື/ລໍ້ຍູ້ (+1)',
+    title: 'ສ້າງໂຮງຕີເຫຼັກ ແລະ ຕີອຸປະກອນເຫຼັກ 1 ຊິ້ນ',
+    hint: 'ໄມ້ 35, ຫີນ 20. ຈ້າງຊ່າງຕີເຫຼັກ ແລ້ວສັ່ງຕີດາບ/ທະນູ/ໂລ່/ເກາະ/ເຄື່ອງມືເຫຼັກ (+1)',
     goal: 1,
-    progress: (s) =>
-      (s.gear.iron_armor ?? 0) +
-      (s.gear.iron_sword ?? 0) +
-      (s.gear.iron_bow ?? 0) +
-      (s.gear.iron_shield ?? 0) +
-      (s.gear.iron_tool ?? 0) +
-      (s.gear.wooden_cart ?? 0) +
-      s.villagers.filter(
-        (v) =>
-          v.equippedBody === 'iron_armor' ||
-          v.equippedHand === 'iron_sword' ||
-          v.equippedHand === 'iron_bow' ||
-          v.equippedHand === 'iron_shield' ||
-          v.equippedHand === 'iron_tool' ||
-          v.equippedHand === 'wooden_cart'
-      ).length,
+    progress: (s) => {
+      if (built(s, 'toolsmith') === 0) return 0;
+      return (
+        (s.gear.iron_armor ?? 0) +
+        (s.gear.iron_sword ?? 0) +
+        (s.gear.iron_bow ?? 0) +
+        (s.gear.iron_shield ?? 0) +
+        (s.gear.iron_tool ?? 0) +
+        (s.gear.steel_armor ?? 0) +
+        (s.gear.steel_sword ?? 0) +
+        (s.gear.steel_bow ?? 0) +
+        (s.gear.steel_shield ?? 0) +
+        (s.gear.steel_tool ?? 0) +
+        (s.gear.steel_cart ?? 0) +
+        s.villagers.filter(
+          (v) =>
+            v.equippedBody === 'iron_armor' ||
+            v.equippedBody === 'steel_armor' ||
+            v.equippedHand === 'iron_sword' ||
+            v.equippedHand === 'steel_sword' ||
+            v.equippedHand === 'iron_bow' ||
+            v.equippedHand === 'steel_bow' ||
+            v.equippedHand === 'iron_shield' ||
+            v.equippedHand === 'steel_shield' ||
+            v.equippedHand === 'iron_tool' ||
+            v.equippedHand === 'steel_tool' ||
+            v.equippedHand === 'steel_cart'
+        ).length
+      );
+    },
   },
   {
     id: 'farm',
@@ -312,10 +334,17 @@ export const QUESTS: Quest[] = [
   {
     id: 'tower',
     unlocks: ['watchtower', 'wall', 'gate'],
-    title: 'ສ້າງຫໍຄອຍຍິງທະນູ',
-    hint: 'ໄມ້ 40, ຫີນ 20. ໃສ່ທະຫານທະນູປະຈຳຫໍຄອຍເພື່ອຍິງສັດຕູ (ປົດລັອກກຳແພງ & ປະຕູກຳແພງພ້ອມ)',
+    title: 'ສ້າງຫໍຄອຍ ແລະ ໃສ່ພົນທະນູປະຈຳ 1 ຄົນ',
+    hint: 'ໄມ້ 40, ຫີນ 20. ກົດໃສ່ຫໍຄອຍແລ້ວໃສ່ພົນທະນູປະຈຳຈຶ່ງຈະຍິງສັດຕູໄດ້ (ປົດລັອກກຳແພງ & ປະຕູພ້ອມ)',
     goal: 1,
-    progress: (s) => built(s, 'watchtower'),
+    progress: (s) =>
+      s.villagers.filter(
+        (v) =>
+          v.job === 'archer' &&
+          s.buildings.some(
+            (b) => b.id === v.workplaceId && b.type === 'watchtower' && b.isConstructed
+          )
+      ).length,
   },
   {
     id: 'firewood',
@@ -332,13 +361,26 @@ export const QUESTS: Quest[] = [
     progress: (s) => yes(s.year >= 2),
   },
 
-  // === ACT 4: Town Hall, Coal, Steel & Boss Victory (Quests 25–29) ===
+  // === ACT 4: Town Hall, Expeditions, Coal, Steel & Dual-Path Victory ===
   {
     id: 'town_hall',
     title: 'ອັບເກດກອງໄຟເປັນສາງກາງ (Town Hall)',
     hint: 'ກົດໃສ່ກອງໄຟ > ເພີ່ມເຕີມ (ໄມ້ 60, ຫີນ 30) ເພື່ອປົດລັອກຍຸກ Tier 3',
     goal: 1,
     progress: (s) => yes(s.buildings.some((b) => b.type === 'town_hall' && b.isConstructed)),
+  },
+  {
+    id: 'pier_expedition',
+    unlocks: ['pier'],
+    title: 'ສ້າງທ່າເຮືອ ແລະ ອອກສຳຫຼວດທາງເຮືອ 1 ຄັ້ງ',
+    hint: 'ໄມ້ 45, ຫີນ 15. ວາງລຽບແຄມແມ່ນ້ຳທິດໃຕ້ ແລ້ວກົດທີ່ທ່າເຮືອເພື່ອສົ່ງທີມ 2–4 ຄົນອອກສຳຫຼວດລ່າ 💎 ຫີນສັກສິດ',
+    goal: 1,
+    progress: (s) =>
+      yes(
+        built(s, 'pier') > 0 &&
+          (s.activeExpedition !== null ||
+            s.villagers.some((v) => (v.expeditionsDone ?? 0) > 0))
+      ),
   },
   {
     id: 'coal_mine',
@@ -350,8 +392,8 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'steel_gear',
-    title: 'ອັບເກດໂຮງສ້າງເຄື່ອງມື Lv.2 & ຜະລິດເຫຼັກກ້າ 1 ຊິ້ນ',
-    hint: 'ອັບເກດໂຮງສ້າງເຄື່ອງມືເປັນ Lv.2 ແລ້ວສັ່ງຜະລິດອຸປະກອນຂັ້ນ 2 (ເຫຼັກກ້າ)',
+    title: 'ອັບເກດໂຮງຕີເຫຼັກ Lv.2 & ຜະລິດເຫຼັກກ້າ 1 ຊິ້ນ',
+    hint: 'ອັບເກດໂຮງຕີເຫຼັກເປັນ Lv.2 ແລ້ວສັ່ງຜະລິດອຸປະກອນຂັ້ນ 2 (ເຫຼັກກ້າ)',
     goal: 1,
     progress: (s) =>
       (s.gear.steel_armor ?? 0) +
@@ -372,20 +414,32 @@ export const QUESTS: Quest[] = [
   },
   {
     id: 'elite_army',
-    title: 'ອັບເກດຄ້າຍ Lv.2 & ຝຶກທະຫານໂລ່ ຫຼື ພົນທະນູ',
-    hint: 'ອັບເກດຄ້າຍທະຫານເປັນ Lv.2 ແລ້ວຝຶກ 🛡️ ທະຫານໂລ່ ຫຼື 🏹 ພົນທະນູ ຢ່າງໜ້ອຍ 2 ຄົນ',
+    title: 'ອັບເກດຄ້າຍ Lv.2 & ຝຶກທະຫານໂລ່ 2 ຄົນ',
+    hint: 'ອັບເກດຄ້າຍທະຫານເປັນ Lv.2 ແລ້ວຝຶກ 🛡️ ທະຫານໂລ່ 2 ຄົນເພື່ອຢືນແນວໜ້າຮັບມືບອສ',
     goal: 2,
-    progress: (s) => hired(s, 'shieldbearer', 'archer'),
+    progress: (s) =>
+      s.buildings.some((b) => b.type === 'barracks' && b.isConstructed && b.level >= 2)
+        ? hired(s, 'shieldbearer')
+        : 0,
+  },
+  {
+    id: 'ancient_altar',
+    unlocks: ['ancient_altar'],
+    title: 'ສ້າງທາດສັກສິດບູຮານ ຫຼື ສະສົມ 💎 ຫີນສັກສິດ 3 ກ້ອນ',
+    hint: 'ອັບເກດສາງກາງ Lv.2 ແລ້ວສ້າງ ⛩️ ທາດສັກສິດບູຮານ (3×3) ຫຼື ລ່າ 💎 ຫີນສັກສິດຈາກການສຳຫຼວດ/ມິນິບອສ',
+    goal: 1,
+    progress: (s) => yes(built(s, 'ancient_altar') > 0 || s.altarCharged || s.relics >= 3),
   },
   {
     id: 'victory',
-    title: 'ອັບເກດສາງກາງ Lv.3 & ປາບຫົວໜ້າໂຈນປ່າ',
-    hint: 'ອັບເກດສາງກາງເປັນ Lv.3 ແລະ ຕ້ານຄື້ນ 👑 ຫົວໜ້າໂຈນປ່າ ໃນປີທີ 3!',
+    title: 'ຄວ້າໄຊຊະນະ: ປາບຫົວໜ້າໂຈນປ່າ (2 ເສັ້ນທາງ)',
+    hint: 'ເສັ້ນທາງ A: ບັນຈຸ 💎 3 ກ້ອນໃສ່ທາດສັກສິດ & ປາບບອສ | ເສັ້ນທາງ B: ສາງກາງ Lv.3 & ປາບບອສໃນປີ 3!',
     goal: 1,
     progress: (s) =>
       yes(
         s.bossDefeated &&
-          s.buildings.some((b) => b.type === 'town_hall' && b.level >= 3 && b.isConstructed)
+          (s.altarCharged ||
+            s.buildings.some((b) => b.type === 'town_hall' && b.level >= 3 && b.isConstructed))
       ),
   },
 ];
@@ -399,21 +453,3 @@ export const questsForMap = (mapId: MapId = 'twin_banks'): Quest[] => {
 /** The first quest not yet completed, or undefined when all are done. */
 export const currentQuest = (done: string[], mapId: MapId = 'twin_banks') =>
   questsForMap(mapId).find((q) => !done.includes(q.id));
-
-/**
- * Buildings the player may choose: those of every quest reached so far, plus any
- * type the village already has. Everything opens once the quests are finished.
- */
-export const isUnlocked = (
-  type: BuildingType,
-  done: string[],
-  owned: BuildingType[],
-  mapId: MapId = 'twin_banks'
-): boolean => {
-  // Bridges are basic traversal infrastructure on river maps, always available once founded
-  if (type === 'bridge' && (MAPS[mapId]?.hasInnerRiver ?? false)) return true;
-  const list = questsForMap(mapId);
-  const current = list.find((q) => !done.includes(q.id));
-  if (!current || owned.includes(type)) return true;
-  return list.slice(0, list.indexOf(current) + 1).some((q) => q.unlocks?.includes(type));
-};

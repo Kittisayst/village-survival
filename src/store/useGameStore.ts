@@ -1,6 +1,7 @@
 import { firewoodCapacity } from '../data/firewood';
 import { resourceCapacity } from '../data/storage';
 import {
+  autoAssignHousing,
   homeCapacity,
   needsHouse,
   populationCap,
@@ -11,8 +12,10 @@ import { FIRST_VISIT_DAY } from '../data/visits';
 import { isFighter } from '../data/jobsConfig';
 import { create } from 'zustand';
 import {
+  ActiveExpedition,
   BuildingEntity,
   BuildingType,
+  ChronicleEntry,
   DeerEntity,
   EnemyEntity,
   EnemyType,
@@ -25,6 +28,7 @@ import {
   ResourceType,
   RoadType,
   Season,
+  SpecialNightType,
   VillagerEntity,
   WandererEntity,
   CarcassEntity,
@@ -83,7 +87,30 @@ export interface GameState {
   bossDefeated: boolean;
   wavesCleared: number;
   enemiesKilled: number;
-  rallyPoint: [number, number] | null; // World coordinates [wx, wz]
+  rallyPoint: [number, number] | null; // World coordinates [wx, wz] (Squad A)
+  rallyPointB: [number, number] | null; // World coordinates [wx, wz] (Squad B)
+  /** Alarm bell calling non-combatants indoors during raids. */
+  alarmActive: boolean;
+  /** When true, fighters fight to the death instead of retreating below 25% HP. */
+  holdGround: boolean;
+  /** Special night currently active (Blood Moon, Blizzard, Monsoon). */
+  activeNightEvent: SpecialNightType;
+  /** Special night announced 1 day in advance. */
+  upcomingNightEvent: SpecialNightType;
+  /** Absolute day float until Bonfire Overdrive expires. */
+  bonfireOverdriveUntilDay: number;
+  /** Absolute day float until Village Feast morale buff expires. */
+  feastBuffUntilDay: number;
+  /** Absolute day float until Village Feast can be triggered again. */
+  feastCooldownUntilDay: number;
+  /** Ancient Relics collected from expeditions & mini-bosses (3 needed for Sacred Altar). */
+  relics: number;
+  /** True once 3 relics have been placed into the Ancient Altar. */
+  altarCharged: boolean;
+  /** Active river expedition launched from the Pier. */
+  activeExpedition: ActiveExpedition | null;
+  /** Village Chronicle recording key historical milestones. */
+  chronicle: ChronicleEntry[];
   buildings: BuildingEntity[];
   natureNodes: NatureNodeEntity[];
   villagers: VillagerEntity[];
@@ -109,7 +136,16 @@ export interface GameState {
   initNewGame: (mapId?: MapId) => void;
   setGameSpeed: (speed: 0 | 1 | 2) => void;
   continueEndlessMode: () => void;
-  setRallyPoint: (point: [number, number] | null) => void;
+  setRallyPoint: (point: [number, number] | null, slot?: 'A' | 'B') => void;
+  toggleAlarm: () => void;
+  setAlarm: (active: boolean) => void;
+  toggleHoldGround: () => void;
+  triggerBonfireOverdrive: () => { ok: boolean; reason?: string };
+  triggerVillageFeast: () => { ok: boolean; reason?: string };
+  addChronicle: (icon: string, text: string) => void;
+  addRelics: (amount: number) => void;
+  chargeAncientAltar: () => { ok: boolean; reason?: string };
+  summonFinalBossFromAltar: () => { ok: boolean; reason?: string };
   canAfford: (cost: Partial<Resources>) => boolean;
   getMaxPopulation: () => number;
   getHighestBarracksLevel: () => number;
@@ -124,6 +160,7 @@ export interface GameState {
   advanceBuildingConstruction: (buildingId: string, progressAmount: number) => boolean;
   repairBuilding: (buildingId: string, amount: number) => void;
   toggleConstruction: (buildingId: string) => void;
+  toggleConstructionPriority: (buildingId: string) => void;
   upgradeBuilding: (buildingId: string) => { ok: boolean; reason?: string };
   demolishBuilding: (buildingId: string) => { ok: boolean; reason?: string };
   paintRoad: (gx: number, gz: number, mode: RoadType | 'erase') => { ok: boolean; reason?: string };
@@ -207,6 +244,18 @@ export const useGameStore = create<GameState>((set, get) => ({
   wavesCleared: 0,
   enemiesKilled: 0,
   rallyPoint: null,
+  rallyPointB: null,
+  alarmActive: false,
+  holdGround: false,
+  activeNightEvent: 'none',
+  upcomingNightEvent: 'none',
+  bonfireOverdriveUntilDay: 0,
+  feastBuffUntilDay: 0,
+  feastCooldownUntilDay: 0,
+  relics: 0,
+  altarCharged: false,
+  activeExpedition: null,
+  chronicle: [],
   buildings: [],
   natureNodes: [],
   villagers: [],
@@ -289,6 +338,26 @@ export const useGameStore = create<GameState>((set, get) => ({
       wavesCleared: 0,
       enemiesKilled: 0,
       rallyPoint: null,
+      rallyPointB: null,
+      alarmActive: false,
+      holdGround: false,
+      activeNightEvent: 'none',
+      upcomingNightEvent: 'none',
+      bonfireOverdriveUntilDay: 0,
+      feastBuffUntilDay: 0,
+      feastCooldownUntilDay: 0,
+      relics: 0,
+      altarCharged: false,
+      activeExpedition: null,
+      chronicle: [
+        {
+          id: `chr_start_${Date.now()}`,
+          day: 1,
+          year: 1,
+          icon: '🔥',
+          text: 'ກຸ່ມຜູ້ລອດຊີວິດເດີນທາງມາຮອດດິນແດນໃໝ່ — ພ້ອມຈູດກອງໄຟແຫ່ງຄວາມຫວັງ.',
+        },
+      ],
       buildings: [],
       natureNodes,
       villagers: initialVillagers,
@@ -317,7 +386,106 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   continueEndlessMode: () => set({ gameStatus: 'endless', gameSpeed: 1 }),
 
-  setRallyPoint: (point) => set({ rallyPoint: point }),
+  setRallyPoint: (point, slot = 'A') =>
+    set(slot === 'B' ? { rallyPointB: point } : { rallyPoint: point }),
+
+  toggleAlarm: () => set((s) => ({ alarmActive: !s.alarmActive })),
+  setAlarm: (active) => set({ alarmActive: active }),
+  toggleHoldGround: () => set((s) => ({ holdGround: !s.holdGround })),
+
+  addChronicle: (icon, text) =>
+    set((s) => ({
+      chronicle: [
+        {
+          id: `chr_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+          day: s.day,
+          year: s.year,
+          icon,
+          text,
+        },
+        ...s.chronicle,
+      ].slice(0, 60),
+    })),
+
+  addRelics: (amount) => {
+    if (amount <= 0) return;
+    set((s) => ({ relics: s.relics + amount }));
+  },
+
+  triggerBonfireOverdrive: () => {
+    const state = get();
+    const now = (state.year - 1) * 25 + state.day + state.timeOfDay;
+    if (!isFounded(state.buildings)) {
+      return { ok: false, reason: 'ຕ້ອງສ້າງກອງໄຟໃຫ້ສຳເລັດກ່ອນ!' };
+    }
+    if (state.bonfireOverdriveUntilDay > now) {
+      return { ok: false, reason: 'ກອງໄຟກຳລັງລຸກແຮງ (Overdrive) ຢູ່ແລ້ວ!' };
+    }
+    if (state.resources.firewood >= 8) {
+      state.consumeResource('firewood', 8);
+    } else if (state.resources.coal >= 3) {
+      state.consumeResource('coal', 3);
+    } else {
+      return { ok: false, reason: 'ຕ້ອງການ ຟືນ 8 ຫຼື ຖ່ານຫີນ 3 ເພື່ອເລັ່ງກອງໄຟ!' };
+    }
+    set({ fireLit: true, bonfireOverdriveUntilDay: now + 0.85 });
+    get().addChronicle('🔥', 'ເລັ່ງກອງໄຟໃຫ້ລຸກໂຊນ — ກັນໜາວ & ເພີ່ມພະລັງທະຫານ +20% ຕະຫຼອດຄືນ!');
+    return { ok: true };
+  },
+
+  triggerVillageFeast: () => {
+    const state = get();
+    const now = (state.year - 1) * 25 + state.day + state.timeOfDay;
+    if (!isFounded(state.buildings)) {
+      return { ok: false, reason: 'ຕ້ອງສ້າງກອງໄຟໃຫ້ສຳເລັດກ່ອນ!' };
+    }
+    if (state.feastCooldownUntilDay > now) {
+      const waitDays = Math.ceil(state.feastCooldownUntilDay - now);
+      return { ok: false, reason: `ຕ້ອງລໍອີກ ${waitDays} ມື້ ຈຶ່ງຈັດງານບຸນໃໝ່ໄດ້!` };
+    }
+    if (state.resources.food < 15 || state.resources.firewood < 6) {
+      return { ok: false, reason: 'ຕ້ອງການ ອາຫານ 15 ແລະ ຟືນ 6 ເພື່ອຈັດງານບຸນ!' };
+    }
+    state.consumeResource('food', 15);
+    state.consumeResource('firewood', 6);
+    set((s) => ({
+      feastBuffUntilDay: now + 2.0,
+      feastCooldownUntilDay: now + 4.0,
+      villagers: s.villagers.map((v) => ({
+        ...v,
+        hp: Math.min(v.maxHp, v.hp + 35),
+        hunger: Math.min(100, v.hunger + 35),
+        warmth: Math.min(100, v.warmth + 30),
+        illness: v.illness === 'frostbite' ? undefined : v.illness,
+      })),
+    }));
+    get().addChronicle('🎉', 'ຈັດງານບຸນອ້ອມກອງໄຟ! ຊາວບ້ານທຸກຄົນຟື້ນພະລັງ +35 HP & ຂວັນກຳລັງໃຈພຸ່ງສູງ!');
+    return { ok: true };
+  },
+
+  chargeAncientAltar: () => {
+    const state = get();
+    const hasAltar = state.buildings.some((b) => b.type === 'ancient_altar' && b.isConstructed);
+    if (!hasAltar) return { ok: false, reason: 'ຕ້ອງສ້າງທາດສັກສິດບູຮານໃຫ້ສຳເລັດກ່ອນ!' };
+    if (state.altarCharged) return { ok: false, reason: 'ທາດສັກສິດບັນຈຸຫີນສັກສິດຄົບແລ້ວ!' };
+    if (state.relics < 3) {
+      return { ok: false, reason: `ຕ້ອງການ 💎 ຫີນສັກສິດ 3 ກ້ອນ (ຕອນນີ້ມີ ${state.relics}/3)!` };
+    }
+    set({ relics: state.relics - 3, altarCharged: true });
+    get().addChronicle('⛩️', 'ບັນຈຸ 💎 ຫີນສັກສິດ 3 ກ້ອນລົງທາດສັກສິດບູຮານສຳເລັດ! ພ້ອມທ້າທາຍບອສສຸດທ້າຍ.');
+    return { ok: true };
+  },
+
+  summonFinalBossFromAltar: () => {
+    const state = get();
+    if (!state.altarCharged) return { ok: false, reason: 'ຕ້ອງບັນຈຸຫີນສັກສິດ 3 ກ້ອນກ່ອນ!' };
+    if (state.enemies.some((e) => e.isBoss)) {
+      return { ok: false, reason: 'ຫົວໜ້າໂຈນປ່າກຳລັງບຸກຢູ່ແລ້ວ!' };
+    }
+    const dir = state.spawnBanditWave(4, true);
+    get().addChronicle('👑', `ຈູດແສງທາດສັກສິດ! ຫົວໜ້າໂຈນປ່າ ແລະ ກອງທັບບຸກມາຈາກ ${dir}!`);
+    return { ok: true };
+  },
 
   canAfford: (cost) => {
     const res = get().resources;
@@ -356,6 +524,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (type === 'pier' && gridZ + d < gridManager.height - 3) {
       return false;
     }
+    if (type === 'fishing_hut' && !gridManager.isNearRiver(gridX, gridZ, w, d)) {
+      return false;
+    }
     return isNearMatchingDeposit(type, gridX, gridZ, w, d, state.natureNodes);
   },
 
@@ -387,7 +558,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     }
     const reqList = config.requiresBuildings ?? (config.requiresBuilding ? [config.requiresBuilding] : []);
-    const missing = missingBuildings(reqList, state.buildings);
+    const missing = missingBuildings(reqList, state.buildings, level1.requiresLevel);
     if (missing.length > 0) {
       return {
         ok: false,
@@ -414,6 +585,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       return {
         ok: false,
         reason: 'ຕ້ອງວາງທ່າເຮືອລຽບແຄມແມ່ນ້ຳທິດໃຕ້!',
+      };
+    }
+    if (type === 'fishing_hut' && !gridManager.isNearRiver(gridX, gridZ, w, d)) {
+      return {
+        ok: false,
+        reason: 'ຕ້ອງວາງໂຮງຫາປາຕິດແຄມແມ່ນ້ຳ (ທິດໃຕ້ ຫຼື ແມ່ນ້ຳກາງ)!',
       };
     }
 
@@ -476,6 +653,13 @@ export const useGameStore = create<GameState>((set, get) => ({
       ),
     })),
 
+  toggleConstructionPriority: (buildingId) =>
+    set((s) => ({
+      buildings: s.buildings.map((b) =>
+        b.id === buildingId ? { ...b, constructionPriority: !b.constructionPriority } : b
+      ),
+    })),
+
   advanceBuildingConstruction: (buildingId, progressAmount) => {
     const state = get();
     const target = state.buildings.find((b) => b.id === buildingId);
@@ -517,8 +701,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       gridManager.occupyBuilding(updated);
     }
 
+    const nextBuildings = state.buildings.map((b) => (b.id === buildingId ? updated : b));
+    const nextVillagers = done ? autoAssignHousing(state.villagers, nextBuildings) : state.villagers;
+
     set({
-      buildings: state.buildings.map((b) => (b.id === buildingId ? updated : b)),
+      buildings: nextBuildings,
+      ...(nextVillagers !== state.villagers ? { villagers: nextVillagers } : {}),
       ...(nextNatureNodes !== state.natureNodes ? { natureNodes: nextNatureNodes } : {}),
       ...((isHallUpgrade || updated.type === 'bridge') && done
         ? { gridVersion: state.gridVersion + 1 }
@@ -613,10 +801,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         ? nextLevelConfig.storageBonus
         : state.storageCapacity;
 
+    const nextVillagers = autoAssignHousing(state.villagers, updatedBuildings);
     set({
       resources: newResources,
       storageCapacity: newStorage,
       buildings: updatedBuildings,
+      ...(nextVillagers !== state.villagers ? { villagers: nextVillagers } : {}),
       ...(building.type === 'bridge' ? { gridVersion: state.gridVersion + 1 } : {}),
     });
 
@@ -1157,8 +1347,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   spawnEnemy: (type, worldX, worldZ) => {
     const cfg = ENEMY_CONFIG[type];
     const state = get();
-    // Scale bandit HP slightly with year
+    // Scale enemy HP slightly with year; Blood Moon boosts damage +30%
     const yearScale = 1 + (state.year - 1) * 0.2;
+    const bloodMoonMult = state.activeNightEvent === 'blood_moon' ? 1.3 : 1.0;
     const maxHp = Math.round(cfg.maxHp * yearScale);
     const enemy: EnemyEntity = {
       id: `enemy_${type}_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
@@ -1169,14 +1360,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       rotationY: 0,
       hp: maxHp,
       maxHp,
-      damage: cfg.damage,
+      damage: Math.round(cfg.damage * bloodMoonMult),
       attackRange: cfg.attackRange,
       moveSpeed: cfg.moveSpeed,
       attackCooldown: 0,
       rewardFood: cfg.rewardFood,
       rewardIron: cfg.rewardIron,
       rewardCoal: cfg.rewardCoal,
+      rewardRelic: cfg.rewardRelic,
       isBoss: cfg.isBoss,
+      isMiniBoss: cfg.isMiniBoss,
     };
 
     set((s) => ({ enemies: [...s.enemies, enemy] }));
@@ -1233,7 +1426,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     for (let i = 0; i < count; i++) {
       const [sx, sz] = safeSpawn(side.x, side.z);
       let kind: EnemyType = 'bandit';
-      if (state.year >= 2) {
+      if (i === count - 1 && count >= 3) {
+        kind = 'bandit_thief';
+      } else if (state.year >= 2) {
         const roll = Math.random();
         if (roll < 0.3) kind = 'bandit_archer';
         else if (roll < 0.55) kind = 'bandit_raider';
@@ -1244,6 +1439,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (includeBoss) {
       const [bx, bz] = safeSpawn(side.x, side.z);
       get().spawnEnemy('bandit_boss', bx, bz);
+    } else if (state.wavesCleared >= 1 && state.wavesCleared % 2 === 1) {
+      // Milestone Bandit Captain mini-boss drops an Ancient Relic!
+      const [cx, cz] = safeSpawn(side.x, side.z);
+      get().spawnEnemy('bandit_captain', cx, cz);
     }
 
     set((s) => ({ wavesCleared: s.wavesCleared + 1 }));
@@ -1273,14 +1472,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       return;
     }
 
-    // GDD Section 8 Victory: Survive 3 years (or reach Year 3+), Town Hall Lv.3, and defeat Bandit Boss
-    if (
-      state.gameStatus === 'playing' &&
-      center?.type === 'town_hall' &&
-      center.level >= 3 &&
-      state.bossDefeated &&
-      state.year >= 3
-    ) {
+    // Dual-Path Victory: (A) Sacred Altar charged + Boss defeated, OR (B) Year 3 + Town Hall Lv.3 + Boss defeated
+    const altarWin = state.altarCharged && state.bossDefeated;
+    const classicWin =
+      center?.type === 'town_hall' && center.level >= 3 && state.bossDefeated && state.year >= 3;
+    if (state.gameStatus === 'playing' && (altarWin || classicWin)) {
       set({
         gameStatus: 'victory',
         gameSpeed: 0,

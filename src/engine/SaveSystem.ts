@@ -5,6 +5,7 @@ import { BUILDINGS_CONFIG, isVillageCenter } from '../data/buildingsConfig';
 import { GameState, useGameStore } from '../store/useGameStore';
 import { useUIStore } from '../store/useUIStore';
 import { gridManager } from './GridManager';
+import { autoAssignHousing } from '../data/housing';
 import { materialsFor } from '../data/construction';
 import { MapId } from '../types/game.types';
 
@@ -38,6 +39,18 @@ const SAVED_FIELDS = [
   'wavesCleared',
   'enemiesKilled',
   'rallyPoint',
+  'rallyPointB',
+  'alarmActive',
+  'holdGround',
+  'activeNightEvent',
+  'upcomingNightEvent',
+  'bonfireOverdriveUntilDay',
+  'feastBuffUntilDay',
+  'feastCooldownUntilDay',
+  'relics',
+  'altarCharged',
+  'activeExpedition',
+  'chronicle',
   'buildings',
   'natureNodes',
   'villagers',
@@ -90,6 +103,18 @@ function parse(raw: string | null): SaveFile | null {
     }
     s.gear = { ...EMPTY_GEAR, ...rawGear };
     s.roads ??= {};
+    s.rallyPointB ??= null;
+    s.alarmActive ??= false;
+    s.holdGround ??= false;
+    s.activeNightEvent ??= 'none';
+    s.upcomingNightEvent ??= 'none';
+    s.bonfireOverdriveUntilDay ??= 0;
+    s.feastBuffUntilDay ??= 0;
+    s.feastCooldownUntilDay ??= 0;
+    s.relics ??= 0;
+    s.altarCharged ??= false;
+    s.activeExpedition ??= null;
+    s.chronicle ??= [];
     for (const v of s.villagers) {
       if (v.hasCoat && !v.equippedBody) {
         v.equippedBody = 'leather_coat';
@@ -234,6 +259,7 @@ export function loadGame(slot: number = activeSlot): boolean {
 
   useGameStore.setState((current) => ({
     ...state,
+    villagers: autoAssignHousing(state.villagers, state.buildings),
     natureNodes: cleanedNatureNodes,
     gameSpeed: 0,
     gameOverReason: undefined,

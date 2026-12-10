@@ -100,6 +100,13 @@ const OFFER_POOL: Array<Omit<TradeOffer, 'id'>> = [
     stock: 1,
   },
   {
+    labelLao: 'ແລກໄມ້ ເອົາ ຖົງຂົນຂອງໜັງ',
+    giveResource: 'wood',
+    giveAmount: 28,
+    receiveEquipment: 'leather_pack',
+    stock: 1,
+  },
+  {
     labelLao: 'ແລກໜັງສັດ ເອົາ ດາບເຫຼັກກ້າ',
     giveResource: 'hide',
     giveAmount: 14,
@@ -113,13 +120,25 @@ const OFFER_POOL: Array<Omit<TradeOffer, 'id'>> = [
     receiveEquipment: 'steel_bow',
     stock: 1,
   },
+  {
+    labelLao: '🔥 ແລກຖ່ານຫີນ ເອົາ ດາບໄຟບູຮານ',
+    giveResource: 'coal',
+    giveAmount: 22,
+    receiveEquipment: 'flame_sword',
+    stock: 1,
+  },
 ];
 
 function rollOffers(year: number, season: Season, pierLevel: number, allowGear: boolean): TradeOffer[] {
   const pool = OFFER_POOL.filter((o) => {
     if (!o.receiveEquipment) return true;
     if (!allowGear) return false;
-    if (pierLevel < 2 && o.receiveEquipment.startsWith('steel_')) return false;
+    if (
+      pierLevel < 2 &&
+      (o.receiveEquipment.startsWith('steel_') || o.receiveEquipment === 'flame_sword')
+    ) {
+      return false;
+    }
     return true;
   });
   const count = pierLevel >= 2 ? 6 : 4;

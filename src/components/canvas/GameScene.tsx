@@ -31,7 +31,7 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
   useFrame((_, delta) => {
     for (let i = 0; i < debugClock.steps; i++) seasonManager.update(delta);
 
-    const { season } = useGameStore.getState();
+    const { season, activeNightEvent } = useGameStore.getState();
     const timeOfDay = seasonManager.getLiveTimeOfDay();
     // Sun arc angle: rises at 0.2, peaks at 0.5, sets at 0.8
     const angle = (timeOfDay - 0.25) * Math.PI * 2;
@@ -43,14 +43,26 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
       // Daylight vs Night moonlight intensity
       const dayFactor = THREE.MathUtils.clamp((sunHeight + 0.2) / 1.2, 0.25, 1.35);
       // Snow already bounces plenty of light
-      dirLightRef.current.intensity = dayFactor * (season === 'winter' ? 1.3 : 2.2);
+      const stormDim =
+        activeNightEvent === 'blizzard' || activeNightEvent === 'monsoon' ? 0.78 : 1.0;
+      dirLightRef.current.intensity = dayFactor * (season === 'winter' ? 1.3 : 2.2) * stormDim;
 
       if (sunHeight < 0) {
-        dirLightRef.current.color.set('#93c5fd'); // Cool moonlight
+        dirLightRef.current.color.set(
+          activeNightEvent === 'blood_moon' ? '#f87171' : '#93c5fd'
+        );
       } else if (sunHeight < 0.28) {
-        dirLightRef.current.color.set('#fdba74'); // Golden dawn/dusk
+        dirLightRef.current.color.set(
+          activeNightEvent === 'blood_moon' ? '#fb7185' : '#fdba74'
+        );
       } else {
-        dirLightRef.current.color.set(season === 'winter' ? '#e0f2fe' : '#fffbeb');
+        dirLightRef.current.color.set(
+          activeNightEvent === 'monsoon'
+            ? '#94a3b8'
+            : season === 'winter' || activeNightEvent === 'blizzard'
+            ? '#e0f2fe'
+            : '#fffbeb'
+        );
       }
     }
 
@@ -58,6 +70,13 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
       // The floor keeps units and buildings readable at night
       const amb = THREE.MathUtils.clamp((sunHeight + 0.4) * 1.1, 0.75, 1.5);
       ambientLightRef.current.intensity = season === 'winter' ? amb * 0.7 : amb;
+      ambientLightRef.current.color.set(
+        activeNightEvent === 'blood_moon' && sunHeight < 0.15
+          ? '#fecaca'
+          : activeNightEvent === 'monsoon'
+          ? '#cbd5e1'
+          : '#ffffff'
+      );
     }
   });
 

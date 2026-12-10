@@ -19,7 +19,7 @@ export const TRAITS_CONFIG: Record<VillagerTrait, TraitConfig> = {
     id: 'brave',
     icon: '🦁',
     nameLao: 'ກ້າຫານ',
-    description: 'ພະລັງໂຈມຕີແຮງຂຶ້ນ +15%',
+    description: 'ໂຈມຕີແຮງຂຶ້ນ +15% & ຕອນ HP < 50% ຕີແຮງຂຶ້ນອີກ +35% (Heroic)',
   },
   diligent: {
     id: 'diligent',
@@ -55,13 +55,13 @@ export const TRAITS_CONFIG: Record<VillagerTrait, TraitConfig> = {
     id: 'keen',
     icon: '🎯',
     nameLao: 'ແມ່ນຍຳ',
-    description: 'ໂຈມຕີໄລຍະໄກແຮງຂຶ້ນ +20%',
+    description: 'ໂຈມຕີໄກແຮງຂຶ້ນ +20% & ໂອກາດຕິດ Crit ×1.75 (22%)',
   },
   brawny: {
     id: 'brawny',
     icon: '⛏️',
     nameLao: 'ມືໜັກ',
-    description: 'ຂຸດແຮ່ ແລະ ຕັດໄມ້ໄດ້ຜົນຜະລິດ +20%',
+    description: 'ຂຸດແຮ່/ຕັດໄມ້ +20% & ແບກວັດສະດຸເພີ່ມ +2/ຖ້ຽວ (Beast of Burden)',
   },
   gentle: {
     id: 'gentle',
@@ -153,6 +153,7 @@ export const primaryStatForJob = (job: JobType): 'str' | 'agi' | 'int' => {
     job === 'hunter' ||
     job === 'archer' ||
     job === 'forager' ||
+    job === 'fisher' ||
     job === 'farmer' ||
     job === 'mine_hauler'
   ) {
@@ -192,10 +193,40 @@ export const strDamageBonus = (v: VillagerEntity): number => v.str * 2;
 
 export const traitDamageMultiplier = (v: VillagerEntity): number => {
   let mult = 1;
-  if (v.trait === 'brave') mult *= 1.15;
+  if (v.trait === 'brave') {
+    mult *= 1.15;
+    // Active Heroic perk: +35% desperate combat fury when below half HP
+    if (v.hp < v.maxHp * 0.5) mult *= 1.35;
+  }
   if (v.trait === 'keen' && (v.job === 'archer' || v.job === 'hunter')) mult *= 1.2;
   return mult;
 };
+
+/** Active Critical Strike roll (Keen trait 22% / Flame Sword +25%). */
+export const rollCritMultiplier = (v: VillagerEntity): number => {
+  const chance =
+    (v.trait === 'keen' ? 0.22 : 0) + (v.equippedHand === 'flame_sword' ? 0.25 : 0);
+  if (chance > 0 && Math.random() < chance) return 1.75;
+  return 1;
+};
+
+export interface VeteranRank {
+  icon: string;
+  titleLao: string;
+  bonus: number; // e.g. 0.05 = +5% attack & defense
+}
+
+/** Veteran combat medals earned from lifetime enemy kills. */
+export const veteranRankFor = (v: VillagerEntity): VeteranRank | null => {
+  const kills = v.kills ?? 0;
+  if (kills >= 15) return { icon: '🥇', titleLao: 'ວິລະບຸລຸດໝູ່ບ້ານ', bonus: 0.15 };
+  if (kills >= 8) return { icon: '🥈', titleLao: 'ນັກຮົບເກົ່າ', bonus: 0.1 };
+  if (kills >= 3) return { icon: '🥉', titleLao: 'ນັກຮົບຝຶກຫັດ', bonus: 0.05 };
+  return null;
+};
+
+export const veteranCombatMultiplier = (v: VillagerEntity): number =>
+  1 + (veteranRankFor(v)?.bonus ?? 0);
 
 export const traitYieldMultiplier = (v: VillagerEntity): number =>
   v.trait === 'brawny' &&
@@ -210,7 +241,9 @@ export const gatherSpeedMultiplier = (v: VillagerEntity): number =>
   1 +
   v.agi * 0.04 +
   (v.trait === 'diligent' ? 0.15 : 0) +
-  (v.trait === 'gentle' && (v.job === 'farmer' || v.job === 'forager') ? 0.2 : 0);
+  (v.trait === 'gentle' && (v.job === 'farmer' || v.job === 'forager' || v.job === 'fisher')
+    ? 0.2
+    : 0);
 
 export const craftBuildSpeedMultiplier = (v: VillagerEntity): number =>
   1 +
@@ -237,6 +270,7 @@ const PREFERRED_TRAITS: Partial<Record<JobType, VillagerTrait[]>> = {
   healer: ['gentle', 'clever'],
   farmer: ['gentle', 'diligent'],
   forager: ['swift', 'gentle', 'diligent'],
+  fisher: ['swift', 'gentle', 'diligent'],
 };
 
 /** Higher score means this villager is naturally well-suited for `job`. */

@@ -12,6 +12,8 @@ import { Notifications } from './components/ui/Notifications';
 import { Quests } from './components/ui/Quests';
 import { VillagerVoices } from './components/ui/VillagerVoices';
 import { TraderModal } from './components/ui/TraderModal';
+import { ExpeditionModal } from './components/ui/ExpeditionModal';
+import { ChroniclePanel } from './components/ui/ChroniclePanel';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
@@ -76,6 +78,12 @@ export const App: React.FC = () => {
 
           {/* River Trader Barter Modal & Docked Alert */}
           <TraderModal />
+
+          {/* Interactive River Expedition Choice Modal */}
+          <ExpeditionModal />
+
+          {/* Village Chronicle Drawer */}
+          <ChroniclePanel />
 
           {/* Victory / Game Over Modal */}
           <GameOverModal />

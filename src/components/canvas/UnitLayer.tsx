@@ -406,7 +406,7 @@ const VillagerMesh: React.FC<{
         ? 'chop'
         : villager.job === 'farmer'
         ? 'farm'
-        : villager.job === 'forager' || villager.job === 'mine_hauler'
+        : villager.job === 'forager' || villager.job === 'mine_hauler' || villager.job === 'fisher'
         ? 'forage'
         : villager.job === 'tailor'
         ? 'sew'
@@ -598,7 +598,23 @@ const EnemyMesh: React.FC<{
   const groupRef = useRef<THREE.Group>(null);
   const cfg = ENEMY_CONFIG[enemy.type];
   const isAnimal =
-    enemy.type === 'wolf' || enemy.type === 'bear' || enemy.type === 'alpha_wolf';
+    enemy.type === 'wolf' ||
+    enemy.type === 'bear' ||
+    enemy.type === 'alpha_wolf' ||
+    enemy.type === 'shadow_wolf' ||
+    enemy.type === 'alpha_bear';
+  const animalKind: AnimalKind =
+    enemy.type === 'alpha_bear' || enemy.type === 'bear'
+      ? 'bear'
+      : enemy.type === 'shadow_wolf' || enemy.type === 'alpha_wolf'
+      ? 'alpha_wolf'
+      : 'wolf';
+  const charKind: CharacterKind =
+    enemy.type === 'bandit_captain'
+      ? 'bandit_raider'
+      : enemy.type === 'bandit_thief'
+      ? 'bandit'
+      : (enemy.type as CharacterKind);
   const poseRef = useRef<Pose>('idle');
   const last = useRef({ x: enemy.x, z: enemy.z });
 
@@ -642,23 +658,20 @@ const EnemyMesh: React.FC<{
 
       {isAnimal ? (
         <Suspense fallback={null}>
-          <AnimalModel kind={enemy.type as AnimalKind} getPose={() => poseRef.current} />
+          <AnimalModel kind={animalKind} getPose={() => poseRef.current} />
         </Suspense>
       ) : (
         <Suspense fallback={null}>
-          <CharacterModel
-            kind={enemy.type as CharacterKind}
-            getPose={() => poseRef.current}
-            hp={enemy.hp}
-          />
+          <CharacterModel kind={charKind} getPose={() => poseRef.current} hp={enemy.hp} />
         </Suspense>
       )}
 
       {/* Overhead Enemy HP Bar */}
       <Html position={[0, 1.4, 0]} center distanceFactor={24}>
         <div className="flex flex-col items-center gap-0.5 pointer-events-none">
-          {(isSelected || enemy.type === 'bandit_boss') && (
+          {(isSelected || enemy.isBoss || enemy.isMiniBoss || enemy.type === 'bandit_thief') && (
             <span className="text-[10px] font-bold whitespace-nowrap text-rose-300 bg-slate-950/85 px-1.5 py-0.5 rounded">
+              {enemy.fleeing ? '💨 ກຳລັງໜີ! ' : ''}
               {enemy.nameLao}
             </span>
           )}
@@ -753,7 +766,11 @@ const IDLE_POSE = (): Pose => 'idle';
 /** Fallen wild beast lying on the ground until guards haul meat (Trip 1) and skin hide (Trip 2). */
 const CarcassMesh: React.FC<{ carcass: CarcassEntity }> = React.memo(({ carcass }) => {
   const kind: AnimalKind =
-    carcass.kind === 'bear' || carcass.kind === 'alpha_wolf' ? carcass.kind : 'wolf';
+    carcass.kind === 'bear' || carcass.kind === 'alpha_bear'
+      ? 'bear'
+      : carcass.kind === 'alpha_wolf' || carcass.kind === 'shadow_wolf'
+      ? 'alpha_wolf'
+      : 'wolf';
   const baseScale = ENEMY_CONFIG[carcass.kind]?.scale ?? 0.95;
   // Deterministic yaw from id so fallen beasts lie at natural angles
   let hash = 0;
@@ -820,6 +837,7 @@ export const UnitLayer: React.FC = () => {
   const deer = useGameStore((s) => s.deer);
   const carcasses = useGameStore((s) => s.carcasses);
   const rallyPoint = useGameStore((s) => s.rallyPoint);
+  const rallyPointB = useGameStore((s) => s.rallyPointB);
 
   const selectedVillagerId = useUIStore((s) => s.selectedVillagerId);
   const selectedEnemyId = useUIStore((s) => s.selectedEnemyId);
@@ -864,7 +882,7 @@ export const UnitLayer: React.FC = () => {
           onClick={() => selectVillager(pointedVillager.id)}
         />
       )}
-      {/* Rally Point 3D Flag Marker */}
+      {/* Rally Point A (Red) & B (Sky) 3D Flag Markers */}
       {rallyPoint && (
         <group position={[rallyPoint[0], 0, rallyPoint[1]]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
@@ -881,22 +899,45 @@ export const UnitLayer: React.FC = () => {
           </mesh>
           <Html position={[0, 1.45, 0]} center distanceFactor={24}>
             <div className="px-2 py-0.5 rounded bg-rose-950/90 border border-rose-500/70 text-rose-200 text-[10px] font-bold whitespace-nowrap pointer-events-none">
-              🚩 ຈຸດລວມພົນທະຫານ
+              🚩 ຈຸດລວມພົນ A
+            </div>
+          </Html>
+        </group>
+      )}
+      {rallyPointB && (
+        <group position={[rallyPointB[0], 0, rallyPointB[1]]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+            <ringGeometry args={[0.5, 0.65, 24]} />
+            <meshBasicMaterial color="#38bdf8" />
+          </mesh>
+          <mesh position={[0, 0.6, 0]} castShadow>
+            <cylinderGeometry args={[0.04, 0.04, 1.2, 6]} />
+            <meshStandardMaterial color="#e2e8f0" />
+          </mesh>
+          <mesh position={[0.22, 1.0, 0]} castShadow>
+            <boxGeometry args={[0.42, 0.25, 0.04]} />
+            <meshStandardMaterial color="#0284c7" emissive="#0369a1" emissiveIntensity={0.4} />
+          </mesh>
+          <Html position={[0, 1.45, 0]} center distanceFactor={24}>
+            <div className="px-2 py-0.5 rounded bg-sky-950/90 border border-sky-400/70 text-sky-200 text-[10px] font-bold whitespace-nowrap pointer-events-none">
+              🚩 ຈຸດລວມພົນ B
             </div>
           </Html>
         </group>
       )}
 
-      {/* Villagers & Soldiers */}
-      {villagers.map((v, idx) => (
-        <VillagerMesh
-          key={v.id}
-          villager={v}
-          index={idx}
-          isSelected={selectedVillagerId === v.id}
-          onSelectId={handleSelectVillager}
-        />
-      ))}
+      {/* Villagers & Soldiers (skip villagers away on a river expedition) */}
+      {villagers.map((v, idx) =>
+        v.onExpeditionId ? null : (
+          <VillagerMesh
+            key={v.id}
+            villager={v}
+            index={idx}
+            isSelected={selectedVillagerId === v.id}
+            onSelectId={handleSelectVillager}
+          />
+        )
+      )}
 
       {/* Wild Animals & Bandits */}
       {enemies.map((enemy) => (

@@ -30,6 +30,8 @@ export function missingBuildings(
 ): string[] {
   const missing: string[] = [];
   for (const req of required ?? []) {
+    // Skip duplicate plain name when requiredLevel already enforces a higher level of the same building
+    if (requiredLevel && requiredLevel[req] !== undefined) continue;
     if (!buildings.some((b) => b.type === req && b.isConstructed)) {
       missing.push(BUILDINGS_CONFIG[req].nameLao);
     }
@@ -63,7 +65,10 @@ export function foodStorageCapacity(buildings: BuildingEntity[]): number {
     .filter(
       (b) =>
         b.isConstructed &&
-        (b.type === 'forager_hut' || b.type === 'hunting_lodge' || b.type === 'farm')
+        (b.type === 'forager_hut' ||
+          b.type === 'hunting_lodge' ||
+          b.type === 'farm' ||
+          b.type === 'fishing_hut')
     )
     .reduce((sum, b) => sum + (b.level >= 2 ? 80 : 40), 0);
   return base + bonus;
@@ -117,7 +122,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
       {
         level: 3,
         maxHp: 1500,
-        cost: { wood: 200, stone: 140, iron: 60, coal: 30 },
+        cost: { wood: 200, stone: 120, iron: 60, coal: 30 },
         description: 'ປ້ອມສາງກາງສູງສຸດ: ໄມ້ 900, ອາຫານ 800, ໜັງ 200, ສະໝຸນໄພ 180',
         requiresBuildings: ['coal_mine'],
         requiresLevel: { barracks: 2 },
@@ -191,6 +196,33 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
       },
     ],
   },
+  fishing_hut: {
+    type: 'fishing_hut',
+    nameLao: 'ໂຮງຫາປາ',
+    nameEn: 'Fishing Hut',
+    category: 'economy',
+    size: [2, 2],
+    color: '#0e7490',
+    accentColor: '#06b6d4',
+    height: 1.45,
+    maxCount: 2,
+    levels: [
+      {
+        level: 1,
+        maxHp: 150,
+        cost: { wood: 25 },
+        description: 'ວາງຕິດແຄມແມ່ນ້ຳ (ໃຕ້ ຫຼື ແມ່ນ້ຳກາງ) • ຄົນຫາປາ 2 ຄົນ ຫາປາໄດ້ຕະຫຼອດປີ (+40 ຄວາມຈຸອາຫານ)',
+        productionBonus: 1,
+      },
+      {
+        level: 2,
+        maxHp: 260,
+        cost: { wood: 45, stone: 20 },
+        description: 'ຄົນຫາປາ 3 ຄົນ, ຈັບປາໄວຂຶ້ນ +40% (+80 ຄວາມຈຸອາຫານ)',
+        productionBonus: 1.4,
+      },
+    ],
+  },
   woodcutter: {
     type: 'woodcutter',
     nameLao: 'ໂຮງຕັດຟືນ',
@@ -206,14 +238,14 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 160,
         cost: { wood: 35, stone: 10 },
-        description: 'ຈຸດສົ່ງໄມ້, ຜ່າໄມ້ 1 ເປັນຟືນ 2 ແລະ ເກັບໄວ້ໄດ້ 50',
+        description: 'ຈຸດສົ່ງໄມ້ (+50), ຜ່າໄມ້ 1 ເປັນຟືນ 2 (+60 ຄວາມຈຸຟືນ)',
         productionBonus: 1,
       },
       {
         level: 2,
         maxHp: 280,
         cost: { wood: 60, stone: 35 },
-        description: 'ເພີ່ມອັດຕາການຜະລິດຟືນ +40% ແລະ ເກັບໄດ້ 100',
+        description: 'ຜະລິດຟືນ +40%, ປູກຕົ້ນກ້າທົດແທນອັດຕະໂນມັດ (+100 ໄມ້, +120 ຟືນ)',
         productionBonus: 1.4,
       },
     ],
@@ -233,14 +265,14 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 130,
         cost: { wood: 15 },
-        description: 'ຄົນເກັບຂອງປ່າ 2 ຄົນ, ຈຸດສົ່ງອາຫານ (+50 ຄວາມຈຸອາຫານ)',
+        description: 'ຄົນເກັບຂອງປ່າ 2 ຄົນ, ຈຸດສົ່ງອາຫານ & ສະໝຸນໄພ (+40 ຄວາມຈຸອາຫານ)',
         productionBonus: 1,
       },
       {
         level: 2,
         maxHp: 220,
         cost: { wood: 30, stone: 15 },
-        description: 'ຄົນເກັບຂອງປ່າ 3 ຄົນ, +50% ຜົນຜະລິດ (+100 ຄວາມຈຸອາຫານ)',
+        description: 'ຄົນເກັບຂອງປ່າ 3 ຄົນ, +50% ຜົນຜະລິດ (+80 ຄວາມຈຸອາຫານ)',
         productionBonus: 1.5,
       },
     ],
@@ -287,13 +319,14 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 180,
         cost: { wood: 30 },
-        description: 'ຊ່າງກໍ່ສ້າງ 2 ຄົນ ສ້າງ ແລະ ສ້ອມແປງອາຄານທົ່ວໝູ່ບ້ານ',
+        description: 'ຊ່າງກໍ່ສ້າງ 2 ຄົນ (ສ້າງ/ສ້ອມໄວ 2×) + ຜະລິດ ລໍ້ຍູ້ໄມ້, ຫອກໄມ້, ທະນູໄມ້',
       },
       {
         level: 2,
         maxHp: 300,
         cost: { wood: 45, stone: 25 },
-        description: 'ຊ່າງກໍ່ສ້າງ 3 ຄົນ',
+        description: 'ຊ່າງກໍ່ສ້າງ 3 ຄົນ + ຜະລິດສາຍໄມ້ໄວຂຶ້ນ +25%',
+        productionBonus: 1.25,
       },
     ],
   },
@@ -391,7 +424,7 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 170,
         cost: { wood: 30, stone: 10 },
-        description: 'ໝໍຢາ 1 ຄົນ ປິ່ນປົວຊາວບ້ານບາດເຈັບດ້ວຍ 🌿 ສະໝຸນໄພ (+50 HP)',
+        description: 'ໝໍຢາ 1 ຄົນ ປິ່ນປົວບາດເຈັບ (+50 HP) ແລະ ແກ້ ☠️ ພິດ / 🥶 ໄຂ້ໜາວ ດ້ວຍ 🌿 ສະໝຸນໄພ',
         productionBonus: 1,
       },
       {
@@ -406,26 +439,26 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
   },
   gear_store: {
     type: 'gear_store',
-    nameLao: 'ສາງເກັບເຄື່ອງ',
-    nameEn: 'Gear Store',
+    nameLao: 'ສາງເກັບຂອງ',
+    nameEn: 'Warehouse',
     category: 'economy',
     size: [3, 2],
     color: '#92400e',
     accentColor: '#78350f',
     height: 1.85,
-    maxCount: 2,
+    maxCount: 3,
     levels: [
       {
         level: 1,
         maxHp: 200,
         cost: { wood: 25, stone: 10 },
-        description: 'ເກັບອຸປະກອນ (20) ແລະ ຫີນ/ເຫຼັກ/ແຮ່ທາດ (100) — ຕ້ອງສ້າງກ່ອນໂຮງຂຸດຫີນ, ໂຮງຫຍິບ ແລະ ໂຮງສ້າງເຄື່ອງມື',
+        description: 'ສາງຍ່ອຍຮັບສົ່ງທຸກຊັບພະຍາກອນ (ວາງ Map 1/2 ໄດ້): ແຮ່ທາດ +120, ອຸປະກອນ +20, ໄມ້/ອາຫານ +50',
       },
       {
         level: 2,
         maxHp: 350,
         cost: { wood: 45, stone: 30 },
-        description: 'ເພີ່ມຄວາມຈຸອຸປະກອນເປັນ 45 ຊິ້ນ ແລະ ຫີນ/ເຫຼັກ/ແຮ່ທາດ 250',
+        description: 'ຂະຫຍາຍສາງຍ່ອຍ: ແຮ່ທາດ +260, ອຸປະກອນ +45, ໄມ້/ອາຫານ +100',
       },
     ],
   },
@@ -445,13 +478,13 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 160,
         cost: { wood: 30 },
-        description: 'ຊ່າງຫຍິບ 1 ຄົນ ຕັດເສື້ອໜັງຕາມຄິວເຂົ້າສາງເກັບເຄື່ອງ (ໃຊ້ໜັງ 3)',
+        description: 'ຊ່າງຫຍິບ 1 ຄົນ ຕັດເສື້ອໜັງ & ຖົງຂົນຂອງໜັງເຂົ້າສາງເກັບຂອງ (+25 ຄວາມຈຸໜັງ)',
       },
       {
         level: 2,
         maxHp: 260,
         cost: { wood: 45, stone: 20 },
-        description: 'ຊ່າງຫຍິບ 2 ຄົນ ແລະ ປົດລັອກເສື້ອຂົນສັດໜາ',
+        description: 'ຊ່າງຫຍິບ 2 ຄົນ, ຕັດໄວ +25% & ປົດລັອກເສື້ອຂົນສັດໜາ (+50 ຄວາມຈຸໜັງ)',
         requiresBuildings: ['town_hall'],
         productionBonus: 1.25,
       },
@@ -459,8 +492,8 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
   },
   toolsmith: {
     type: 'toolsmith',
-    nameLao: 'ໂຮງສ້າງເຄື່ອງມື',
-    nameEn: 'Toolsmith',
+    nameLao: 'ໂຮງຕີເຫຼັກ',
+    nameEn: 'Blacksmith',
     category: 'economy',
     size: [2, 2],
     color: '#52525b',
@@ -473,14 +506,14 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 200,
         cost: { wood: 35, stone: 20 },
-        description: 'ຊ່າງເຄື່ອງມື 1 ຄົນ ຜະລິດຊຸດເກາະ, ອາວຸດ ແລະ ເຄື່ອງມືເຫຼັກເຂົ້າສາງເກັບເຄື່ອງ',
+        description: 'ຊ່າງຕີເຫຼັກ 1 ຄົນ ຕີອາວຸດເຫຼັກ, ໂລ່, ເກາະ ແລະ ເຄື່ອງມືເຫຼັກເຂົ້າສາງ',
         productionBonus: 1,
       },
       {
         level: 2,
         maxHp: 320,
         cost: { wood: 55, stone: 35, iron: 15 },
-        description: 'ຊ່າງເຄື່ອງມື 2 ຄົນ, ຜະລິດໄວຂຶ້ນ +30% ແລະ ປົດລັອກອຸປະກອນເຫຼັກກ້າ',
+        description: 'ຊ່າງຕີເຫຼັກ 2 ຄົນ (+30% ໄວຂຶ້ນ) ປົດລັອກອາວຸດ/ເກາະ/ເຄື່ອງມື & ລໍ້ຍູ້ເຫຼັກກ້າ',
         requiresBuildings: ['town_hall', 'coal_mine'],
         productionBonus: 1.3,
       },
@@ -502,13 +535,13 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 350,
         cost: { wood: 60, stone: 40 },
-        description: 'ຝຶກຊາວບ້ານໃຫ້ເປັນທະຫານປ້ອງກັນໝູ່ບ້ານ',
+        description: 'ຝຶກທະຫານດາບ (3) & ພົນທະນູ (2) ເພື່ອປ້ອງກັນໝູ່ບ້ານ ແລະ ປະຈຳຫໍຄອຍ',
       },
       {
         level: 2,
         maxHp: 600,
         cost: { wood: 100, stone: 90, iron: 25 },
-        description: 'ປົດລັອກທະຫານໂລ່ & ພົນທະນູ ແລະ ເພີ່ມພະລັງໂຈມຕີທະຫານ',
+        description: 'ປົດລັອກທະຫານໂລ່ (2), ເພີ່ມຊ່ອງທະຫານ & ຝຶກ XP ອັດຕະໂນມັດໃຫ້ທະຫານທີ່ວ່າງ',
         requiresBuildings: ['town_hall'],
       },
     ],
@@ -612,13 +645,13 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         level: 1,
         maxHp: 220,
         cost: { wood: 45, stone: 15 },
-        description: 'ວາງລຽບແຄມແມ່ນ້ຳທິດໃຕ້/ຕາເວັນອອກ ເພື່ອໃຫ້ເຮືອພໍ່ຄ້າມາຈອດແລກປ່ຽນສິນຄ້າ (ທຸກ 3 ມື້, 4 ລາຍການ)',
+        description: 'ວາງລຽບແຄມແມ່ນ້ຳທິດໃຕ້ — ຮັບເຮືອພໍ່ຄ້າແລກປ່ຽນ (ທຸກ 3 ມື້) & ⛵ ສົ່ງທີມອອກສຳຫຼວດທາງເຮືອ',
       },
       {
         level: 2,
         maxHp: 380,
         cost: { wood: 65, stone: 40, iron: 10 },
-        description: 'ທ່າເຮືອຫີນມີສາລາຕະຫຼາດ: ເຮືອມາໄວຂຶ້ນ (ທຸກ 2 ມື້) ພ້ອມ 6 ລາຍການ ແລະ ອຸປະກອນເຫຼັກກ້າ',
+        description: 'ທ່າເຮືອຫີນມີສາລາຕະຫຼາດ: ເຮືອພໍ່ຄ້າມາໄວຂຶ້ນ (ທຸກ 2 ມື້, 6 ລາຍການ + ເຫຼັກກ້າ) & ⛵ ອອກສຳຫຼວດທາງເຮືອ',
         requiresBuildings: ['town_hall'],
       },
     ],
@@ -646,6 +679,28 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
         cost: { stone: 6, wood: 2 },
         description: 'ຂົວຫີນແຂງແກ່ນ — ເພີ່ມຄວາມໄວຍ່າງຂ້າມນ້ຳ +35% ຊ່ວຍຂົນແຮ່ຈາກອີກຝັ່ງໄດ້ໄວຂຶ້ນ',
         requiresBuildings: ['town_hall'],
+      },
+    ],
+  },
+  ancient_altar: {
+    type: 'ancient_altar',
+    nameLao: 'ທາດສັກສິດບູຮານ',
+    nameEn: 'Sacred Monument',
+    category: 'defense',
+    size: [3, 3],
+    color: '#d97706',
+    accentColor: '#fde047',
+    height: 3.4,
+    maxCount: 1,
+    requiresBuildings: ['town_hall'],
+    levels: [
+      {
+        level: 1,
+        maxHp: 900,
+        cost: { stone: 70, iron: 25, coal: 15 },
+        requiresLevel: { town_hall: 2 },
+        description:
+          'ທາດທອງຄຳສັກສິດ (3×3) — ບັນຈຸ 💎 ຫີນສັກສິດ 3 ກ້ອນ ເພື່ອຈູດແສງທ້າທາຍບອສສຸດທ້າຍ ແລະ ຄວ້າໄຊຊະນະ!',
       },
     ],
   },

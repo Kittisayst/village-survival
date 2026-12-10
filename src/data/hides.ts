@@ -10,8 +10,10 @@ export const DEER_HIDES = 1;
 /** Beasts leave a carcass to be fetched; bandits do not. */
 export const CARCASS_HIDES: Partial<Record<EnemyType, number>> = {
   wolf: 2,
+  shadow_wolf: 3,
   bear: 3,
   alpha_wolf: 4,
+  alpha_bear: 5,
 };
 /** How long a carcass stays on the ground, in days. */
 export const CARCASS_DAYS = 1;

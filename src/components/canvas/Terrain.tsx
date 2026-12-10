@@ -435,6 +435,7 @@ export const Terrain: React.FC = () => {
   const roadBrush = useUIStore((s) => s.roadBrush);
   const setRoadBrush = useUIStore((s) => s.setRoadBrush);
   const isSettingRallyPoint = useUIStore((s) => s.isSettingRallyPoint);
+  const rallySlot = useUIStore((s) => s.rallySlot);
   const setSettingRallyPoint = useUIStore((s) => s.setSettingRallyPoint);
   const buildRotation = useUIStore((s) => s.buildRotation);
   const hoveredGridCell = useUIStore((s) => s.hoveredGridCell);
@@ -525,9 +526,9 @@ export const Terrain: React.FC = () => {
 
     if (isSettingRallyPoint) {
       const [wx, wz] = gridManager.gridToWorldCenter(gx, gz, 1, 1);
-      setRallyPoint([wx, wz]);
+      setRallyPoint([wx, wz], rallySlot);
       setSettingRallyPoint(false);
-      showNotification(`🚩 ຕັ້ງຈຸດລວມພົນທະຫານຢູ່ພິກັດ (${gx}, ${gz}) ແລ້ວ!`);
+      showNotification(`🚩 ຕັ້ງຈຸດລວມພົນ ${rallySlot} ຢູ່ພິກັດ (${gx}, ${gz}) ແລ້ວ!`);
       return;
     }
 

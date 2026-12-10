@@ -40,23 +40,31 @@ export function resourceCapacity(resource: ResourceType, buildings: BuildingEnti
 
   const tier = hallTier(buildings);
   if (resource === 'wood') {
-    return BASE_CAPS.wood[tier] + bonusFrom(buildings, ['woodcutter'], [50, 100]);
+    return (
+      BASE_CAPS.wood[tier] +
+      bonusFrom(buildings, ['woodcutter', 'gear_store'], [50, 100])
+    );
   }
   if (resource === 'food') {
     return (
       BASE_CAPS.food[tier] +
-      bonusFrom(buildings, ['forager_hut', 'hunting_lodge', 'farm'], [40, 80])
+      bonusFrom(buildings, ['forager_hut', 'hunting_lodge', 'farm', 'fishing_hut'], [40, 80]) +
+      bonusFrom(buildings, ['gear_store'], [50, 100])
     );
   }
   if (resource === 'hide') {
     return (
       BASE_CAPS.hide[tier] +
       bonusFrom(buildings, ['hunting_lodge'], [20, 40]) +
-      bonusFrom(buildings, ['tailor'], [25, 50])
+      bonusFrom(buildings, ['tailor', 'gear_store'], [25, 50])
     );
   }
   if (resource === 'herb') {
-    return BASE_CAPS.herb[tier] + bonusFrom(buildings, ['apothecary'], [40, 80]);
+    return (
+      BASE_CAPS.herb[tier] +
+      bonusFrom(buildings, ['apothecary'], [40, 80]) +
+      bonusFrom(buildings, ['gear_store'], [25, 50])
+    );
   }
   return BASE_CAPS.wood[tier];
 }
@@ -65,18 +73,18 @@ export function resourceCapacity(resource: ResourceType, buildings: BuildingEnti
 export function storageUpgradeHint(resource: ResourceType): string {
   switch (resource) {
     case 'wood':
-      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງໝູ່ບ້ານ ຫຼື ສ້າງ/ອັບເກດ ໂຮງຕັດຟືນ (+50/+100)';
+      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງ, ໂຮງຕັດຟືນ ຫຼື ສາງເກັບຂອງ (+50/+100)';
     case 'food':
-      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງໝູ່ບ້ານ ຫຼື ສ້າງ/ອັບເກດ ໄຮ່ນາ, ໂຮງເກັບຂອງປ່າ, ໂຮງລ່າສັດ (+40/+80)';
+      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງ, ສາງເກັບຂອງ (+50/+100) ຫຼື ອາຄານອາຫານ (+40/+80)';
     case 'firewood':
       return 'ເພີ່ມຄວາມຈຸ: ສ້າງ/ອັບເກດ ໂຮງຕັດຟືນ (+60/+120)';
     case 'hide':
-      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງໝູ່ບ້ານ, ໂຮງລ່າສັດ ຫຼື ໂຮງຫຍິບ';
+      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງ, ສາງເກັບຂອງ, ໂຮງລ່າສັດ ຫຼື ໂຮງຫຍິບ';
     case 'herb':
-      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງໝູ່ບ້ານ ຫຼື ສ້າງ/ອັບເກດ ໂຮງຢາສະໝຸນໄພ (+40/+80)';
+      return 'ເພີ່ມຄວາມຈຸ: ອັບເກດ ສາງກາງ, ສາງເກັບຂອງ ຫຼື ໂຮງຢາສະໝຸນໄພ';
     case 'stone':
     case 'iron':
     case 'coal':
-      return 'ເພີ່ມຄວາມຈຸ: ສ້າງ/ອັບເກດ ສາງເກັບເຄື່ອງ (+120/+260)';
+      return 'ເພີ່ມຄວາມຈຸ: ສ້າງ/ອັບເກດ ສາງເກັບຂອງ (+120/+260)';
   }
 }
