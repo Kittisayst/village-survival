@@ -15,11 +15,15 @@ import { CampfireModel } from './CampfireModel';
 import {
   buildingUrl,
   GltfModel,
-  MaterialTints,
   modelUrl,
   nightGlowFactor,
   nightWindowMaterial,
 } from './GltfModel';
+import {
+  buildingTints,
+  BuildingRooftopLandmark,
+  roofColorFor,
+} from './BuildingLandmarks';
 import { getGameTexture } from '../../utils/textures';
 
 const LIT_BUILDINGS = new Set<BuildingType>([
@@ -303,14 +307,6 @@ const BridgeMesh: React.FC<{ level: number; season: Season }> = React.memo(({ le
   );
 });
 
-/** Winter snow on roofs and fields; crops change colour with the season. */
-const seasonTints = (building: BuildingEntity, season: Season): MaterialTints => {
-  if (season === 'winter') return { Roof: '#f1f5f9', SoilRow: '#e2e8f0', Soil: '#cbd5e1' };
-  if (building.type !== 'farm') return {};
-  if (season === 'autumn') return { Crop: '#eab308' };
-  return { Crop: building.level >= 2 ? '#84cc16' : '#65a30d' };
-};
-
 /** 3-stage seasonal farm crop overlay (1: sprouts, 2: lush stalks, 3: golden harvest). */
 const FarmCropOverlay: React.FC<{ season: Season; day: number; w: number; d: number }> = ({
   season,
@@ -381,11 +377,11 @@ const MineOrePile: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   );
 };
 
-/** Stylized 3D Lao Riverside Fishing Hut (stilt jetty, thatch gable roof, bamboo fishing net & drying rack). */
+/** Stylized 3D Lao Riverside Fishing Hut (stilt jetty, river-teal roof, bamboo rod & sun awning). */
 const FishingHutMesh: React.FC<{ level: number; season: Season }> = React.memo(({ level, season }) => {
   const woodTex = getGameTexture('wood_planks', 1, 1);
-  const thatchTex = getGameTexture('roof_thatch', 1, 1);
-  const roofColor = season === 'winter' ? '#e2e8f0' : level >= 2 ? '#c28b44' : '#b88948';
+  const tileTex = getGameTexture('roof_tiles', 1, 1);
+  const roofColor = roofColorFor('fishing_hut', level, season) ?? '#0e7a94';
   const timberColor = level >= 2 ? '#8f5d32' : '#a87444';
 
   return (
@@ -411,10 +407,22 @@ const FishingHutMesh: React.FC<{ level: number; season: Season }> = React.memo((
         <boxGeometry args={[1.05, 0.85, 1.05]} />
         <meshStandardMaterial map={woodTex} color="#9c6a3d" roughness={0.88} />
       </mesh>
-      {/* Sloped bamboo-thatch roof */}
+      {/* Distinct River-Teal sloped roof */}
       <mesh position={[-0.22, 1.38, -0.18]} rotation={[0, Math.PI / 4, 0]} castShadow>
-        <coneGeometry args={[0.98, 0.62, 4]} />
-        <meshStandardMaterial map={thatchTex} color={roofColor} roughness={0.92} flatShading />
+        <coneGeometry args={[1.0, 0.65, 4]} />
+        <meshStandardMaterial map={tileTex} color={roofColor} roughness={0.84} flatShading />
+      </mesh>
+      {/* Golden pinnacle on Lv.2 Fishing Hut */}
+      {level >= 2 && (
+        <mesh position={[-0.22, 1.78, -0.18]} castShadow>
+          <coneGeometry args={[0.1, 0.22, 4]} />
+          <meshStandardMaterial color="#facc15" metalness={0.7} roughness={0.28} />
+        </mesh>
+      )}
+      {/* Bright turquoise riverside canopy pennant */}
+      <mesh position={[0.45, 0.96, 0.35]} rotation={[0.32, 0, 0]} castShadow>
+        <boxGeometry args={[0.62, 0.06, 0.45]} />
+        <meshStandardMaterial color="#06b6d4" roughness={0.75} />
       </mesh>
       {/* Fishing rod leaning out toward water */}
       <mesh position={[0.56, 0.68, 0.42]} rotation={[0.55, 0, -0.35]} castShadow>
@@ -548,10 +556,11 @@ const BuildingMesh: React.FC<{
         <Suspense fallback={null}>
           <GltfModel
             url={buildingUrl(building.type, building.level)}
-            tints={seasonTints(building, season)}
+            tints={buildingTints(building, season)}
             hidden={season === 'winter' ? 'Crop' : undefined}
           />
         </Suspense>
+        {building.isConstructed && <BuildingRooftopLandmark building={building} />}
       </group>
     ) : null;
 

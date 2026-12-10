@@ -85,14 +85,17 @@ function resolveTextureBucket(
   baseColor: THREE.Color,
   finalColor: THREE.Color
 ): TextureBucket | null {
-  const isSnowTint = finalColor.r > 0.62 && finalColor.g > 0.62 && finalColor.b > 0.68;
+  const isSnowTint = finalColor.r > 0.78 && finalColor.g > 0.78 && finalColor.b > 0.82;
 
   if (matName.startsWith('RoofThatch') || matName.startsWith('Straw')) {
     return isSnowTint ? 'wall_plaster' : 'roof_thatch';
   }
-  if (matName.startsWith('Roof')) {
+  if (matName.startsWith('Roof') || matName.startsWith('MineRoof')) {
     if (isSnowTint) return 'wall_plaster';
-    // Detect golden straw thatch on Lv.1 houses/buildings whose material is named "Roof"
+    // When an explicit per-building roof tint is applied, use crisp roof tiles so hues stay distinct from top-down
+    const wasTinted = !baseColor.equals(finalColor);
+    if (wasTinted) return 'roof_tiles';
+    // Detect golden straw thatch on untinted Lv.1 buildings
     const isGoldenThatch =
       baseColor.r > 0.35 &&
       baseColor.g > 0.2 &&
