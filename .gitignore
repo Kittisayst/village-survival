@@ -4,5 +4,7 @@ dist/
 *.log
 .env
 .env.*
-.claude/settings.local.json
+.claude/
+.agents/
+skills-lock.json
 *.blend1
