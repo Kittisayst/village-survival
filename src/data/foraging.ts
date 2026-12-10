@@ -72,9 +72,12 @@ export const foragerYield = (
 };
 
 /** Maximum wild plants maintained in the forest. */
-const MAX_BERRY_BUSHES = 28;
+const MAX_BERRY_BUSHES = 14;
 const MAX_HERB_BUSHES = 16;
 const MAX_MUSHROOMS = 18;
+
+const berryAmountForScale = (scale: number): number =>
+  Math.round(10 + Math.max(0, Math.min(1, (scale - 0.85) / 0.3)) * 6); // 10..16 berries
 
 const spawnForageType = (
   type: 'berry' | 'herb' | 'mushroom',
@@ -87,28 +90,45 @@ const spawnForageType = (
   if (currentCount >= maxCount) return [];
 
   const toAdd = Math.min(maxCount - currentCount, countToAdd);
-  const startX = 25;
+  const startX = state.mapId === 'twin_banks' ? 25 : Math.floor(GRID_WIDTH / 2);
   const startZ = Math.floor(GRID_HEIGHT / 2);
   const added: NatureNodeEntity[] = [];
 
   for (let i = 0; i < toAdd; i++) {
-    for (let tries = 0; tries < 25; tries++) {
-      const x = 2 + Math.floor(Math.random() * (GRID_WIDTH - 4));
-      const z = 2 + Math.floor(Math.random() * (GRID_HEIGHT - 4));
+    for (let tries = 0; tries < 30; tries++) {
+      // Keep new berry bushes mostly within walking reach of the village clearing
+      let x: number;
+      let z: number;
+      if (type === 'berry' && tries < 20) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 6 + Math.random() * 11;
+        x = Math.round(startX + Math.cos(angle) * dist);
+        z = Math.round(startZ + Math.sin(angle) * dist);
+        if (x < 2 || z < 2 || x >= GRID_WIDTH - 2 || z >= GRID_HEIGHT - 2) continue;
+      } else {
+        x = 2 + Math.floor(Math.random() * (GRID_WIDTH - 4));
+        z = 2 + Math.floor(Math.random() * (GRID_HEIGHT - 4));
+      }
       const dist = Math.hypot(x - startX, z - startZ);
       if (dist < 6) continue;
+      if (state.mapId === 'twin_banks') {
+        const [riverMinX, riverMaxX] = getInnerRiverSpan(z);
+        if (x >= riverMinX - 2 && x <= riverMaxX + 2) continue;
+      }
       if (!gridManager.canPlaceRect(x, z, 1, 1)) continue;
 
       const id = `${type}_${x}_${z}_${Date.now()}_${i}`;
+      const scale = type === 'berry' ? 0.85 + Math.random() * 0.3 : 0.9 + Math.random() * 0.25;
+      const nodeAmount = type === 'berry' ? berryAmountForScale(scale) : amount;
       gridManager.occupyRect(x, z, 1, 1, type, id, true);
       added.push({
         id,
         type,
         gridX: x,
         gridZ: z,
-        amount,
-        maxAmount: amount,
-        scale: 0.9 + Math.random() * 0.25,
+        amount: nodeAmount,
+        maxAmount: nodeAmount,
+        scale,
         rotation: Math.random() * Math.PI * 2,
       });
       break;
@@ -118,13 +138,40 @@ const spawnForageType = (
 };
 
 /**
+ * Clears all wild berry bushes from the map when Winter begins so they physically disappear
+ * until Spring brings fresh sprouts back.
+ */
+export function clearWinterBerries(): void {
+  const state = useGameStore.getState();
+  const berries = state.natureNodes.filter((n) => n.type === 'berry');
+  if (berries.length === 0) return;
+
+  const removedIds = new Set<string>();
+  for (const b of berries) {
+    removedIds.add(b.id);
+    const [nw, nd] = b.size ?? [1, 1];
+    gridManager.clearRect(b.gridX, b.gridZ, nw, nd);
+  }
+
+  useGameStore.setState((s) => ({
+    natureNodes: s.natureNodes.filter((n) => n.type !== 'berry'),
+    priorityNatureIds: s.priorityNatureIds.filter((id) => !removedIds.has(id)),
+    gridVersion: s.gridVersion + 1,
+  }));
+}
+
+/**
  * Each season morning, wild berries, herbs (Spring/Summer), and mushrooms (Autumn)
  * sprout in open forest tiles so forager huts stay useful across years.
  */
-export function replenishForageNodes(season: Season): void {
+export function replenishForageNodes(season: Season, isSeasonStart = false): void {
   const added: NatureNodeEntity[] = [];
-  if (season === 'spring' || season === 'summer') {
-    added.push(...spawnForageType('berry', MAX_BERRY_BUSHES, season === 'spring' ? 3 : 2, 50));
+  if (season === 'spring') {
+    const berryBurst = isSeasonStart ? 6 : 2;
+    added.push(...spawnForageType('berry', MAX_BERRY_BUSHES, berryBurst, 14));
+    added.push(...spawnForageType('herb', MAX_HERB_BUSHES, 2, 30));
+  } else if (season === 'summer') {
+    added.push(...spawnForageType('berry', MAX_BERRY_BUSHES, 1, 14));
     added.push(...spawnForageType('herb', MAX_HERB_BUSHES, 2, 30));
   } else if (season === 'autumn') {
     added.push(...spawnForageType('mushroom', MAX_MUSHROOMS, 4, 40));

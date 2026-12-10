@@ -142,23 +142,28 @@ const MeadowTufts: React.FC<{ season: Season }> = ({ season }) => {
     const halfW = GRID_WIDTH / 2 - 0.8;
     const halfH = GRID_HEIGHT / 2 - 0.8;
 
-    const occupied = new Set<number>();
-    for (const b of buildings) {
+    // Compact world-space footprints so meadow grass grows snugly up to each building's feathered apron
+    // (replaces the old 1-tile-wide bald rectangular cutout around every building)
+    const footprints = buildings.map((b) => {
       const [bw, bd] = b.size;
-      for (let dx = -1; dx <= bw; dx++) {
-        for (let dz = -1; dz <= bd; dz++) {
-          const cx = b.gridX + dx;
-          const cz = b.gridZ + dz;
-          if (cx >= 0 && cx < GRID_WIDTH && cz >= 0 && cz < GRID_HEIGHT) {
-            occupied.add(cz * GRID_WIDTH + cx);
-          }
-        }
-      }
-    }
+      const [cx, cz] = gridManager.gridToWorldCenter(b.gridX, b.gridZ, bw, bd);
+      const margin = b.type === 'wall' || b.type === 'gate' ? 0.04 : 0.14;
+      return { cx, cz, halfW: bw / 2 + margin, halfD: bd / 2 + margin };
+    });
 
     const isBlocked = (wx: number, wz: number) => {
+      for (let i = 0; i < footprints.length; i++) {
+        const f = footprints[i];
+        const dx = Math.abs(wx - f.cx);
+        const dz = Math.abs(wz - f.cz);
+        if (dx < f.halfW && dz < f.halfD) {
+          // Softly rounded corners let stray meadow tufts nestle near building corners
+          const ex = Math.max(0, dx - (f.halfW - 0.25));
+          const ez = Math.max(0, dz - (f.halfD - 0.25));
+          if (ex * ex + ez * ez < 0.25 * 0.25) return true;
+        }
+      }
       const [gx, gz] = gridManager.worldToGrid(wx, wz);
-      if (occupied.has(gz * GRID_WIDTH + gx)) return true;
       if (roads[`${gx},${gz}`]) return true;
       if (gridManager.isWaterCell(gx, gz) || (mapId === 'twin_banks' && innerRiverGroundY(wx, wz) < -0.15)) {
         return true;

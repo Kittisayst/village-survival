@@ -1,5 +1,5 @@
 import React from 'react';
-import { Music, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Music, Sparkles, Volume2, VolumeX, Wind } from 'lucide-react';
 import { useAudioSettings } from '../../utils/audioManager';
 
 const VolumeSlider: React.FC<{
@@ -52,7 +52,7 @@ const VolumeSlider: React.FC<{
 
 /** Full-width tactile audio controls designed for both mobile touch and desktop. */
 export const AudioSettingsPanel: React.FC = () => {
-  const { music, sfx, muted, change } = useAudioSettings();
+  const { music, sfx, ambience, muted, change } = useAudioSettings();
 
   return (
     <div className="w-full flex flex-col gap-3">
@@ -111,6 +111,14 @@ export const AudioSettingsPanel: React.FC = () => {
           value={sfx}
           disabled={muted}
           onChange={(v) => change({ sfx: v })}
+        />
+        <VolumeSlider
+          id="settings-ambience-volume"
+          label="ສຽງທຳມະຊາດ (Ambience)"
+          icon={<Wind className="w-3.5 h-3.5" />}
+          value={ambience}
+          disabled={muted}
+          onChange={(v) => change({ ambience: v })}
         />
       </div>
     </div>

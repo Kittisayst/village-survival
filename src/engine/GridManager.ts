@@ -706,6 +706,9 @@ export class GridManager {
       placeDeposit('coal_ore', -0.88 * Math.PI, 17, 21, 1); // Deep West-Northwest mountain rim
     }
 
+    let initialBerries = 0;
+    const MAX_INITIAL_BERRIES = 10;
+
     for (let z = 1; z < this.height - 1; z++) {
       for (let x = 1; x < this.width - 1; x++) {
         const distFromStart = Math.hypot(x - startGX, z - startGZ);
@@ -744,22 +747,26 @@ export class GridManager {
           });
           this.occupyRect(x, z, 1, 1, 'tree', id, false);
         } else if (
+          initialBerries < MAX_INITIAL_BERRIES &&
           distFromStart >= clearingRadius &&
           distFromStart < 14 &&
-          r < forestDensity + 0.024
+          r < forestDensity + 0.02
         ) {
           const id = `berry_${x}_${z}`;
+          const scale = 0.85 + rand() * 0.3; // 0.85..1.15
+          const berryAmount = Math.round(10 + ((scale - 0.85) / 0.3) * 6); // 10..16 berries by bush size
           nodes.push({
             id,
             type: 'berry',
             gridX: x,
             gridZ: z,
-            amount: 50,
-            maxAmount: 50,
-            scale: 0.9 + rand() * 0.25,
+            amount: berryAmount,
+            maxAmount: berryAmount,
+            scale,
             rotation: rand() * Math.PI * 2,
           });
           this.occupyRect(x, z, 1, 1, 'berry', id, true);
+          initialBerries++;
         } else if (
           distFromStart >= clearingRadius + 1 &&
           distFromStart < 17 &&

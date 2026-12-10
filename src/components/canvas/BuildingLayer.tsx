@@ -24,6 +24,11 @@ import {
   BuildingRooftopLandmark,
   roofColorFor,
 } from './BuildingLandmarks';
+import {
+  BuildingApronSeasonSync,
+  BuildingEdgeDetails,
+  BuildingGroundApron,
+} from './BuildingGroundBlend';
 import { getGameTexture } from '../../utils/textures';
 import { getBuildingPopProgress } from '../../engine/gameFeel';
 
@@ -603,6 +608,9 @@ const BuildingMesh: React.FC<{
 
   return (
     <group position={[wx, 0, wz]} onClick={(e) => onSelectId(building.id, e)}>
+      {/* Organic feathered dirt/stone yard apron + soft contact AO shadow */}
+      <BuildingGroundApron building={building} />
+
       {/* Selection Highlight Border */}
       {isSelected && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
@@ -721,6 +729,7 @@ const GuideArrow: React.FC<{ building: BuildingEntity; onClick: () => void }> = 
 
 export const BuildingLayer: React.FC = () => {
   const buildings = useGameStore((s) => s.buildings);
+  const roads = useGameStore((s) => s.roads);
   const season = useGameStore((s) => s.season);
   const day = useGameStore((s) => s.day);
   // Subscribe only to a compact occupancy signature so 0.35s villager AI ticks do NOT re-render all 30-60 buildings!
@@ -764,6 +773,8 @@ export const BuildingLayer: React.FC = () => {
   return (
     <group>
       <NightWindowGlowController />
+      <BuildingApronSeasonSync season={season} />
+      <BuildingEdgeDetails buildings={buildings} roads={roads} season={season} />
       {pointed && <GuideArrow building={pointed} onClick={() => selectBuilding(pointed.id)} />}
       {buildings.map((b) => {
         const cap = b.type === 'house' ? homeCapacity(b) : 0;

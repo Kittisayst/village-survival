@@ -7,7 +7,12 @@ import { Season, SpecialNightType } from '../types/game.types';
 import { combatSystem } from './CombatSystem';
 import { saveGame } from './SaveSystem';
 import { SECONDS_PER_DAY } from '../data/pace';
-import { replenishForageNodes, replenishTrees, replantWoodcutterTrees } from '../data/foraging';
+import {
+  clearWinterBerries,
+  replenishForageNodes,
+  replenishTrees,
+  replantWoodcutterTrees,
+} from '../data/foraging';
 import { replenishDeer } from './Wildlife';
 import { useRiverTraderStore } from '../data/riverTrader';
 import { tickExpedition } from '../data/expeditions';
@@ -185,6 +190,9 @@ export class SeasonManager {
     }
 
     if (seasonChanged) {
+      if (nextSeason === 'winter') {
+        clearWinterBerries();
+      }
       useUIStore
         .getState()
         .showNotification(`ເຂົ້າສູ່ ${SEASON_NAMES_LAO[nextSeason]}`);
@@ -240,7 +248,7 @@ export class SeasonManager {
 
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
       replenishDeer(nextSeason);
-      replenishForageNodes(nextSeason);
+      replenishForageNodes(nextSeason, seasonChanged);
       replenishTrees(nextSeason);
       replantWoodcutterTrees(nextSeason);
       useGameStore.getState().checkVictoryOrDefeat();

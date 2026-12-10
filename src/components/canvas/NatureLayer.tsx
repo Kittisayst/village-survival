@@ -287,6 +287,67 @@ const FallingTreeMesh: React.FC<{
   );
 });
 
+interface FadingBerryItem {
+  id: string;
+  x: number;
+  z: number;
+  rotation: number;
+  scale: number;
+  elapsed: number;
+}
+
+const BERRY_RUSTLE_END = 0.55;
+const BERRY_WITHER_DURATION = 2.5;
+
+/** Depleted or winter-frosted berry bush: gentle rustle, then withers & shrinks into the ground over 2.5s. */
+const FadingBerryMesh: React.FC<{
+  item: FadingBerryItem;
+  season: Season;
+  onDone: (id: string) => void;
+}> = React.memo(({ item, season, onDone }) => {
+  const groupRef = useRef<THREE.Group>(null);
+  const bushClone = useModelClone(MODELS.berry_bush, SEASON_TINTS[season], 'Berry');
+  const doneRef = useRef(false);
+
+  useFrame((_, delta) => {
+    if (!groupRef.current || doneRef.current) return;
+    const speed = useGameStore.getState().gameSpeed;
+    if (speed === 0) return;
+    item.elapsed += Math.min(delta, 0.08);
+    const t = item.elapsed;
+
+    if (t < BERRY_RUSTLE_END) {
+      const p = t / BERRY_RUSTLE_END;
+      const wobble = Math.sin(t * 28) * 0.14 * (1 - p);
+      groupRef.current.rotation.set(wobble * 0.5, item.rotation, wobble);
+      groupRef.current.position.y = 0;
+      groupRef.current.scale.set(
+        item.scale * (1 + p * 0.06),
+        item.scale * (1 - p * 0.14),
+        item.scale * (1 + p * 0.06)
+      );
+    } else if (t < BERRY_WITHER_DURATION) {
+      const p = (t - BERRY_RUSTLE_END) / (BERRY_WITHER_DURATION - BERRY_RUSTLE_END);
+      const ease = p * p;
+      groupRef.current.rotation.set(0, item.rotation, 0);
+      groupRef.current.position.y = -ease * 0.35;
+      const s = item.scale * Math.max(0.01, 1 - ease * 0.96);
+      groupRef.current.scale.set(s, s * 0.86, s);
+    } else {
+      doneRef.current = true;
+      onDone(item.id);
+    }
+  });
+
+  return (
+    <group position={[item.x, 0, item.z]}>
+      <group ref={groupRef} rotation={[0, item.rotation, 0]} scale={item.scale}>
+        <primitive object={bushClone} />
+      </group>
+    </group>
+  );
+});
+
 interface PropSpot {
   x: number;
   z: number;
@@ -461,26 +522,45 @@ export const NatureLayer: React.FC = () => {
   const selectNature = useUIStore((s) => s.selectNature);
 
   const [fallingTrees, setFallingTrees] = useState<FallingTreeItem[]>([]);
+  const [fadingBerries, setFadingBerries] = useState<FadingBerryItem[]>([]);
   const prevTreesRef = useRef<Map<string, NatureNodeEntity>>(new Map());
+  const prevBerriesRef = useRef<Map<string, NatureNodeEntity>>(new Map());
 
-  // Detect felled trees (1..6 removed at once) and trigger their falling animation
+  // Detect felled trees & depleted/winter-cleared berry bushes and play their disappear animations
   useEffect(() => {
     const currTrees = new Map<string, NatureNodeEntity>();
+    const currBerries = new Map<string, NatureNodeEntity>();
     for (const n of natureNodes) {
       if (n.type === 'tree') currTrees.set(n.id, n);
+      else if (n.type === 'berry') currBerries.set(n.id, n);
     }
 
-    const removed: NatureNodeEntity[] = [];
+    const removedTrees: NatureNodeEntity[] = [];
     if (prevTreesRef.current.size > 0) {
       prevTreesRef.current.forEach((node, id) => {
-        if (!currTrees.has(id)) removed.push(node);
+        if (!currTrees.has(id)) removedTrees.push(node);
       });
     }
     prevTreesRef.current = currTrees;
 
+    const removedBerries: NatureNodeEntity[] = [];
+    if (prevBerriesRef.current.size > 0) {
+      prevBerriesRef.current.forEach((node, id) => {
+        if (!currBerries.has(id)) removedBerries.push(node);
+      });
+    }
+    prevBerriesRef.current = currBerries;
+
     // Ignore full map resets/loads where many trees disappear simultaneously
-    if (removed.length > 0 && removed.length <= 6) {
-      const spawned: FallingTreeItem[] = removed.map((n) => {
+    const isMapReset = removedTrees.length > 6;
+    if (isMapReset) {
+      setFallingTrees([]);
+      setFadingBerries([]);
+      return;
+    }
+
+    if (removedTrees.length > 0) {
+      const spawned: FallingTreeItem[] = removedTrees.map((n) => {
         const [x, , z] = nodePosition(n);
         return {
           id: `${n.id}_fall_${Date.now()}`,
@@ -495,13 +575,30 @@ export const NatureLayer: React.FC = () => {
         };
       });
       setFallingTrees((prev) => [...prev, ...spawned]);
-    } else if (removed.length > 6) {
-      setFallingTrees([]);
+    }
+
+    if (removedBerries.length > 0 && removedBerries.length <= 16) {
+      const spawnedBerries: FadingBerryItem[] = removedBerries.map((n) => {
+        const [x, , z] = nodePosition(n);
+        return {
+          id: `${n.id}_wither_${Date.now()}`,
+          x,
+          z,
+          rotation: n.rotation,
+          scale: n.scale,
+          elapsed: 0,
+        };
+      });
+      setFadingBerries((prev) => [...prev, ...spawnedBerries]);
     }
   }, [natureNodes]);
 
   const handleFallDone = useCallback((id: string) => {
     setFallingTrees((prev) => prev.filter((f) => f.id !== id));
+  }, []);
+
+  const handleBerryFadeDone = useCallback((id: string) => {
+    setFadingBerries((prev) => prev.filter((b) => b.id !== id));
   }, []);
 
   const groups = useMemo(() => {
@@ -536,6 +633,14 @@ export const NatureLayer: React.FC = () => {
             item={item}
             season={season}
             onDone={handleFallDone}
+          />
+        ))}
+        {fadingBerries.map((item) => (
+          <FadingBerryMesh
+            key={item.id}
+            item={item}
+            season={season}
+            onDone={handleBerryFadeDone}
           />
         ))}
       </Suspense>
