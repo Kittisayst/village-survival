@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useMemo } from 'react';
+import React, { Suspense, useCallback, useMemo, useRef } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Html, useGLTF } from '@react-three/drei';
@@ -25,6 +25,43 @@ import {
   roofColorFor,
 } from './BuildingLandmarks';
 import { getGameTexture } from '../../utils/textures';
+import { getBuildingPopProgress } from '../../engine/gameFeel';
+
+const EASE_BACK_C1 = 1.70158;
+const EASE_BACK_C3 = EASE_BACK_C1 + 1;
+function easeOutBack(t: number): number {
+  const u = t - 1;
+  return 1 + EASE_BACK_C3 * u * u * u + EASE_BACK_C1 * u * u;
+}
+
+/** Eased squash-and-stretch pop-in animation played once when a building completes or upgrades. */
+const BuildingPopWrapper: React.FC<{ buildingId: string; children: React.ReactNode }> = ({
+  buildingId,
+  children,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+  const animatingRef = useRef(false);
+
+  useFrame(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const t = getBuildingPopProgress(buildingId);
+    if (t === null) {
+      if (animatingRef.current) {
+        group.scale.set(1, 1, 1);
+        animatingRef.current = false;
+      }
+      return;
+    }
+    animatingRef.current = true;
+    const eased = easeOutBack(t);
+    const scaleY = 0.72 + eased * 0.28;
+    const scaleXZ = 1 + (1 - eased) * 0.16;
+    group.scale.set(scaleXZ, scaleY, scaleXZ);
+  });
+
+  return <group ref={groupRef}>{children}</group>;
+};
 
 const LIT_BUILDINGS = new Set<BuildingType>([
   'house',
@@ -600,7 +637,7 @@ const BuildingMesh: React.FC<{
         </ConstructionScaffolding>
       ) : (
         <>
-          {model}
+          <BuildingPopWrapper buildingId={building.id}>{model}</BuildingPopWrapper>
           {building.type === 'farm' && (
             <FarmCropOverlay season={season} day={day} w={w} d={d} />
           )}

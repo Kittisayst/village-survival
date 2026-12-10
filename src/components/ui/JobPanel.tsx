@@ -14,6 +14,7 @@ import { veteranRankFor } from '../../data/villagerStats';
 import { populationCap } from '../../data/housing';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
+import { focusCameraAt } from '../../engine/gameFeel';
 import { JobType } from '../../types/game.types';
 import { VillagerPortrait } from './VillagerPortrait';
 import { useDrawerClass } from './panelStyles';
@@ -161,7 +162,12 @@ export const JobPanel: React.FC = () => {
             return (
               <button
                 key={v.id}
-                onClick={() => selectVillager(v.id)}
+                onClick={() => {
+                  selectVillager(v.id);
+                  if (!v.onExpeditionId) {
+                    focusCameraAt(v.x, v.z);
+                  }
+                }}
                 className="w-full text-left bg-slate-900/85 hover:bg-slate-800/95 border border-white/15 hover:border-white/40 rounded-lg p-2 transition cursor-pointer flex gap-2.5"
               >
                 {/* Portrait + Level Badge */}

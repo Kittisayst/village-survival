@@ -35,19 +35,38 @@ export type Pose =
   | 'sleep';
 
 const characterUrl = (kind: string) => modelUrl(`characters/${kind}.glb`);
-(
-  [
-    'villager',
-    'villager_female',
+// Eagerly preload starting villager models; defer combat/late-game units to idle time for faster boot
+(['villager', 'villager_female'] as CharacterKind[]).forEach((kind) =>
+  useGLTF.preload(characterUrl(kind))
+);
+if (typeof window !== 'undefined') {
+  const deferredKinds: CharacterKind[] = [
     'soldier',
-    'shieldbearer',
     'archer',
+    'shieldbearer',
     'bandit',
     'bandit_archer',
     'bandit_raider',
     'bandit_boss',
-  ] as CharacterKind[]
-).forEach((kind) => useGLTF.preload(characterUrl(kind)));
+  ];
+  let idx = 0;
+  const preloadNext = () => {
+    const end = Math.min(idx + 2, deferredKinds.length);
+    for (; idx < end; idx++) {
+      useGLTF.preload(characterUrl(deferredKinds[idx]));
+    }
+    if (idx < deferredKinds.length) {
+      const ric = (
+        window as Window & {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+        }
+      ).requestIdleCallback;
+      if (ric) ric(preloadNext, { timeout: 2500 });
+      else window.setTimeout(preloadNext, 700);
+    }
+  };
+  window.setTimeout(preloadNext, 2200);
+}
 
 /** Models are life-size to the grid; the camera is far, so units are drawn larger. */
 const UNIT_SCALE = 1.35;

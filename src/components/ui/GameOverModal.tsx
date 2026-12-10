@@ -10,6 +10,7 @@ export const GameOverModal: React.FC = () => {
   const day = useGameStore((s) => s.day);
   const villagers = useGameStore((s) => s.villagers);
   const enemiesKilled = useGameStore((s) => s.enemiesKilled);
+  const altarCharged = useGameStore((s) => s.altarCharged);
   const initNewGame = useGameStore((s) => s.initNewGame);
   const continueEndlessMode = useGameStore((s) => s.continueEndlessMode);
 
@@ -18,7 +19,12 @@ export const GameOverModal: React.FC = () => {
   const isVictory = gameStatus === 'victory';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-3 sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isVictory ? 'ໄຊຊະນະ' : 'ຈົບເກມ'}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-3 sm:p-4"
+    >
       <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-6 shadow-2xl text-center">
         <div
           className={`w-16 h-16 mx-auto mb-4 rounded-2xl flex items-center justify-center ${
@@ -40,7 +46,9 @@ export const GameOverModal: React.FC = () => {
 
         <p className="text-sm text-slate-300 mb-5 leading-relaxed">
           {isVictory
-            ? 'ທ່ານນຳພາໝູ່ບ້ານຜ່ານພົ້ນ 3 ປີ, ອັບເກດສາງກາງເປັນ Lv.3 ແລະ ປາບຫົວໜ້າໂຈນປ່າໄດ້ສຳເລັດ!'
+            ? altarCharged
+              ? 'ທ່ານບັນຈຸ 💎 ຫີນສັກສິດຄົບ 3 ກ້ອນລົງ ⛩️ ທາດສັກສິດບູຮານ ແລະ ປາບຫົວໜ້າໂຈນປ່າໄດ້ສຳເລັດ!'
+              : 'ທ່ານນຳພາໝູ່ບ້ານຜ່ານພົ້ນ 3 ປີ, ອັບເກດສາງກາງເປັນ Lv.3 ແລະ ປາບຫົວໜ້າໂຈນປ່າໄດ້ສຳເລັດ!'
             : gameOverReason || 'ໝູ່ບ້ານຂອງທ່ານບໍ່ສາມາດຕ້ານທານໄພຄຸກຄາມໄດ້.'}
         </p>
 
@@ -69,6 +77,7 @@ export const GameOverModal: React.FC = () => {
         <div className="flex flex-col sm:flex-row gap-3">
           {isVictory && (
             <button
+              autoFocus
               onClick={continueEndlessMode}
               className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition cursor-pointer"
             >
@@ -78,6 +87,7 @@ export const GameOverModal: React.FC = () => {
           )}
 
           <button
+            autoFocus={!isVictory}
             onClick={() => {
               clearSave();
               initNewGame();

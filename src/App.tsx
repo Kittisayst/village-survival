@@ -45,9 +45,54 @@ export const App: React.FC = () => {
       if (state.gameStatus === 'gameover' && previous.gameStatus !== 'gameover') clearSave();
     });
 
+    // Global PC keyboard shortcuts & unified Escape screen stack
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const ui = useUIStore.getState();
+      const game = useGameStore.getState();
+      if (ui.screen !== 'game' || ui.menu !== null) return;
+      if (game.gameStatus === 'gameover' || game.gameStatus === 'victory') return;
+      if (game.activeExpedition?.status === 'event') return;
+
+      if (e.key === 'Escape') {
+        if (!ui.closeTopOverlay()) {
+          ui.setMenu('pause');
+        }
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        game.setGameSpeed(game.gameSpeed === 0 ? 1 : 0);
+      } else if (key === '1') {
+        game.setGameSpeed(1);
+      } else if (key === '2') {
+        game.setGameSpeed(2);
+      } else if (key === 'b') {
+        ui.toggleBuild();
+      } else if (key === 'q') {
+        ui.toggleQuests();
+      } else if (key === 'h') {
+        ui.resetCamera();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
     return () => {
       document.removeEventListener('visibilitychange', saveIfHidden);
       window.removeEventListener('pagehide', saveGame);
+      window.removeEventListener('keydown', onKeyDown);
       unsubscribe();
     };
   }, []);

@@ -339,12 +339,39 @@ export const useModelClone = (
   }, [scene, tintKey, hidden]);
 };
 
-export const GltfModel: React.FC<{
+/** Isolates failed GLB network loads so one missing file never unmounts the 3D scene. */
+class ModelErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch() {
+    // Graceful skip on transient asset fetch failure
+  }
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
+
+const GltfModelInner: React.FC<{
   url: string;
   tints?: MaterialTints;
-  /** Meshes whose material name starts with this are not drawn. */
   hidden?: string;
 }> = ({ url, tints, hidden }) => {
   const model = useModelClone(url, tints, hidden);
   return <primitive object={model} />;
 };
+
+export const GltfModel: React.FC<{
+  url: string;
+  tints?: MaterialTints;
+  /** Meshes whose material name starts with this are not drawn. */
+  hidden?: string;
+}> = (props) => (
+  <ModelErrorBoundary>
+    <GltfModelInner {...props} />
+  </ModelErrorBoundary>
+);

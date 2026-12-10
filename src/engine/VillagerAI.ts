@@ -110,6 +110,7 @@ import {
   materialsComplete,
 } from '../data/construction';
 import { gridManager } from './GridManager';
+import { spawnFloatingPop } from './gameFeel';
 
 
 /**
@@ -122,6 +123,8 @@ export class VillagerAIManager {
   private firewoodDebt = 0;
   /** The evening whose firewood somebody has already gone for. */
   private fuelRun = '';
+  /** Detects villagers stuck without meaningful displacement for 2+ seconds so they smoothly re-plan. */
+  private stuckTrack = new Map<string, { x: number; z: number; timer: number }>();
 
   public update(delta: number): void {
     const state = useGameStore.getState();
@@ -150,6 +153,7 @@ export class VillagerAIManager {
 
     if (deadIds.length > 0) {
       for (const id of deadIds) {
+        this.stuckTrack.delete(id);
         useGameStore.getState().removeDeadVillager(id);
       }
     }
@@ -753,6 +757,8 @@ export class VillagerAIManager {
     const nowDay = (state.year - 1) * 25 + state.day + state.timeOfDay;
     const overdriveBonus = state.bonfireOverdriveUntilDay > nowDay ? 1.2 : 1.0;
     const barracksBonus = state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
+    const critMult = rollCritMultiplier(v);
+    const isCrit = critMult > 1;
     const archerDamage = Math.round(
       ((jobCfg.attackDamage ?? 16) + strDamageBonus(v)) *
         barracksBonus *
@@ -760,7 +766,7 @@ export class VillagerAIManager {
         veteranCombatMultiplier(v) *
         attackDamageMultiplier(v) *
         traitDamageMultiplier(v) *
-        rollCritMultiplier(v)
+        critMult
     );
     const totalDamage = archerDamage + towerBonusDmg;
 
@@ -771,7 +777,7 @@ export class VillagerAIManager {
       v.attackCooldown = 1.15;
       combatSystem.spawnProjectile(v.x, 3.2, v.z, enemy.x, 0.5, enemy.z, '#fbbf24');
       const hpBefore = enemy.hp;
-      combatSystem.damageEnemy(enemy.id, totalDamage, v.id);
+      combatSystem.damageEnemy(enemy.id, totalDamage, v.id, isCrit);
       this.rewardXp(v, hpBefore <= totalDamage ? COMBAT_KILL_XP : COMBAT_HIT_XP);
     }
   }
@@ -816,6 +822,8 @@ export class VillagerAIManager {
     const barracksBonus =
       isMilitary && v.job !== 'guard' && state.getHighestBarracksLevel() >= 2 ? 1.25 : 1.0;
     const attackRange = jobCfg.attackRange ?? 1.5;
+    const critMult = rollCritMultiplier(v);
+    const isCrit = critMult > 1;
     const attackDamage = Math.round(
       ((jobCfg.attackDamage ?? 8) + strDamageBonus(v)) *
         barracksBonus *
@@ -823,7 +831,7 @@ export class VillagerAIManager {
         veteranCombatMultiplier(v) *
         attackDamageMultiplier(v) *
         traitDamageMultiplier(v) *
-        rollCritMultiplier(v)
+        critMult
     );
 
     const dx = enemy.x - v.x;
@@ -849,7 +857,7 @@ export class VillagerAIManager {
           );
         }
         const hpBefore = enemy.hp;
-        combatSystem.damageEnemy(enemy.id, attackDamage, v.id);
+        combatSystem.damageEnemy(enemy.id, attackDamage, v.id, isCrit);
         this.rewardXp(v, hpBefore <= attackDamage ? COMBAT_KILL_XP : COMBAT_HIT_XP);
       }
     } else {
@@ -998,11 +1006,13 @@ export class VillagerAIManager {
 
   private moveAlongPath(v: VillagerEntity, speed: number, dt: number): boolean {
     if (!v.path || v.path.length === 0) {
+      this.stuckTrack.delete(v.id);
       return true;
     }
 
     const [targetX, targetZ] = v.path[0];
     if (!gridManager.isWalkableWorld(targetX, targetZ)) {
+      this.stuckTrack.delete(v.id);
       this.resetToIdle(v, 'ທາງຖືກກັ້ນ, ກຳລັງຊອກທາງໃໝ່...');
       return false;
     }
@@ -1010,17 +1020,41 @@ export class VillagerAIManager {
     const dz = targetZ - v.z;
     const dist = Math.hypot(dx, dz);
 
+    let arrived = false;
     if (dist <= speed * dt) {
       v.x = targetX;
       v.z = targetZ;
       v.path.shift();
-      return v.path.length === 0;
+      arrived = v.path.length === 0;
     } else {
       v.x += (dx / dist) * speed * dt;
       v.z += (dz / dist) * speed * dt;
       v.rotationY = Math.atan2(dx, dz);
-      return false;
     }
+
+    if (arrived) {
+      this.stuckTrack.delete(v.id);
+      return true;
+    }
+
+    // 2-second Stuck Guard: if a villager moves < 0.35 units over 2s, reset cleanly to re-plan
+    const track = this.stuckTrack.get(v.id);
+    if (!track) {
+      this.stuckTrack.set(v.id, { x: v.x, z: v.z, timer: 0 });
+    } else if (Math.hypot(v.x - track.x, v.z - track.z) >= 0.35) {
+      track.x = v.x;
+      track.z = v.z;
+      track.timer = 0;
+    } else {
+      track.timer += dt;
+      if (track.timer >= 2.0) {
+        this.stuckTrack.delete(v.id);
+        this.resetToIdle(v, 'ຊອກເສັ້ນທາງໃໝ່...');
+        return false;
+      }
+    }
+
+    return false;
   }
 
   private assignTaskForJob(v: VillagerEntity): void {
@@ -1924,6 +1958,7 @@ export class VillagerAIManager {
           : 'ພັກຟື້ນດີຂຶ້ນແລ້ວ'
       );
       playSfx('heal_chime');
+      spawnFloatingPop(v.x, 1.45, v.z, `+${healAmt} HP`, 'heal');
       this.resetToIdle(v, 'ຮັກສາຢູ່ໂຮງຢາແລ້ວ');
       return;
     }
@@ -2495,6 +2530,7 @@ export class VillagerAIManager {
 
   private rewardXp(v: VillagerEntity, amount: number): void {
     if (grantVillagerXp(v, amount)) {
+      spawnFloatingPop(v.x, 1.65, v.z, `⬆️ Lv.${v.level}!`, 'level');
       useGameStore.getState().sayVillager(v.id, `ອັບເລເວວ Lv.${v.level}!`);
       useUIStore
         .getState()
@@ -2503,6 +2539,7 @@ export class VillagerAIManager {
   }
 
   private resetToIdle(v: VillagerEntity, statusText: string): void {
+    this.stuckTrack.delete(v.id);
     // Whatever is in the pouch stays there; only the claim on the site is freed
     this.dropHaul(v);
     v.constructing = false;

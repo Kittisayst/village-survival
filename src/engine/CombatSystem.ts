@@ -16,6 +16,7 @@ import {
   VillagerEntity,
 } from '../types/game.types';
 import { gridManager } from './GridManager';
+import { addCameraTrauma, spawnFloatingPop } from './gameFeel';
 
 export class CombatSystem {
   private syncTimer = 0;
@@ -351,6 +352,16 @@ export class CombatSystem {
             }
             const blow = enemy.damage * damageTakenMultiplier(targetVillager);
             targetVillager.hp = Math.max(0, targetVillager.hp - blow);
+            spawnFloatingPop(
+              targetVillager.x,
+              1.35,
+              targetVillager.z,
+              `-${Math.max(1, Math.round(blow))}`,
+              'enemy_hit'
+            );
+            if (enemy.isBoss || enemy.isMiniBoss || enemy.type === 'bear') {
+              addCameraTrauma(enemy.isBoss ? 0.36 : 0.2);
+            }
             // Shadow Wolf applies poison cured by the Apothecary
             if (ENEMY_CONFIG[enemy.type].isPoisonous && targetVillager.hp > 0 && !targetVillager.illness) {
               targetVillager.illness = 'poison';
@@ -383,7 +394,12 @@ export class CombatSystem {
                   .showNotification(`💰 ໂຈນລັກຊັບຂະໂມຍຂອງໄປ ${stolen}! ຮີບສະກັດກ່ອນມັນໜີ!`);
               }
             } else {
-              targetBuilding.hp = Math.max(0, targetBuilding.hp - Math.round(enemy.damage * bMult));
+              const dmg = Math.round(enemy.damage * bMult);
+              targetBuilding.hp = Math.max(0, targetBuilding.hp - dmg);
+              spawnFloatingPop(targetX, 1.8, targetZ, `-${dmg}`, 'enemy_hit');
+              if (enemy.isBoss || enemy.isMiniBoss || enemy.type === 'bear') {
+                addCameraTrauma(enemy.isBoss ? 0.3 : 0.16);
+              }
               if (isVillageCenter(targetBuilding) && enemy.type.startsWith('bandit')) {
                 useGameStore.getState().consumeResource('food', 2);
               }
@@ -444,6 +460,7 @@ export class CombatSystem {
         useUIStore
           .getState()
           .showNotification(`💥 ${BUILDINGS_CONFIG[b.type].nameLao} ຖືກສັດຕູທຳລາຍ!`);
+        addCameraTrauma(0.55);
       }
 
       useGameStore.setState((s) => ({
@@ -453,13 +470,29 @@ export class CombatSystem {
     }
   }
 
-  public damageEnemy(enemyId: string, damage: number, killerVillagerId?: string): void {
+  public damageEnemy(
+    enemyId: string,
+    damage: number,
+    killerVillagerId?: string,
+    isCrit = false
+  ): void {
     const state = useGameStore.getState();
     const enemy = state.enemies.find((e) => e.id === enemyId);
     if (!enemy || enemy.hp <= 0) return;
 
     enemy.hp = Math.max(0, enemy.hp - damage);
+    spawnFloatingPop(
+      enemy.x,
+      enemy.isBoss ? 2.1 : 1.3,
+      enemy.z,
+      isCrit ? `💥 -${damage}!` : `-${damage}`,
+      isCrit ? 'crit' : 'damage'
+    );
+    if (isCrit) addCameraTrauma(0.18);
+
     if (enemy.hp <= 0) {
+      if (enemy.isBoss) addCameraTrauma(0.7);
+      else if (enemy.isMiniBoss) addCameraTrauma(0.42);
       if (killerVillagerId) {
         const killer = state.villagers.find((v) => v.id === killerVillagerId);
         if (killer) killer.kills = (killer.kills ?? 0) + 1;

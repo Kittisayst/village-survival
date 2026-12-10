@@ -1,12 +1,39 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
+import { useGameStore } from '../../store/useGameStore';
+import { DAYS_PER_YEAR } from '../../engine/SeasonManager';
 import { useMobileLayout } from '../../hooks/useMobile';
 
-/** Stacked messages under the top bar; threats are red and stay longer. */
+/** Stacked messages; shifts cleanly below WorldEventStrip on desktop and avoids overlapping bottom sheets on mobile. */
 export const Notifications: React.FC = () => {
   const notifications = useUIStore((s) => s.notifications);
   const dismiss = useUIStore((s) => s.dismissNotification);
+  const hasBottomObstruction = useUIStore(
+    (s) =>
+      s.isBuildOpen ||
+      s.isQuestOpen ||
+      s.isJobPanelOpen ||
+      s.isBuildingsPanelOpen ||
+      s.isVoicesOpen ||
+      s.isChronicleOpen ||
+      s.selectedBuildingId !== null ||
+      s.selectedVillagerId !== null ||
+      s.selectedNatureId !== null ||
+      s.selectedEnemyId !== null ||
+      s.roadBrush !== null ||
+      s.isSettingRallyPoint
+  );
+  const hasTopEventBanner = useGameStore((s) => {
+    const now = (s.year - 1) * DAYS_PER_YEAR + s.day + s.timeOfDay;
+    return (
+      s.activeNightEvent !== 'none' ||
+      s.upcomingNightEvent !== 'none' ||
+      s.bonfireOverdriveUntilDay > now ||
+      s.feastBuffUntilDay > now ||
+      (s.activeExpedition !== null && s.activeExpedition.status !== 'event')
+    );
+  });
   const { isCompact } = useMobileLayout();
 
   return (
@@ -15,8 +42,10 @@ export const Notifications: React.FC = () => {
       className="fixed left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5 pointer-events-none w-max max-w-[min(32rem,92vw)]"
       style={
         isCompact
-          ? { bottom: 'calc(6.05rem + var(--safe-bottom))' }
-          : { top: 'var(--hud-top, 5rem)' }
+          ? hasBottomObstruction
+            ? { top: 'calc(5.2rem + var(--safe-top))' }
+            : { bottom: 'calc(6.15rem + var(--safe-bottom))' }
+          : { top: hasTopEventBanner ? '3.35rem' : '1rem' }
       }
     >
       {notifications.map((n) => (

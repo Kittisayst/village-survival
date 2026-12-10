@@ -1,8 +1,9 @@
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { GRID_HEIGHT, GRID_WIDTH, gridManager } from '../../engine/GridManager';
+import { seasonManager } from '../../engine/SeasonManager';
 import {
   innerRiverCarveDepth,
   innerRiverCenterWorldX,
@@ -593,8 +594,21 @@ const ValleySkirt: React.FC<{ season: Season }> = ({ season }) => {
  * - Organic animated shoreline foam hugging both winding riverbanks
  * - Freezes into crystalline pale ice sheet in winter
  */
+const WATER_TIME_WRAP = 628.3185307;
+const _wDayTint = new THREE.Color('#ffffff');
+const _wDuskTint = new THREE.Color('#ffd0a3');
+const _wNightTint = new THREE.Color('#415b85');
+const _wBloodTint = new THREE.Color('#8c2a36');
+const _wReflectDay = new THREE.Color('#c7eeff');
+const _wReflectDusk = new THREE.Color('#fdba74');
+const _wReflectNight = new THREE.Color('#64748b');
+const _wReflectBlood = new THREE.Color('#f87171');
+const _wTmpLight = new THREE.Color();
+const _wTmpReflect = new THREE.Color();
+
 const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
   const matRef = useRef<THREE.ShaderMaterial>(null);
+  const { scene } = useThree();
   const mapId = useGameStore((s) => s.mapId);
   const { isCompact, isTouch } = useMobileLayout();
   const isMobileGpu = isCompact || isTouch;
@@ -621,6 +635,11 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
       uShallowColor: { value: new THREE.Color('#5ad3c9') },
       uFoamColor: { value: new THREE.Color('#f0fbff') },
       uIceColor: { value: new THREE.Color('#d2e8f7') },
+      uLightTint: { value: new THREE.Color('#ffffff') },
+      uSkyReflect: { value: new THREE.Color('#c7eeff') },
+      uFogColor: { value: new THREE.Color('#cbd5e1') },
+      uFogNear: { value: 78 },
+      uFogFar: { value: 225 },
     }),
     []
   );
@@ -634,12 +653,37 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
   useFrame((_, delta) => {
     const mat = matRef.current;
     if (!mat) return;
-    const speed = useGameStore.getState().gameSpeed;
+    const state = useGameStore.getState();
+    const speed = state.gameSpeed;
     const targetFrozen = season === 'winter' ? 1 : 0;
     mat.uniforms.uFrozen.value += (targetFrozen - mat.uniforms.uFrozen.value) * Math.min(1, delta * 3);
     if (speed > 0) {
-      mat.uniforms.uTime.value +=
-        delta * Math.max(0.6, speed * 0.9) * (1 - mat.uniforms.uFrozen.value * 0.96);
+      mat.uniforms.uTime.value =
+        (mat.uniforms.uTime.value +
+          delta * Math.max(0.6, speed * 0.9) * (1 - mat.uniforms.uFrozen.value * 0.96)) %
+        WATER_TIME_WRAP;
+    }
+
+    // Sync water lighting, Fresnel sky glint & distance fog with day/dusk/night/Blood Moon
+    const timeOfDay = seasonManager.getLiveTimeOfDay();
+    const angle = (timeOfDay - 0.25) * Math.PI * 2;
+    const sunHeight = Math.sin(angle);
+    const dayW = THREE.MathUtils.clamp((sunHeight + 0.12) / 0.52, 0, 1);
+    const duskW = THREE.MathUtils.clamp(1 - Math.abs(sunHeight - 0.08) / 0.28, 0, 1);
+    const isBlood = state.activeNightEvent === 'blood_moon';
+
+    _wTmpLight.copy(isBlood ? _wBloodTint : _wNightTint).lerp(_wDayTint, dayW);
+    _wTmpReflect.copy(isBlood ? _wReflectBlood : _wReflectNight).lerp(_wReflectDay, dayW);
+    if (duskW > 0.05 && !isBlood) {
+      _wTmpLight.lerp(_wDuskTint, duskW * 0.42);
+      _wTmpReflect.lerp(_wReflectDusk, duskW * 0.65);
+    }
+    mat.uniforms.uLightTint.value.copy(_wTmpLight);
+    mat.uniforms.uSkyReflect.value.copy(_wTmpReflect);
+    if (scene.fog instanceof THREE.Fog) {
+      mat.uniforms.uFogColor.value.copy(scene.fog.color);
+      mat.uniforms.uFogNear.value = scene.fog.near;
+      mat.uniforms.uFogFar.value = scene.fog.far;
     }
   });
 
@@ -657,6 +701,8 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
           uniform float uFrozen;
           varying float vWave;
           varying vec2 vWorldXZ;
+          varying vec3 vViewDir;
+          varying float vFogDepth;
 
           void main() {
             vec3 p = position;
@@ -666,7 +712,11 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
             p.y += wave;
             vWave = wave;
             vWorldXZ = p.xz;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+            vec4 worldPos = modelMatrix * vec4(p, 1.0);
+            vViewDir = cameraPosition - worldPos.xyz;
+            vec4 mvPos = viewMatrix * worldPos;
+            vFogDepth = -mvPos.z;
+            gl_Position = projectionMatrix * mvPos;
           }
         `}
         fragmentShader={`
@@ -678,8 +728,15 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
           uniform vec3 uShallowColor;
           uniform vec3 uFoamColor;
           uniform vec3 uIceColor;
+          uniform vec3 uLightTint;
+          uniform vec3 uSkyReflect;
+          uniform vec3 uFogColor;
+          uniform float uFogNear;
+          uniform float uFogFar;
           varying float vWave;
           varying vec2 vWorldXZ;
+          varying vec3 vViewDir;
+          varying float vFogDepth;
 
           void main() {
             // 1. Wide South Main River flowing West↔East across both Map 1 & Map 2
@@ -737,6 +794,20 @@ const StylizedRiverWater: React.FC<{ season: Season }> = ({ season }) => {
             float frost = smoothstep(0.86, 0.98, abs(sin(vWorldXZ.x * 0.28 + vWorldXZ.y * 0.22)));
             vec3 ice = mix(uIceColor, vec3(0.96, 0.99, 1.0), frost * 0.42 + shoreFoam * 0.35);
             vec3 col = mix(water, ice, uFrozen);
+
+            // Fresnel grazing sky reflection glint (normalized interpolated viewDir in world space)
+            vec3 viewDir = normalize(vViewDir);
+            vec3 rippleN = normalize(vec3(
+              cos(vWorldXZ.x * 0.28 + uTime * 1.2) * 0.06 * (1.0 - uFrozen),
+              1.0,
+              sin(vWorldXZ.y * 0.26 - uTime * 1.0) * 0.06 * (1.0 - uFrozen)
+            ));
+            float fresnel = pow(1.0 - clamp(dot(rippleN, viewDir), 0.0, 1.0), 3.0);
+            col = col * uLightTint + uSkyReflect * fresnel * (0.28 + 0.14 * (1.0 - uFrozen));
+
+            // Distance fog blend matching scene.fog
+            float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
+            col = mix(col, uFogColor, fogFactor);
             float alpha = mix(0.92, 0.97, uFrozen);
 
             gl_FragColor = vec4(col, alpha);

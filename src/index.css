@@ -109,6 +109,34 @@ textarea {
   }
 }
 
+/* Combat damage, crits, healing & level-up floating popups */
+.combat-pop {
+  pointer-events: none;
+  white-space: nowrap;
+  user-select: none;
+  text-shadow: 0 2px 4px rgb(2 6 23 / 0.95), 0 0 8px rgb(2 6 23 / 0.7);
+  animation: combat-pop-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes combat-pop-rise {
+  0% {
+    transform: translateY(6px) scale(0.76);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-4px) scale(1.12);
+    opacity: 1;
+  }
+  38% {
+    transform: translateY(-10px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-28px) scale(0.96);
+    opacity: 0;
+  }
+}
+
 /* Keyboard users need to see where they are */
 :focus-visible {
   outline: 2px solid #fbbf24;

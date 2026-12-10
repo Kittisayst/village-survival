@@ -70,6 +70,7 @@ import { materialsComplete } from '../data/construction';
 import { JOBS_CONFIG } from '../data/jobsConfig';
 import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
+import { addCameraTrauma, markBuildingCompleted } from '../engine/gameFeel';
 import { MAPS } from '../data/maps';
 
 export interface GameState {
@@ -483,6 +484,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       return { ok: false, reason: 'ຫົວໜ້າໂຈນປ່າກຳລັງບຸກຢູ່ແລ້ວ!' };
     }
     const dir = state.spawnBanditWave(4, true);
+    addCameraTrauma(0.55);
     get().addChronicle('👑', `ຈູດແສງທາດສັກສິດ! ຫົວໜ້າໂຈນປ່າ ແລະ ກອງທັບບຸກມາຈາກ ${dir}!`);
     return { ok: true };
   },
@@ -712,6 +714,10 @@ export const useGameStore = create<GameState>((set, get) => ({
         ? { gridVersion: state.gridVersion + 1 }
         : {}),
     });
+    if (done) {
+      markBuildingCompleted(buildingId);
+      addCameraTrauma(0.14);
+    }
     return done;
   },
 
@@ -811,6 +817,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
 
     get().checkVictoryOrDefeat();
+    markBuildingCompleted(buildingId);
+    addCameraTrauma(0.12);
     return { ok: true };
   },
 

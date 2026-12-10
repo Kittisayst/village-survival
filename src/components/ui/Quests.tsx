@@ -68,6 +68,7 @@ const QuestTracker: React.FC = () => {
         (s.isBuildOpen ||
           s.isBuildingsPanelOpen ||
           s.isVoicesOpen ||
+          s.isChronicleOpen ||
           s.selectedBuildType !== null ||
           s.selectedBuildingId !== null ||
           s.selectedVillagerId !== null ||

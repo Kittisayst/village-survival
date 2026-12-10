@@ -36,6 +36,7 @@ import { hasGearStore, isMineralResource } from '../../data/equipment';
 import { resourceCapacity, storageUpgradeHint } from '../../data/storage';
 import { questsForMap } from '../../data/quests';
 import { computeVillageMorale } from '../../data/morale';
+import { DAYS_PER_YEAR } from '../../engine/SeasonManager';
 import { evaluateVillagerVoices } from '../../data/villagerVoices';
 import { useMobileLayout } from '../../hooks/useMobile';
 import {
@@ -337,7 +338,7 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
         <div className="pointer-events-auto hud-ink flex items-center gap-2 text-white">
           <div className="text-right leading-tight">
             <div className="text-sm font-semibold whitespace-nowrap">
-              ມື້ {(year - 1) * 20 + day}
+              ມື້ {(year - 1) * DAYS_PER_YEAR + day}
             </div>
             <div className="text-[10px] text-slate-200 whitespace-nowrap">
               {SEASON_NAMES[season]} • {temperature}°C • {String(hour).padStart(2, '0')}:00
@@ -666,32 +667,47 @@ const RelicBadge: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
 const WorldEventStrip: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const activeNightEvent = useGameStore((s) => s.activeNightEvent);
   const upcomingNightEvent = useGameStore((s) => s.upcomingNightEvent);
-  const bonfireOverdriveUntilDay = useGameStore((s) => s.bonfireOverdriveUntilDay);
-  const feastBuffUntilDay = useGameStore((s) => s.feastBuffUntilDay);
-  const day = useGameStore((s) => s.day);
-  const year = useGameStore((s) => s.year);
-  const timeOfDay = useGameStore((s) => s.timeOfDay);
+  const overdriveActive = useGameStore(
+    (s) => s.bonfireOverdriveUntilDay > (s.year - 1) * DAYS_PER_YEAR + s.day + s.timeOfDay
+  );
+  const feastActive = useGameStore(
+    (s) => s.feastBuffUntilDay > (s.year - 1) * DAYS_PER_YEAR + s.day + s.timeOfDay
+  );
   const activeExpedition = useGameStore((s) => s.activeExpedition);
+  const hasDrawerOpen = useUIStore(
+    (s) =>
+      s.isBuildOpen ||
+      s.isQuestOpen ||
+      s.isJobPanelOpen ||
+      s.isBuildingsPanelOpen ||
+      s.isVoicesOpen ||
+      s.isChronicleOpen ||
+      s.selectedBuildingId !== null ||
+      s.selectedVillagerId !== null ||
+      s.selectedNatureId !== null ||
+      s.selectedEnemyId !== null
+  );
 
-  const nowDay = (year - 1) * 25 + day + timeOfDay;
+  if (compact && hasDrawerOpen) return null;
+
   const pills: Array<{ key: string; text: string; cls: string }> = [];
 
   if (activeNightEvent === 'blood_moon') {
     pills.push({
       key: 'active-bm',
-      text: '🩸 ຄືນຈັນສີເລືອດ — ສັດຕູແຂງແກ່ງ +30% • ລາງວັນໜັງ 2×',
+      text: compact ? '🩸 ຄືນຈັນສີເລືອດ (+30%)' : '🩸 ຄືນຈັນສີເລືອດ — ສັດຕູແຂງແກ່ງ +30% • ລາງວັນໜັງ 2×',
       cls: 'bg-rose-950/92 border-rose-400/80 text-rose-100',
     });
   } else if (activeNightEvent === 'blizzard') {
     pills.push({
       key: 'active-bliz',
-      text: '❄️ ພາຍຸຫິມະ — ໜາວ 2× & ຟືນ 1.5×',
+      text: compact ? '❄️ ພາຍຸຫິມະ (ໜາວ 2×)' : '❄️ ພາຍຸຫິມະ — ໜາວ 2× & ຟືນ 1.5×',
       cls: 'bg-sky-950/92 border-sky-300/80 text-sky-100',
     });
   } else if (activeNightEvent === 'monsoon') {
     pills.push({
       key: 'active-mon',
-      text: '⛈️ ພາຍຸຝົນມໍລະສຸມ — ເຄື່ອນໄຫວຊ້າລົງ',
+      text: compact ? '⛈️ ພາຍຸຝົນມໍລະສຸມ' : '⛈️ ພາຍຸຝົນມໍລະສຸມ — ເຄື່ອນໄຫວຊ້າລົງ',
       cls: 'bg-indigo-950/92 border-indigo-300/80 text-indigo-100',
     });
   } else if (upcomingNightEvent !== 'none') {
@@ -708,17 +724,17 @@ const WorldEventStrip: React.FC<{ compact?: boolean }> = ({ compact = false }) =
     });
   }
 
-  if (bonfireOverdriveUntilDay > nowDay) {
+  if (overdriveActive) {
     pills.push({
       key: 'overdrive',
-      text: '🔥 ເລັ່ງກອງໄຟ (+20% ໂຈມຕີ • ອົບອຸ່ນ)',
+      text: compact ? '🔥 ເລັ່ງກອງໄຟ (+20%)' : '🔥 ເລັ່ງກອງໄຟ (+20% ໂຈມຕີ • ອົບອຸ່ນ)',
       cls: 'bg-orange-950/90 border-orange-400/80 text-orange-100',
     });
   }
-  if (feastBuffUntilDay > nowDay) {
+  if (feastActive) {
     pills.push({
       key: 'feast',
-      text: '🎉 ງານບຸນ (+25 ຂວັນກຳລັງໃຈ)',
+      text: '🎉 ງານບຸນ (+25 ຂວັນ)',
       cls: 'bg-emerald-950/90 border-emerald-400/80 text-emerald-100',
     });
   }
@@ -727,8 +743,8 @@ const WorldEventStrip: React.FC<{ compact?: boolean }> = ({ compact = false }) =
       key: 'exp',
       text:
         activeExpedition.status === 'traveling'
-          ? `⛵ ກຳລັງເດີນທາງໄປ ${activeExpedition.siteNameLao}...`
-          : `⛵ ທີມສຳຫຼວດກຳລັງກັບໝູ່ບ້ານ...`,
+          ? `⛵ ສຳຫຼວດ ${activeExpedition.siteNameLao}...`
+          : `⛵ ທີມສຳຫຼວດກຳລັງກັບ...`,
       cls: 'bg-cyan-950/90 border-cyan-400/70 text-cyan-100',
     });
   }
@@ -737,9 +753,10 @@ const WorldEventStrip: React.FC<{ compact?: boolean }> = ({ compact = false }) =
 
   return (
     <div
-      className={`fixed left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-wrap items-center justify-center gap-1.5 max-w-[92vw] ${
-        compact ? 'top-[5.4rem]' : 'top-3'
-      }`}
+      className="fixed left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-wrap items-center justify-center gap-1.5 max-w-[92vw]"
+      style={{
+        top: compact ? 'calc(5.2rem + var(--safe-top))' : '0.75rem',
+      }}
     >
       {pills.map((p) => (
         <div
@@ -753,28 +770,26 @@ const WorldEventStrip: React.FC<{ compact?: boolean }> = ({ compact = false }) =
   );
 };
 
-/** Compact Village Morale badge (shows score + hover/tap tooltip of active factors). */
+/** Compact Village Morale badge (subscribes to derived feastActive boolean to avoid 2Hz clock re-renders). */
 const MoraleBadge: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const buildings = useGameStore((s) => s.buildings);
   const villagers = useGameStore((s) => s.villagers);
   const resources = useGameStore((s) => s.resources);
   const fireLit = useGameStore((s) => s.fireLit);
   const season = useGameStore((s) => s.season);
-  const day = useGameStore((s) => s.day);
-  const year = useGameStore((s) => s.year);
-  const timeOfDay = useGameStore((s) => s.timeOfDay);
-  const feastBuffUntilDay = useGameStore((s) => s.feastBuffUntilDay);
+  const feastActive = useGameStore(
+    (s) => s.feastBuffUntilDay > (s.year - 1) * DAYS_PER_YEAR + s.day + s.timeOfDay
+  );
   const showNotification = useUIStore((s) => s.showNotification);
   if (!isFounded(buildings)) return null;
 
-  const nowDay = (year - 1) * 25 + day + timeOfDay;
   const morale = computeVillageMorale({
     buildings,
     villagers,
     resources,
     fireLit,
     season,
-    feastActive: feastBuffUntilDay > nowDay,
+    feastActive,
   });
   const emoji = morale.tone === 'high' ? '😊' : morale.tone === 'low' ? '😟' : '🙂';
   const toneCls =
@@ -824,7 +839,7 @@ const DayClock: React.FC = () => {
       <div className="flex items-center gap-3">
         <div className="text-right">
           <div className="text-2xl font-light whitespace-nowrap">
-            ມື້ {(year - 1) * 20 + day}
+            ມື້ {(year - 1) * DAYS_PER_YEAR + day}
           </div>
           <div className="text-xs whitespace-nowrap">
             {SEASON_NAMES[season]} • {temperature}°C • {String(hour).padStart(2, '0')}:00

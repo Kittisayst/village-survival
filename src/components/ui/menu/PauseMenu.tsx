@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { isVillageCenter } from '../../../data/buildingsConfig';
 import { saveGame } from '../../../engine/SaveSystem';
+import { DAYS_PER_YEAR } from '../../../engine/SeasonManager';
 import { useGameStore } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { MenuButton } from './MenuButton';
@@ -20,7 +21,7 @@ export const PauseMenu: React.FC = () => {
   const resetCamera = useUIStore((s) => s.resetCamera);
   const showNotification = useUIStore((s) => s.showNotification);
   const founded = useGameStore((s) => s.buildings.some(isVillageCenter));
-  const day = useGameStore((s) => (s.year - 1) * 20 + s.day);
+  const day = useGameStore((s) => (s.year - 1) * DAYS_PER_YEAR + s.day);
   const population = useGameStore((s) => s.villagers.length);
   const initNewGame = useGameStore((s) => s.initNewGame);
   const { isFullscreen, canToggle } = useFullscreenState();

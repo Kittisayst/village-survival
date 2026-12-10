@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { RESOURCE_LAO, useRiverTraderStore } from '../../data/riverTrader';
 import { EQUIPMENT_CONFIG, gearCapacity, hasGearStore, totalGearCount } from '../../data/equipment';
 import { useGameStore } from '../../store/useGameStore';
+import { useUIStore } from '../../store/useUIStore';
+import { useMobileLayout } from '../../hooks/useMobile';
 
 /** Floating River Trader alert pill + barter modal when the boat is docked at the South pier. */
 export const TraderModal: React.FC = () => {
@@ -16,6 +18,33 @@ export const TraderModal: React.FC = () => {
   const resources = useGameStore((s) => s.resources);
   const buildings = useGameStore((s) => s.buildings);
   const gear = useGameStore((s) => s.gear);
+  const hasDrawerOpen = useUIStore(
+    (s) =>
+      s.isBuildOpen ||
+      s.isQuestOpen ||
+      s.isJobPanelOpen ||
+      s.isBuildingsPanelOpen ||
+      s.isVoicesOpen ||
+      s.isChronicleOpen ||
+      s.selectedBuildingId !== null ||
+      s.selectedVillagerId !== null ||
+      s.selectedNatureId !== null ||
+      s.selectedEnemyId !== null ||
+      s.selectedBuildType !== null
+  );
+  const { isCompact } = useMobileLayout();
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [modalOpen, closeModal]);
 
   if (status !== 'DOCKED') return null;
 
@@ -25,20 +54,33 @@ export const TraderModal: React.FC = () => {
 
   return (
     <>
-      {/* Compact floating button while the river trader is docked */}
-      {!modalOpen && (
+      {/* Compact floating button: bottom-left above speed bar on desktop; top-right below chips on mobile */}
+      {!modalOpen && !(isCompact && hasDrawerOpen) && (
         <button
           onClick={openModal}
-          className="fixed bottom-24 right-3 md:right-5 z-30 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-xl border-2 border-amber-200 cursor-pointer transition animate-bounce"
+          className={`fixed z-30 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-xl border-2 border-amber-200 cursor-pointer transition animate-bounce ${
+            isCompact ? '' : 'bottom-20 left-4'
+          }`}
+          style={
+            isCompact
+              ? {
+                  top: 'calc(5.2rem + var(--safe-top))',
+                  right: 'max(0.5rem, var(--safe-right))',
+                }
+              : undefined
+          }
         >
           <span>⛵</span>
-          <span>ເຮືອພໍ່ຄ້າຈອດທ່າ • ແລກປ່ຽນ</span>
+          <span>{isCompact ? 'ເຮືອພໍ່ຄ້າ' : 'ເຮືອພໍ່ຄ້າຈອດທ່າ • ແລກປ່ຽນ'}</span>
         </button>
       )}
 
       {/* Barter Modal */}
       {modalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ເຮືອພໍ່ຄ້າທາງນ້ຳ"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4"
           onClick={closeModal}
         >

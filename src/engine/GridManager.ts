@@ -46,8 +46,17 @@ export class GridManager {
 
   constructor() {
     // 4-directional on purpose: moving between side-by-side cells can never slip past a corner
-    this.stepFinders.enemy.setAcceptableTiles([TILE_GRASS, TILE_BLOCKED]);
-    this.stepFinders.enemy.setTileCost(TILE_BLOCKED, ENEMY_WALL_COST);
+    // Include dirt/stone roads & stone bridges so enemies can walk on paved village roads!
+    this.stepFinders.enemy.setAcceptableTiles([
+      TILE_GRASS,
+      TILE_DIRT_ROAD,
+      TILE_STONE_ROAD,
+      TILE_BLOCKED,
+    ]);
+    this.stepFinders.enemy.setTileCost(TILE_GRASS, 10);
+    this.stepFinders.enemy.setTileCost(TILE_DIRT_ROAD, 9);
+    this.stepFinders.enemy.setTileCost(TILE_STONE_ROAD, 8);
+    this.stepFinders.enemy.setTileCost(TILE_BLOCKED, ENEMY_WALL_COST * 10);
     this.stepFinders.enemy.enableSync();
     this.stepFinders.villager.setAcceptableTiles([TILE_GRASS, TILE_DIRT_ROAD, TILE_STONE_ROAD]);
     this.stepFinders.villager.setTileCost(TILE_GRASS, 10);

@@ -1,11 +1,20 @@
 import React, { Suspense, useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { GRID_HEIGHT } from '../../engine/GridManager';
+import { seasonManager } from '../../engine/SeasonManager';
+import { useGameStore } from '../../store/useGameStore';
 import { innerRiverCenterWorldX, WATER_LEVEL } from '../../data/maps';
 import { Season } from '../../types/game.types';
 import { GltfModel, MaterialTints, modelUrl } from './GltfModel';
+
+const TIME_WRAP = 628.3185307;
+const _dayTint = new THREE.Color('#ffffff');
+const _duskTint = new THREE.Color('#ffd3a8');
+const _nightTint = new THREE.Color('#47628a');
+const _bloodTint = new THREE.Color('#8f303c');
+const _tmpWaterLight = new THREE.Color();
 
 const GORGE_URL = modelUrl('environment/waterfall_cliff_gorge.glb');
 useGLTF.preload(GORGE_URL);
@@ -14,6 +23,7 @@ const WATERFALL_VERTEX = /* glsl */ `
   uniform float uTime;
   uniform float uFrozen;
   varying vec2 vUv;
+  varying float vFogDepth;
 
   void main() {
     vUv = uv;
@@ -21,7 +31,9 @@ const WATERFALL_VERTEX = /* glsl */ `
     // Gentle billowing curtain ripple along the falling sheet
     float wave = sin(pos.y * 1.6 + uTime * 5.8 + pos.x * 2.1) * 0.065 * (1.0 - uFrozen);
     pos.z += wave * sin(uv.y * 3.14159);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    vFogDepth = -mvPos.z;
+    gl_Position = projectionMatrix * mvPos;
   }
 `;
 
@@ -32,7 +44,12 @@ const WATERFALL_FRAGMENT = /* glsl */ `
   uniform vec3 uMidColor;
   uniform vec3 uShallowColor;
   uniform vec3 uFoamColor;
+  uniform vec3 uLightTint;
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
   varying vec2 vUv;
+  varying float vFogDepth;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -71,9 +88,9 @@ const WATERFALL_FRAGMENT = /* glsl */ `
     // Frothy crest lip curling over the top edge
     float lipWave = (s1 - 0.5) * 0.08;
     float topLipFoam = smoothstep(0.84 + lipWave, 0.97 + lipWave, vUv.y) * 0.94;
-    // Billowing splash foam at the plunge base
+    // Billowing splash foam at the plunge base (safe ascending smoothstep edges for mobile GPUs)
     float baseWave = (s2 - 0.5) * 0.12;
-    float baseFoam = smoothstep(0.24 + baseWave, 0.02, vUv.y) * (0.76 + 0.24 * s1);
+    float baseFoam = (1.0 - smoothstep(0.02, 0.24 + baseWave, vUv.y)) * (0.76 + 0.24 * s1);
     // Frothy spray along outer left/right edges
     float edgeDist = abs(vUv.x - 0.5) * 2.0;
     float edgeFoam = smoothstep(0.66, 0.96, edgeDist) * (0.55 + 0.35 * s2);
@@ -87,10 +104,26 @@ const WATERFALL_FRAGMENT = /* glsl */ `
       col = mix(col, vec3(0.95, 0.99, 1.0), iceGlint * 0.45);
     }
 
+    // Apply day/dusk/night/Blood Moon light tint + distance fog
+    col *= uLightTint;
+    float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
+    col = mix(col, uFogColor, fogFactor);
+
     // Soft feathered edges on sides & very bottom so the curtain melts cleanly into the pool
     float sideFade = 1.0 - smoothstep(0.82, 1.0, edgeDist);
     float alpha = clamp((0.88 + foam * 0.12) * sideFade, 0.0, 0.96);
     gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const SIMPLE_FOG_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  varying float vFogDepth;
+  void main() {
+    vUv = uv;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vFogDepth = -mvPos.z;
+    gl_Position = projectionMatrix * mvPos;
   }
 `;
 
@@ -100,7 +133,12 @@ const BASIN_FRAGMENT = /* glsl */ `
   uniform vec3 uDeepColor;
   uniform vec3 uShallowColor;
   uniform vec3 uFoamColor;
+  uniform vec3 uLightTint;
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
   varying vec2 vUv;
+  varying float vFogDepth;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -123,15 +161,23 @@ const BASIN_FRAGMENT = /* glsl */ `
     // Concentric churning ripples radiating outward from upper twin cascade impacts
     float rL = length((vUv - vec2(0.32, 0.32)) * vec2(1.4, 1.0));
     float rR = length((vUv - vec2(0.76, 0.34)) * vec2(1.6, 1.0));
-    float ripL = (sin(rL * 22.0 - t * 5.2) * 0.5 + 0.5) * smoothstep(0.65, 0.05, rL);
-    float ripR = (sin(rR * 22.0 - t * 4.8 + 1.2) * 0.5 + 0.5) * smoothstep(0.55, 0.05, rR);
+    float ripL = (sin(rL * 22.0 - t * 5.2) * 0.5 + 0.5) * (1.0 - smoothstep(0.05, 0.65, rL));
+    float ripR = (sin(rR * 22.0 - t * 4.8 + 1.2) * 0.5 + 0.5) * (1.0 - smoothstep(0.05, 0.55, rR));
 
     // Bright spill foam along the front lip (vUv.y near 1.0)
     float spillFoam = smoothstep(0.72, 0.96, vUv.y + (n - 0.5) * 0.12) * 0.78;
-    float impactFoam = clamp((ripL + ripR) * 0.75 + smoothstep(0.28, 0.04, rL) * 0.8 + smoothstep(0.22, 0.04, rR) * 0.8, 0.0, 1.0);
+    float impactFoam = clamp(
+      (ripL + ripR) * 0.75 +
+      (1.0 - smoothstep(0.04, 0.28, rL)) * 0.8 +
+      (1.0 - smoothstep(0.04, 0.22, rR)) * 0.8,
+      0.0,
+      1.0
+    );
 
     vec3 col = mix(uDeepColor, uShallowColor, 0.38 + n * 0.35 + spillFoam * 0.25);
     col = mix(col, uFoamColor, clamp(max(impactFoam, spillFoam), 0.0, 0.92));
+    col *= uLightTint;
+    col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vFogDepth));
 
     // Softly round off left/right/back edges so the basin never looks like a hard rectangle!
     float edgeX = 1.0 - smoothstep(0.42, 0.50, abs(vUv.x - 0.5));
@@ -143,7 +189,12 @@ const BASIN_FRAGMENT = /* glsl */ `
 const POOL_FOAM_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uFrozen;
+  uniform vec3 uLightTint;
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
   varying vec2 vUv;
+  varying float vFogDepth;
 
   void main() {
     vec2 centered = vUv - 0.5;
@@ -151,10 +202,12 @@ const POOL_FOAM_FRAGMENT = /* glsl */ `
     float t = uTime * (1.0 - uFrozen * 0.92);
     float ring1 = sin(r * 18.0 - t * 5.2) * 0.5 + 0.5;
     float ring2 = sin(r * 10.0 - t * 3.4 + 1.5) * 0.5 + 0.5;
-    float core = smoothstep(0.58, 0.06, r);
-    float ripples = smoothstep(0.56, 0.84, ring1 * 0.6 + ring2 * 0.4) * smoothstep(1.0, 0.25, r);
-    float alpha = clamp((core * 0.82 + ripples * 0.58) * smoothstep(1.0, 0.70, r), 0.0, 0.92);
+    float core = 1.0 - smoothstep(0.06, 0.58, r);
+    float ripples = smoothstep(0.56, 0.84, ring1 * 0.6 + ring2 * 0.4) * (1.0 - smoothstep(0.25, 1.0, r));
+    float alpha = clamp((core * 0.82 + ripples * 0.58) * (1.0 - smoothstep(0.70, 1.0, r)), 0.0, 0.92);
     vec3 col = mix(vec3(0.70, 0.95, 0.98), vec3(0.96, 0.99, 1.0), core * 0.75 + ripples * 0.25);
+    col *= uLightTint;
+    col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vFogDepth));
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -250,6 +303,7 @@ const SplashFoamPuffs: React.FC<{ puffs: FoamPuffSpec[]; frozen: boolean }> = ({
  * animated swirling mid-basin, billowing 3D stylized splash foam clouds, and soft rising mist.
  */
 export const MountainWaterfall: React.FC<{ season: Season }> = ({ season }) => {
+  const { scene } = useThree();
   const halfH = GRID_HEIGHT / 2;
   const originX = useMemo(() => innerRiverCenterWorldX(-halfH), [halfH]);
   const originZ = -halfH - 4.8;
@@ -272,6 +326,10 @@ export const MountainWaterfall: React.FC<{ season: Season }> = ({ season }) => {
           uMidColor: { value: new THREE.Color('#2b96ad') },
           uShallowColor: { value: new THREE.Color('#5ad3c9') },
           uFoamColor: { value: new THREE.Color('#f0fbff') },
+          uLightTint: { value: new THREE.Color('#ffffff') },
+          uFogColor: { value: new THREE.Color('#cbd5e1') },
+          uFogNear: { value: 78 },
+          uFogFar: { value: 225 },
         },
         transparent: true,
         side: THREE.DoubleSide,
@@ -283,7 +341,7 @@ export const MountainWaterfall: React.FC<{ season: Season }> = ({ season }) => {
   const basinMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        vertexShader: SIMPLE_FOG_VERTEX,
         fragmentShader: BASIN_FRAGMENT,
         uniforms: {
           uTime: { value: 0 },
@@ -291,6 +349,10 @@ export const MountainWaterfall: React.FC<{ season: Season }> = ({ season }) => {
           uDeepColor: { value: new THREE.Color('#1a6f8f') },
           uShallowColor: { value: new THREE.Color('#5ad3c9') },
           uFoamColor: { value: new THREE.Color('#f0fbff') },
+          uLightTint: { value: new THREE.Color('#ffffff') },
+          uFogColor: { value: new THREE.Color('#cbd5e1') },
+          uFogNear: { value: 78 },
+          uFogFar: { value: 225 },
         },
         transparent: true,
         depthWrite: false,
@@ -301,11 +363,15 @@ export const MountainWaterfall: React.FC<{ season: Season }> = ({ season }) => {
   const poolMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        vertexShader: SIMPLE_FOG_VERTEX,
         fragmentShader: POOL_FOAM_FRAGMENT,
         uniforms: {
           uTime: { value: 0 },
           uFrozen: { value: 0 },
+          uLightTint: { value: new THREE.Color('#ffffff') },
+          uFogColor: { value: new THREE.Color('#cbd5e1') },
+          uFogNear: { value: 78 },
+          uFogFar: { value: 225 },
         },
         transparent: true,
         depthWrite: false,
@@ -381,9 +447,36 @@ export const MountainWaterfall: React.FC<{ season: Season }> = ({ season }) => {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.08);
-    waterfallMat.uniforms.uTime.value += dt;
-    basinMat.uniforms.uTime.value += dt;
-    poolMat.uniforms.uTime.value += dt;
+    // Wrap uTime to prevent floating-point drift & shimmer on mobile GPUs during long sessions
+    const nextTime = (waterfallMat.uniforms.uTime.value + dt) % TIME_WRAP;
+    waterfallMat.uniforms.uTime.value = nextTime;
+    basinMat.uniforms.uTime.value = nextTime;
+    poolMat.uniforms.uTime.value = nextTime;
+
+    // Sync waterfall illumination & fog with live day/dusk/night/Blood Moon cycle
+    const timeOfDay = seasonManager.getLiveTimeOfDay();
+    const angle = (timeOfDay - 0.25) * Math.PI * 2;
+    const sunHeight = Math.sin(angle);
+    const dayW = THREE.MathUtils.clamp((sunHeight + 0.12) / 0.52, 0, 1);
+    const duskW = THREE.MathUtils.clamp(1 - Math.abs(sunHeight - 0.08) / 0.28, 0, 1);
+    const nightEvent = useGameStore.getState().activeNightEvent;
+    _tmpWaterLight.copy(nightEvent === 'blood_moon' ? _bloodTint : _nightTint).lerp(_dayTint, dayW);
+    if (duskW > 0.05 && nightEvent !== 'blood_moon') _tmpWaterLight.lerp(_duskTint, duskW * 0.4);
+
+    waterfallMat.uniforms.uLightTint.value.copy(_tmpWaterLight);
+    basinMat.uniforms.uLightTint.value.copy(_tmpWaterLight);
+    poolMat.uniforms.uLightTint.value.copy(_tmpWaterLight);
+    if (scene.fog instanceof THREE.Fog) {
+      waterfallMat.uniforms.uFogColor.value.copy(scene.fog.color);
+      waterfallMat.uniforms.uFogNear.value = scene.fog.near;
+      waterfallMat.uniforms.uFogFar.value = scene.fog.far;
+      basinMat.uniforms.uFogColor.value.copy(scene.fog.color);
+      basinMat.uniforms.uFogNear.value = scene.fog.near;
+      basinMat.uniforms.uFogFar.value = scene.fog.far;
+      poolMat.uniforms.uFogColor.value.copy(scene.fog.color);
+      poolMat.uniforms.uFogNear.value = scene.fog.near;
+      poolMat.uniforms.uFogFar.value = scene.fog.far;
+    }
 
     if (particleRef.current && !isWinter) {
       const posAttr = particleGeo.attributes.position as THREE.BufferAttribute;

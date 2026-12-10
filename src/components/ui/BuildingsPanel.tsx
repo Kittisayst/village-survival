@@ -5,6 +5,8 @@ import { homeCapacity, residentsOf } from '../../data/housing';
 import { workersAt, workplaceSlots } from '../../data/workplaces';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
+import { gridManager } from '../../engine/GridManager';
+import { focusCameraAt } from '../../engine/gameFeel';
 import { BuildingEntity } from '../../types/game.types';
 import { BuildingThumb } from './BuildingThumb';
 import { useDrawerClass } from './panelStyles';
@@ -74,7 +76,16 @@ export const BuildingsPanel: React.FC = () => {
             <li key={b.id}>
               <button
                 type="button"
-                onClick={() => selectBuilding(b.id)}
+                onClick={() => {
+                  selectBuilding(b.id);
+                  const [wx, wz] = gridManager.gridToWorldCenter(
+                    b.gridX,
+                    b.gridZ,
+                    b.size[0],
+                    b.size[1]
+                  );
+                  focusCameraAt(wx, wz);
+                }}
                 className="w-full flex items-center gap-2.5 p-1.5 rounded-lg bg-white/8 hover:bg-white/16 border border-white/10 hover:border-amber-300/60 transition text-left cursor-pointer"
               >
                 <BuildingThumb type={b.type} level={b.level} className="!w-11 !h-11 rounded-md" />

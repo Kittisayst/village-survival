@@ -75,6 +75,8 @@ interface UIState {
   setBatterySaver: (enabled: boolean) => void;
   toggleQuestTracker: () => void;
   resetCamera: () => void;
+  /** Pops the topmost active overlay/mode (placement, brush, rally, or drawer). Returns true if closed something. */
+  closeTopOverlay: () => boolean;
   showNotification: (msg: string) => void;
   dismissNotification: (id: number) => void;
 }
@@ -118,6 +120,16 @@ const MAX_NOTIFICATIONS = 4;
 const DANGER_PREFIXES = ['🎺', '🏴', '👑', '⚠️', '💀', '💥', '🐺'];
 let notificationId = 0;
 
+/** Shared reset object so opening any drawer/selection always closes every other drawer (including Chronicle). */
+const CLOSED_DRAWERS = {
+  isBuildOpen: false,
+  isQuestOpen: false,
+  isJobPanelOpen: false,
+  isBuildingsPanelOpen: false,
+  isVoicesOpen: false,
+  isChronicleOpen: false,
+} as const;
+
 export const useUIStore = create<UIState>((set, get) => ({
   activeBuildCategory: 'housing',
   selectedBuildType: null,
@@ -160,11 +172,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isQuestOpen
         ? { isQuestOpen: false }
         : {
+          ...CLOSED_DRAWERS,
           isQuestOpen: true,
-          isBuildOpen: false,
-          isJobPanelOpen: false,
-          isBuildingsPanelOpen: false,
-          isVoicesOpen: false,
           selectedBuildType: null,
           selectedBuildingId: null,
           selectedNatureId: null,
@@ -178,11 +187,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({
       screen,
       menu: null,
-      isBuildOpen: false,
-      isQuestOpen: false,
-      isJobPanelOpen: false,
-      isBuildingsPanelOpen: false,
-      isVoicesOpen: false,
+      ...CLOSED_DRAWERS,
       selectedBuildType: null,
       pinnedCell: null,
       selectedBuildingId: null,
@@ -227,7 +232,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedNatureId: null,
       selectedVillagerId: null,
       selectedEnemyId: null,
-      ...(brush ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
+      ...(brush ? CLOSED_DRAWERS : {}),
     }),
 
   pinnedCell: null,
@@ -249,7 +254,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
+      ...(id ? CLOSED_DRAWERS : {}),
     }),
 
   selectNature: (id) =>
@@ -262,7 +267,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
+      ...(id ? CLOSED_DRAWERS : {}),
     }),
 
   selectVillager: (id) =>
@@ -275,7 +280,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedEnemyId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
+      ...(id ? CLOSED_DRAWERS : {}),
     })),
 
   selectEnemy: (id) =>
@@ -288,7 +293,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedVillagerId: null,
       selectedBuildType: null,
       isSettingRallyPoint: false,
-      ...(id ? { isBuildOpen: false, isQuestOpen: false, isJobPanelOpen: false, isBuildingsPanelOpen: false, isVoicesOpen: false } : {}),
+      ...(id ? CLOSED_DRAWERS : {}),
     }),
 
   setSettingRallyPoint: (active, slot = 'A') =>
@@ -304,11 +309,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isJobPanelOpen
         ? { isJobPanelOpen: false }
         : {
+          ...CLOSED_DRAWERS,
           isJobPanelOpen: true,
-          isBuildingsPanelOpen: false,
-          isVoicesOpen: false,
-          isBuildOpen: false,
-          isQuestOpen: false,
           selectedBuildType: null,
           selectedBuildingId: null,
           previousBuildingId: null,
@@ -324,11 +326,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isBuildingsPanelOpen
         ? { isBuildingsPanelOpen: false }
         : {
+          ...CLOSED_DRAWERS,
           isBuildingsPanelOpen: true,
-          isJobPanelOpen: false,
-          isVoicesOpen: false,
-          isBuildOpen: false,
-          isQuestOpen: false,
           selectedBuildType: null,
           selectedBuildingId: null,
           previousBuildingId: null,
@@ -344,12 +343,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isVoicesOpen
         ? { isVoicesOpen: false }
         : {
+          ...CLOSED_DRAWERS,
           isVoicesOpen: true,
-          isBuildingsPanelOpen: false,
-          isJobPanelOpen: false,
-          isBuildOpen: false,
-          isQuestOpen: false,
-          isChronicleOpen: false,
           selectedBuildType: null,
           selectedBuildingId: null,
           previousBuildingId: null,
@@ -365,12 +360,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isChronicleOpen
         ? { isChronicleOpen: false }
         : {
+          ...CLOSED_DRAWERS,
           isChronicleOpen: true,
-          isVoicesOpen: false,
-          isBuildingsPanelOpen: false,
-          isJobPanelOpen: false,
-          isBuildOpen: false,
-          isQuestOpen: false,
           selectedBuildType: null,
           selectedBuildingId: null,
           previousBuildingId: null,
@@ -387,11 +378,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       state.isBuildOpen
         ? { isBuildOpen: false, selectedBuildType: null }
         : {
+          ...CLOSED_DRAWERS,
           isBuildOpen: true,
-          isQuestOpen: false,
-          isJobPanelOpen: false,
-          isBuildingsPanelOpen: false,
-          isVoicesOpen: false,
           selectedBuildingId: null,
           selectedNatureId: null,
           selectedVillagerId: null,
@@ -426,6 +414,43 @@ export const useUIStore = create<UIState>((set, get) => ({
     set((state) => ({
       cameraTargetResetCounter: state.cameraTargetResetCounter + 1,
     })),
+
+  closeTopOverlay: () => {
+    const s = get();
+    if (s.selectedBuildType || s.roadBrush || s.isSettingRallyPoint) {
+      set({
+        selectedBuildType: null,
+        pinnedCell: null,
+        roadBrush: null,
+        isSettingRallyPoint: false,
+      });
+      return true;
+    }
+    if (
+      s.isBuildOpen ||
+      s.isQuestOpen ||
+      s.isJobPanelOpen ||
+      s.isBuildingsPanelOpen ||
+      s.isVoicesOpen ||
+      s.isChronicleOpen ||
+      s.selectedBuildingId ||
+      s.selectedVillagerId ||
+      s.selectedNatureId ||
+      s.selectedEnemyId
+    ) {
+      set({
+        ...CLOSED_DRAWERS,
+        selectedBuildingId: null,
+        previousBuildingId: null,
+        returnToJobPanel: false,
+        selectedVillagerId: null,
+        selectedNatureId: null,
+        selectedEnemyId: null,
+      });
+      return true;
+    }
+    return false;
+  },
 
   showNotification: (message) => {
     const id = ++notificationId;

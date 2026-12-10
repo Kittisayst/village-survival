@@ -620,7 +620,7 @@ export const Terrain: React.FC = () => {
           `#ifdef USE_MAP
             vec4 landSample = texture2D( map, vMapUv );
             vec4 sandSample = texture2D( uSandMap, vMapUv * 1.25 );
-            float bankSand = smoothstep(-0.08, -0.42, vTerrainY);
+            float bankSand = 1.0 - smoothstep(-0.42, -0.08, vTerrainY);
             vec4 sampledDiffuseColor = mix( landSample, sandSample, bankSand );
             diffuseColor *= sampledDiffuseColor;
           #endif`
