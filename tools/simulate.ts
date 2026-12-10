@@ -14,11 +14,37 @@ import { villagerAI } from '../src/engine/VillagerAI';
 import { updateDeer } from '../src/engine/Wildlife';
 import { acceptWanderer, updateWanderers } from '../src/engine/Wanderers';
 import { availableFor, workersAt, workplaceSlots } from '../src/data/workplaces';
+import { gridManager } from '../src/engine/GridManager';
 import { useGameStore } from '../src/store/useGameStore';
 import { BuildingType, JobType, VillagerEntity } from '../src/types/game.types';
 
 const STEP = 0.1;
-const DAYS = 40;
+const DAYS = Number(process.env.DAYS ?? 40);
+
+// PROFILE=1 times each engine system per 0.1s step and counts grid queries (see tools/profile.mjs)
+const PROFILE = process.env.PROFILE === '1';
+const perf = {
+  steps: [] as number[],
+  slow: [] as string[],
+  systems: { season: 0, villagers: 0, combat: 0, deer: 0, wanderers: 0 },
+  calls: { getReachable: 0, findPathWorld: 0, findStepWorld: 0, findWallOnLine: 0 },
+};
+const timed = <T>(key: keyof typeof perf.systems, fn: () => T): T => {
+  if (!PROFILE) return fn();
+  const t0 = performance.now();
+  const r = fn();
+  perf.systems[key] += performance.now() - t0;
+  return r;
+};
+if (PROFILE) {
+  for (const name of Object.keys(perf.calls) as (keyof typeof perf.calls)[]) {
+    const original = (gridManager as any)[name].bind(gridManager);
+    (gridManager as any)[name] = (...args: unknown[]) => {
+      perf.calls[name]++;
+      return original(...args);
+    };
+  }
+}
 
 interface Strategy {
   build: BuildingType[];
@@ -155,11 +181,23 @@ function run(name: string, seed: number) {
     if (game().gameStatus === 'victory') useGameStore.setState({ gameStatus: 'endless' });
     if (game().gameSpeed === 0) useGameStore.setState({ gameSpeed: 1 });
 
-    seasonManager.update(STEP);
-    villagerAI.update(STEP);
-    combatSystem.update(STEP);
-    updateDeer(STEP);
-    updateWanderers(STEP);
+    const stepStart = PROFILE ? performance.now() : 0;
+    const before = PROFILE ? { ...perf.systems } : null;
+    timed('season', () => seasonManager.update(STEP));
+    timed('villagers', () => villagerAI.update(STEP));
+    timed('combat', () => combatSystem.update(STEP));
+    timed('deer', () => updateDeer(STEP));
+    timed('wanderers', () => updateWanderers(STEP));
+    if (PROFILE) {
+      const ms = performance.now() - stepStart;
+      perf.steps.push(ms);
+      if (ms > 3 && perf.slow.length < 12) {
+        const parts = Object.entries(perf.systems)
+          .map(([k, v]) => `${k}=${(v - before![k as keyof typeof perf.systems]).toFixed(1)}`)
+          .join(' ');
+        perf.slow.push(`day ${elapsed} t=${game().timeOfDay.toFixed(3)} ${ms.toFixed(1)}ms (${parts})`);
+      }
+    }
     step++;
 
     const alive = new Set(game().villagers.map((v) => v.id));
@@ -204,5 +242,23 @@ function run(name: string, seed: number) {
 }
 
 const [, , name, seed] = process.argv;
-console.log(JSON.stringify(run(name, Number(seed))));
+const result = run(name, Number(seed));
+if (PROFILE) {
+  const sorted = [...perf.steps].sort((a, b) => a - b);
+  const at = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+  const total = sorted.reduce((a, b) => a + b, 0);
+  (result as any).perf = {
+    steps: sorted.length,
+    avgMs: +(total / sorted.length).toFixed(3),
+    p95Ms: +at(0.95).toFixed(3),
+    p99Ms: +at(0.99).toFixed(3),
+    maxMs: +sorted[sorted.length - 1].toFixed(3),
+    systemsMs: Object.fromEntries(
+      Object.entries(perf.systems).map(([k, v]) => [k, +v.toFixed(0)])
+    ),
+    calls: perf.calls,
+    slow: perf.slow,
+  };
+}
+console.log(JSON.stringify(result));
 process.exit(0);

@@ -43,6 +43,10 @@ export class GridManager {
   };
   private stepCache = new Map<string, [number, number] | null>();
   private eastBankReachableCache: boolean | null = null;
+  /** Connected-component label per cell (0 = not walkable); rebuilt lazily after any grid change. */
+  private componentLabels: Int32Array | null = null;
+  /** Shared read-only reachability masks, one per walkable component. */
+  private reachByLabel = new Map<number, Uint8Array>();
 
   constructor() {
     // 4-directional on purpose: moving between side-by-side cells can never slip past a corner
@@ -137,6 +141,8 @@ export class GridManager {
     this.easystar.setGrid(this.getWalkableMatrix());
     this.stepCache.clear();
     this.eastBankReachableCache = null;
+    this.componentLabels = null;
+    this.reachByLabel.clear();
   }
 
   private isWallCell(x: number, z: number): boolean {
@@ -341,30 +347,71 @@ export class GridManager {
   }
 
   /**
-   * Flood fill of the cells a villager can walk to from a world position.
-   * 4-connected is enough: diagonal moves require both side cells to be walkable.
+   * Labels every 4-connected walkable region once per grid change. A villager's reachable
+   * set is then a lookup instead of a fresh flood fill (this ran ~1,400 times per game day
+   * before, allocating a tuple per neighbour). Diagonal moves require both side cells to be
+   * walkable, so 4-connected regions are exact.
    */
-  public getReachable(worldX: number, worldZ: number): Uint8Array {
-    const reach = new Uint8Array(this.width * this.height);
-    const [sx, sz] = this.nearestWalkableCell(...this.worldToGrid(worldX, worldZ));
-    const stack: Array<[number, number]> = [[sx, sz]];
-    reach[sz * this.width + sx] = 1;
+  private ensureComponents(): Int32Array {
+    if (this.componentLabels) return this.componentLabels;
+    const w = this.width;
+    const total = w * this.height;
+    const labels = new Int32Array(total);
+    const stack = new Int32Array(total);
+    let next = 0;
 
-    while (stack.length > 0) {
-      const [x, z] = stack.pop()!;
-      const neighbours: Array<[number, number]> = [
-        [x + 1, z],
-        [x - 1, z],
-        [x, z + 1],
-        [x, z - 1],
-      ];
-      for (const [nx, nz] of neighbours) {
-        if (!this.getCell(nx, nz)?.walkable || reach[nz * this.width + nx]) continue;
-        reach[nz * this.width + nx] = 1;
-        stack.push([nx, nz]);
+    for (let start = 0; start < total; start++) {
+      if (labels[start] !== 0 || !this.cells[(start / w) | 0][start % w].walkable) continue;
+      next++;
+      let top = 0;
+      stack[top++] = start;
+      labels[start] = next;
+      while (top > 0) {
+        const idx = stack[--top];
+        const x = idx % w;
+        const z = (idx / w) | 0;
+        if (x + 1 < w && this.claim(idx + 1, next, labels)) stack[top++] = idx + 1;
+        if (x > 0 && this.claim(idx - 1, next, labels)) stack[top++] = idx - 1;
+        if (z + 1 < this.height && this.claim(idx + w, next, labels)) stack[top++] = idx + w;
+        if (z > 0 && this.claim(idx - w, next, labels)) stack[top++] = idx - w;
       }
     }
-    return reach;
+    this.componentLabels = labels;
+    return labels;
+  }
+
+  /** Labels one walkable, unlabelled cell; true when it was newly claimed. */
+  private claim(idx: number, label: number, labels: Int32Array): boolean {
+    if (labels[idx] !== 0 || !this.cells[(idx / this.width) | 0][idx % this.width].walkable) {
+      return false;
+    }
+    labels[idx] = label;
+    return true;
+  }
+
+  /**
+   * Mask of the cells a villager can walk to from a world position. The returned array is
+   * shared between callers and must be treated as read-only.
+   */
+  public getReachable(worldX: number, worldZ: number): Uint8Array {
+    const [sx, sz] = this.nearestWalkableCell(...this.worldToGrid(worldX, worldZ));
+    const labels = this.ensureComponents();
+    const label = labels[sz * this.width + sx];
+
+    if (label === 0) {
+      // Start cell itself is blocked (unit built over): it only reaches its own cell
+      const lone = new Uint8Array(this.width * this.height);
+      lone[sz * this.width + sx] = 1;
+      return lone;
+    }
+
+    let mask = this.reachByLabel.get(label);
+    if (!mask) {
+      mask = new Uint8Array(labels.length);
+      for (let i = 0; i < labels.length; i++) if (labels[i] === label) mask[i] = 1;
+      this.reachByLabel.set(label, mask);
+    }
+    return mask;
   }
 
   public canReach(

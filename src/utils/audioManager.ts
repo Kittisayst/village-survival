@@ -137,7 +137,7 @@ let activeSfxVoices = 0;
 // Dedicated MusicDuck state (never overwrites the player's Music slider!)
 let pauseDuck = 1.0;
 let stingerDuck = 1.0;
-let stingerTimer: number | null = null;
+let stingerTimer: ReturnType<typeof setTimeout> | null = null;
 let tabHidden = false;
 let limiterInstalled = false;
 
@@ -223,9 +223,9 @@ function duckMusicForStinger(durationMs: number): void {
   stingerDuck = 0.42;
   applyBusVolumes(DUCK_ATTACK_MS);
   if (stingerTimer !== null) {
-    window.clearTimeout(stingerTimer);
+    clearTimeout(stingerTimer);
   }
-  stingerTimer = window.setTimeout(() => {
+  stingerTimer = setTimeout(() => {
     stingerTimer = null;
     stingerDuck = 1.0;
     applyBusVolumes(DUCK_RELEASE_MS);
@@ -272,7 +272,7 @@ export const playSfx = (name: Sfx): void => {
   };
   howl.once('end', release, id);
   howl.once('stop', release, id);
-  window.setTimeout(release, 3500);
+  setTimeout(release, 3500);
 
   if (isStinger) {
     duckMusicForStinger(STINGER_DUCK_MS[name]!);
