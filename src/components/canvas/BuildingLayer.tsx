@@ -444,31 +444,70 @@ const FishingHutMesh: React.FC<{ level: number; season: Season }> = React.memo((
           <meshStandardMaterial color="#5c3a1e" roughness={0.92} />
         </mesh>
       ))}
-      {/* Open-sided riverside shelter hut */}
-      <mesh position={[-0.22, 0.72, -0.18]} castShadow receiveShadow>
+      {/* Overhanging wooden fishing jetty extending +1.25 tiles out over the water (+Z = river side) */}
+      <group>
+        {/* Jetty plank deck */}
+        <mesh position={[0, 0.24, 1.48]} castShadow receiveShadow>
+          <boxGeometry args={[1.24, 0.11, 1.28]} />
+          <meshStandardMaterial map={woodTex} color={timberColor} roughness={0.9} />
+        </mesh>
+        {/* Cross-plank strips along the jetty for handcrafted pier silhouette */}
+        {[1.0, 1.24, 1.48, 1.72, 1.96].map((pz, i) => (
+          <mesh key={i} position={[0, 0.3, pz]} castShadow receiveShadow>
+            <boxGeometry args={[1.28, 0.03, 0.16]} />
+            <meshStandardMaterial
+              map={woodTex}
+              color={i % 2 === 0 ? '#b6824d' : '#9c6a3d'}
+              roughness={0.92}
+            />
+          </mesh>
+        ))}
+        {/* Deep riverbed timber pilings supporting the overhanging pier */}
+        {[
+          [-0.52, 1.22],
+          [0.52, 1.22],
+          [-0.52, 2.02],
+          [0.52, 2.02],
+        ].map(([px, pz], i) => (
+          <mesh key={i} position={[px, -0.78, pz]} castShadow>
+            <cylinderGeometry args={[0.065, 0.08, 2.15, 6]} />
+            <meshStandardMaterial color="#4e3018" roughness={0.94} />
+          </mesh>
+        ))}
+        {/* Tip mooring bollards */}
+        {[-0.52, 0.52].map((px, i) => (
+          <mesh key={i} position={[px, 0.42, 2.02]} castShadow>
+            <cylinderGeometry args={[0.065, 0.072, 0.34, 6]} />
+            <meshStandardMaterial color="#6b4423" roughness={0.9} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Open-sided riverside shelter hut (landward side) */}
+      <mesh position={[-0.22, 0.72, -0.22]} castShadow receiveShadow>
         <boxGeometry args={[1.05, 0.85, 1.05]} />
         <meshStandardMaterial map={woodTex} color="#9c6a3d" roughness={0.88} />
       </mesh>
       {/* Distinct River-Teal sloped roof */}
-      <mesh position={[-0.22, 1.38, -0.18]} rotation={[0, Math.PI / 4, 0]} castShadow>
+      <mesh position={[-0.22, 1.38, -0.22]} rotation={[0, Math.PI / 4, 0]} castShadow>
         <coneGeometry args={[1.0, 0.65, 4]} />
         <meshStandardMaterial map={tileTex} color={roofColor} roughness={0.84} flatShading />
       </mesh>
       {/* Golden pinnacle on Lv.2 Fishing Hut */}
       {level >= 2 && (
-        <mesh position={[-0.22, 1.78, -0.18]} castShadow>
+        <mesh position={[-0.22, 1.78, -0.22]} castShadow>
           <coneGeometry args={[0.1, 0.22, 4]} />
           <meshStandardMaterial color="#facc15" metalness={0.7} roughness={0.28} />
         </mesh>
       )}
-      {/* Bright turquoise riverside canopy pennant */}
+      {/* Bright turquoise riverside canopy awning facing the jetty */}
       <mesh position={[0.45, 0.96, 0.35]} rotation={[0.32, 0, 0]} castShadow>
         <boxGeometry args={[0.62, 0.06, 0.45]} />
         <meshStandardMaterial color="#06b6d4" roughness={0.75} />
       </mesh>
-      {/* Fishing rod leaning out toward water */}
-      <mesh position={[0.56, 0.68, 0.42]} rotation={[0.55, 0, -0.35]} castShadow>
-        <cylinderGeometry args={[0.022, 0.032, 1.45, 6]} />
+      {/* Spare bamboo rod leaning by the hut entrance */}
+      <mesh position={[0.62, 0.68, 0.25]} rotation={[0.35, 0, -0.3]} castShadow>
+        <cylinderGeometry args={[0.02, 0.028, 1.35, 6]} />
         <meshStandardMaterial color="#b48a4e" roughness={0.85} />
       </mesh>
       {/* Woven fish basket + fish drying rack */}

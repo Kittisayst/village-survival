@@ -599,6 +599,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
     }
 
+    // Fishing Huts automatically face their overhanging jetty straight out over the adjacent river
+    const effectiveRotation =
+      type === 'fishing_hut' ? gridManager.waterFacingRotation(gridX, gridZ, w, d) : rotation;
+
     // Nothing is paid now: villagers carry the materials to the site
     const id = `building_${type}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const isCampfire = type === 'campfire';
@@ -608,7 +612,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       gridX,
       gridZ,
       size: [w, d],
-      rotation,
+      rotation: effectiveRotation,
       level: 1,
       hp: Math.floor(level1.maxHp * 0.25),
       maxHp: level1.maxHp,

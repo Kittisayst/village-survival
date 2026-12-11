@@ -559,6 +559,8 @@ export const Terrain: React.FC = () => {
     const isValid = canPlaceBuilding(selectedBuildType, gx, gz, buildRotation);
 
     return {
+      gx,
+      gz,
       wx,
       wz,
       w,
@@ -784,7 +786,17 @@ export const Terrain: React.FC = () => {
             />
           </mesh>
 
-          <group rotation={[0, -THREE.MathUtils.degToRad(buildRotation), 0]}>
+          <group
+            rotation={[
+              0,
+              -THREE.MathUtils.degToRad(
+                ghostData.config.type === 'fishing_hut'
+                  ? gridManager.waterFacingRotation(ghostData.gx, ghostData.gz, ghostData.w, ghostData.d)
+                  : buildRotation
+              ),
+              0,
+            ]}
+          >
             {ghostData.config.type === 'bridge' ? (
               <mesh position={[0, 0.14, 0]}>
                 <boxGeometry args={[0.96, 0.14, 0.94]} />
@@ -796,7 +808,7 @@ export const Terrain: React.FC = () => {
               </mesh>
             ) : ghostData.config.type === 'fishing_hut' ? (
               <group>
-                {/* Stilt deck + riverside shelter silhouette */}
+                {/* Stilt deck + overhanging riverside jetty + shelter silhouette */}
                 <mesh position={[0, 0.24, 0]}>
                   <boxGeometry args={[1.76, 0.14, 1.76]} />
                   <meshStandardMaterial
@@ -805,7 +817,15 @@ export const Terrain: React.FC = () => {
                     opacity={0.7}
                   />
                 </mesh>
-                <mesh position={[-0.22, 0.72, -0.18]}>
+                <mesh position={[0, 0.24, 1.48]}>
+                  <boxGeometry args={[1.24, 0.12, 1.28]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#38bdf8' : '#f87171'}
+                    transparent
+                    opacity={0.75}
+                  />
+                </mesh>
+                <mesh position={[-0.22, 0.72, -0.22]}>
                   <boxGeometry args={[1.05, 0.85, 1.05]} />
                   <meshStandardMaterial
                     color={ghostData.isValid ? '#4ade80' : '#f87171'}
@@ -813,7 +833,7 @@ export const Terrain: React.FC = () => {
                     opacity={0.65}
                   />
                 </mesh>
-                <mesh position={[-0.22, 1.38, -0.18]} rotation={[0, Math.PI / 4, 0]}>
+                <mesh position={[-0.22, 1.38, -0.22]} rotation={[0, Math.PI / 4, 0]}>
                   <coneGeometry args={[1.0, 0.65, 4]} />
                   <meshStandardMaterial
                     color={ghostData.isValid ? '#4ade80' : '#f87171'}

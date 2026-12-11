@@ -35,6 +35,7 @@ import { updateWanderers } from '../../engine/Wanderers';
 import { WandererLayer } from './WandererLayer';
 import { debugClock } from '../../engine/debugClock';
 import { gridManager } from '../../engine/GridManager';
+import { WATER_LEVEL } from '../../data/maps';
 import { isNight, restPoseFor } from '../../data/restPose';
 import { isIndoors } from '../../data/housing';
 
@@ -59,6 +60,129 @@ const JOB_TOOLS: Partial<Record<JobType, string>> = {
   tailor: 'scissors',
   forager: 'sickle',
   healer: 'mortar',
+};
+
+/** Animated 3D bamboo fishing rod + line + bobber + water ripple for working Fishers. */
+const FishingRodFX: React.FC<{ phase: number }> = ({ phase }) => {
+  const rodPivotRef = useRef<THREE.Group>(null);
+  const lineRef = useRef<THREE.Mesh>(null);
+  const bobberRef = useRef<THREE.Group>(null);
+  const rippleRef = useRef<THREE.Mesh>(null);
+
+  // Relative Y of the river surface from the jetty deck (y = 0.28)
+  const waterY = WATER_LEVEL - 0.28;
+  const handX = 0.2;
+  const handY = 0.56;
+  const handZ = 0.14;
+  const rodLen = 1.55;
+
+  useFrame(({ clock }) => {
+    const gameSpeed = useGameStore.getState().gameSpeed;
+    if (gameSpeed === 0) return;
+    const t = clock.getElapsedTime() * Math.max(1, gameSpeed) + phase;
+    const cycle = ((t * 0.22) % 1 + 1) % 1; // ~4.5s cast -> wait -> bite/tug loop
+
+    let rodPitch = 0.62; // radians forward from vertical
+    let bobberDip = 0;
+    let rippleScale = 0.6;
+    let rippleOpacity = 0.28;
+
+    if (cycle < 0.14) {
+      // Cast: draw back then whip forward
+      const p = cycle / 0.14;
+      rodPitch = p < 0.45 ? 0.62 - (p / 0.45) * 0.72 : -0.1 + ((p - 0.45) / 0.55) * 0.78;
+      bobberDip = 0.08 * (1 - p);
+      rippleScale = 0.4 + p * 0.9;
+      rippleOpacity = 0.45 * (1 - p * 0.5);
+    } else if (cycle < 0.8) {
+      // Waiting: gentle rod sway & rhythmic bobber float
+      const sway = Math.sin(t * 2.4) * 0.045;
+      rodPitch = 0.65 + sway;
+      bobberDip = Math.sin(t * 3.8) * 0.035;
+      const rPhase = (t * 0.7) % 1;
+      rippleScale = 0.55 + rPhase * 1.15;
+      rippleOpacity = (1 - rPhase) * 0.32;
+    } else {
+      // Fish bite & tug!
+      const p = (cycle - 0.8) / 0.2;
+      const tug = Math.sin(p * Math.PI * 3);
+      rodPitch = 0.65 - Math.abs(tug) * 0.34;
+      bobberDip = -Math.abs(tug) * 0.14;
+      rippleScale = 0.7 + ((p * 2) % 1) * 1.65;
+      rippleOpacity = 0.55 * (1 - ((p * 2) % 1));
+    }
+
+    if (rodPivotRef.current) {
+      rodPivotRef.current.rotation.x = rodPitch;
+    }
+
+    // Rod tip in villager-local space (rod extends along +Y inside rodPivot rotated by rodPitch around X)
+    const tipX = handX;
+    const tipY = handY + Math.cos(rodPitch) * rodLen;
+    const tipZ = handZ + Math.sin(rodPitch) * rodLen;
+
+    const bobX = handX;
+    const bobY = waterY + bobberDip;
+    const bobZ = handZ + Math.sin(0.65) * rodLen + 0.18;
+
+    if (bobberRef.current) {
+      bobberRef.current.position.set(bobX, bobY, bobZ);
+      bobberRef.current.rotation.z = Math.sin(t * 5) * 0.12;
+    }
+
+    if (lineRef.current) {
+      const dx = bobX - tipX;
+      const dy = bobY - tipY;
+      const dz = bobZ - tipZ;
+      const len = Math.max(0.05, Math.hypot(dx, dy, dz));
+      lineRef.current.position.set((tipX + bobX) * 0.5, (tipY + bobY) * 0.5, (tipZ + bobZ) * 0.5);
+      lineRef.current.scale.set(1, len, 1);
+      lineRef.current.rotation.set(Math.atan2(dz, -dy), 0, 0);
+    }
+
+    if (rippleRef.current) {
+      rippleRef.current.position.set(bobX, waterY + 0.02, bobZ);
+      rippleRef.current.scale.setScalar(rippleScale);
+      const mat = rippleRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = rippleOpacity;
+    }
+  });
+
+  return (
+    <group raycast={() => null}>
+      {/* Bamboo fishing rod pivoting from right hand */}
+      <group ref={rodPivotRef} position={[handX, handY, handZ]} rotation={[0.65, 0, 0]}>
+        <mesh position={[0, rodLen * 0.5, 0]} castShadow>
+          <cylinderGeometry args={[0.012, 0.024, rodLen, 6]} />
+          <meshStandardMaterial color="#b48a4e" roughness={0.85} />
+        </mesh>
+      </group>
+
+      {/* Taut fishing line connecting rod tip to floating bobber */}
+      <mesh ref={lineRef}>
+        <cylinderGeometry args={[0.005, 0.005, 1, 4]} />
+        <meshBasicMaterial color="#e2e8f0" transparent opacity={0.75} />
+      </mesh>
+
+      {/* Red-and-white floating bobber */}
+      <group ref={bobberRef} position={[handX, waterY, handZ + 1.1]}>
+        <mesh position={[0, 0.03, 0]}>
+          <sphereGeometry args={[0.048, 7, 6]} />
+          <meshStandardMaterial color="#ef4444" roughness={0.4} />
+        </mesh>
+        <mesh position={[0, -0.02, 0]}>
+          <sphereGeometry args={[0.044, 7, 6]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.5} />
+        </mesh>
+      </group>
+
+      {/* Expanding water ripple ring around bobber */}
+      <mesh ref={rippleRef} position={[handX, waterY + 0.02, handZ + 1.1]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.1, 0.16, 16]} />
+        <meshBasicMaterial color="#e0f2fe" transparent opacity={0.3} depthWrite={false} />
+      </mesh>
+    </group>
+  );
 };
 
 /** 3D Hot Soup Bowl + Lao Sticky-Rice Basket (ຕິບເຂົ້າ) + rising steam shown while a villager eats. */
@@ -357,39 +481,91 @@ const VillagerMesh: React.FC<{
   const sleeping =
     isAtFire(villager) &&
     restPoseFor(villager.job, useGameStore.getState().timeOfDay) === 'sleep';
+  const isFishing =
+    villager.job === 'fisher' &&
+    villager.state === 'WORK' &&
+    villager.targetType === 'building' &&
+    Boolean(villager.targetEntityId);
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
-    const gameSpeed = useGameStore.getState().gameSpeed;
+    const state = useGameStore.getState();
+    const gameSpeed = state.gameSpeed;
     const t = clock.getElapsedTime() * Math.max(1, gameSpeed) + index * 1.3;
 
-    groupRef.current.position.x = villager.x;
-    groupRef.current.position.z = villager.z;
-    groupRef.current.rotation.y = villager.rotationY;
-    groupRef.current.visible = !isIndoors(villager);
+    // Working Fishers stand at the tip of their Fishing Hut's overhanging jetty facing the water
+    const fishingHut =
+      villager.job === 'fisher' &&
+      villager.state === 'WORK' &&
+      villager.targetType === 'building' &&
+      villager.targetEntityId
+        ? state.buildings.find(
+            (b) => b.id === villager.targetEntityId && b.type === 'fishing_hut' && b.isConstructed
+          )
+        : undefined;
 
-    const isMoving =
-      villager.state === 'MOVE_TO_TARGET' ||
-      villager.state === 'RETURN_TO_STORAGE' ||
-      (villager.state === 'SEEKING_FOOD' && villager.path.length > 0) ||
-      (villager.state === 'SEEKING_WARMTH' && villager.path.length > 0) ||
-      (villager.state === 'GATHERING' && villager.path.length > 0);
-
-    if (isIndoors(villager)) {
-      groupRef.current.position.y = -50;
-    } else if (villager.garrisonedBuildingId) {
-      // Standing visibly on top of the Watchtower's wooden platform
-      groupRef.current.position.y = 2.45;
-    } else if (isMoving && gameSpeed > 0) {
-      groupRef.current.position.y = Math.abs(Math.sin(t * 10)) * 0.08;
+    if (fishingHut) {
+      const [hx, hz] = gridManager.gridToWorldCenter(
+        fishingHut.gridX,
+        fishingHut.gridZ,
+        fishingHut.size[0],
+        fishingHut.size[1]
+      );
+      const ry = -THREE.MathUtils.degToRad(fishingHut.rotation);
+      const fx = Math.sin(ry);
+      const fz = Math.cos(ry);
+      const sx = Math.cos(ry);
+      const sz = -Math.sin(ry);
+      const crew = state.villagers
+        .filter((o) => o.workplaceId === fishingHut.id && o.job === 'fisher')
+        .map((o) => o.id)
+        .sort();
+      const slotIdx = Math.max(0, crew.indexOf(villager.id));
+      const lateral = (slotIdx - (crew.length - 1) / 2) * 0.42;
+      groupRef.current.position.x = hx + fx * 1.66 + sx * lateral;
+      groupRef.current.position.z = hz + fz * 1.66 + sz * lateral;
+      groupRef.current.position.y = 0.28;
+      groupRef.current.rotation.y = Math.atan2(fx, fz);
+      groupRef.current.visible = true;
     } else {
-      groupRef.current.position.y = 0;
+      groupRef.current.position.x = villager.x;
+      groupRef.current.position.z = villager.z;
+      groupRef.current.rotation.y = villager.rotationY;
+      groupRef.current.visible = !isIndoors(villager);
+
+      const isMoving =
+        villager.state === 'MOVE_TO_TARGET' ||
+        villager.state === 'RETURN_TO_STORAGE' ||
+        (villager.state === 'SEEKING_FOOD' && villager.path.length > 0) ||
+        (villager.state === 'SEEKING_WARMTH' && villager.path.length > 0) ||
+        (villager.state === 'GATHERING' && villager.path.length > 0);
+
+      if (isIndoors(villager)) {
+        groupRef.current.position.y = -50;
+      } else if (villager.garrisonedBuildingId) {
+        // Standing visibly on top of the Watchtower's wooden platform
+        groupRef.current.position.y = 2.45;
+      } else if (isMoving && gameSpeed > 0) {
+        groupRef.current.position.y = Math.abs(Math.sin(t * 10)) * 0.08;
+      } else {
+        groupRef.current.position.y = 0;
+      }
     }
 
-    poseRef.current = isEating(villager)
+    const isMoving =
+      !fishingHut &&
+      (villager.state === 'MOVE_TO_TARGET' ||
+        villager.state === 'RETURN_TO_STORAGE' ||
+        (villager.state === 'SEEKING_FOOD' && villager.path.length > 0) ||
+        (villager.state === 'SEEKING_WARMTH' && villager.path.length > 0) ||
+        (villager.state === 'GATHERING' && villager.path.length > 0));
+
+    poseRef.current = fishingHut
+      ? 'idle'
+      : isEating(villager)
       ? 'eat'
       : isAtFire(villager)
-      ? restPoseFor(villager.job, useGameStore.getState().timeOfDay)
+      ? restPoseFor(villager.job, state.timeOfDay)
       : villager.state === 'COMBAT'
       ? villager.job === 'shieldbearer'
         ? 'shield'
@@ -406,7 +582,7 @@ const VillagerMesh: React.FC<{
         ? 'chop'
         : villager.job === 'farmer'
         ? 'farm'
-        : villager.job === 'forager' || villager.job === 'mine_hauler' || villager.job === 'fisher'
+        : villager.job === 'forager' || villager.job === 'mine_hauler'
         ? 'forage'
         : villager.job === 'tailor'
         ? 'sew'
@@ -502,6 +678,7 @@ const VillagerMesh: React.FC<{
       </Suspense>
 
       {isEating(villager) && <MealProps />}
+      {isFishing && <FishingRodFX phase={index * 1.7} />}
 
       {sleeping && (
         <Html position={[0, 0.7, -0.9]} center distanceFactor={22}>

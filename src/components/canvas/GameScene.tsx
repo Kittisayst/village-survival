@@ -38,12 +38,12 @@ const _duskFogColor = new THREE.Color('#9a5b4a');
 const _stormFogColor = new THREE.Color('#475569');
 const _targetFogColor = new THREE.Color();
 const _skyDayColor = new THREE.Color('#bae6fd');
-const _skyNightColor = new THREE.Color('#3b5178');
-const _skyBloodColor = new THREE.Color('#991b1b');
+const _skyNightColor = new THREE.Color('#1e3a5f');
+const _skyBloodColor = new THREE.Color('#7f1d1d');
 const _skyDuskColor = new THREE.Color('#fdba74');
 const _groundDayColor = new THREE.Color('#5c4632');
 const _groundWinterColor = new THREE.Color('#8ea5bd');
-const _groundNightColor = new THREE.Color('#1e293b');
+const _groundNightColor = new THREE.Color('#0b1220');
 const _tmpSky = new THREE.Color();
 const _tmpGround = new THREE.Color();
 
@@ -107,9 +107,15 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
   const dirLightRef = useRef<THREE.DirectionalLight>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const ambientLightRef = useRef<THREE.AmbientLight>(null);
-  const { scene, controls } = useThree();
+  const { gl, scene, controls } = useThree();
   const isNightSky = useGameStore((s) => s.timeOfDay < 5.5 / 24 || s.timeOfDay > 19.2 / 24);
   const activeNightEvent = useGameStore((s) => s.activeNightEvent);
+
+  // Sync WebGL shadowMap when Battery Saver is toggled at runtime (R3F Canvas only reads `shadows` on mount)
+  useEffect(() => {
+    gl.shadowMap.enabled = shadowsEnabled;
+    gl.shadowMap.needsUpdate = true;
+  }, [gl, shadowsEnabled]);
 
   useEffect(() => {
     const light = dirLightRef.current;
@@ -148,12 +154,12 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
         Math.max(12, sunHeight * 40),
         tz + 18
       );
-      const dayFactor = THREE.MathUtils.clamp((sunHeight + 0.2) / 1.2, 0.28, 1.35);
+      const dayFactor = THREE.MathUtils.clamp((sunHeight + 0.14) / 1.14, 0.1, 1.32);
       const stormDim = nightEvent === 'blizzard' || nightEvent === 'monsoon' ? 0.78 : 1.0;
       dirLightRef.current.intensity = dayFactor * (season === 'winter' ? 1.45 : 2.35) * stormDim;
 
       if (sunHeight < 0) {
-        dirLightRef.current.color.set(nightEvent === 'blood_moon' ? '#f87171' : '#93c5fd');
+        dirLightRef.current.color.set(nightEvent === 'blood_moon' ? '#ef4444' : '#60a5fa');
       } else if (sunHeight < 0.28) {
         dirLightRef.current.color.set(nightEvent === 'blood_moon' ? '#fb7185' : '#fdba74');
       } else {
@@ -167,7 +173,7 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
       }
     }
 
-    // Hemisphere fill (sky blue above, warm ground bounce below) for crisp 3D depth on roofs & slopes
+    // Hemisphere fill (deep indigo at night so campfires & torches pop; crisp sky/ground bounce by day)
     if (hemiLightRef.current) {
       _tmpSky.copy(_skyNightColor).lerp(_skyDayColor, dayWeight);
       if (duskWeight > 0.05) _tmpSky.lerp(_skyDuskColor, duskWeight * 0.45);
@@ -179,16 +185,25 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
         .lerp(season === 'winter' ? _groundWinterColor : _groundDayColor, dayWeight);
       hemiLightRef.current.color.copy(_tmpSky);
       hemiLightRef.current.groundColor.copy(_tmpGround);
-      const baseHemi = THREE.MathUtils.lerp(0.65, season === 'winter' ? 0.82 : 1.05, dayWeight);
+      const baseHemi = THREE.MathUtils.lerp(0.22, season === 'winter' ? 0.82 : 1.05, dayWeight);
       hemiLightRef.current.intensity = baseHemi;
     }
 
-    // Gentle ambient readability floor so night combat remains clear
+    // Subtle ambient readability floor: genuinely dark at night, crisp by day
     if (ambientLightRef.current) {
-      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.32, 0.22, dayWeight);
+      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.12, 0.2, dayWeight);
       ambientLightRef.current.color.set(
-        nightEvent === 'blood_moon' && dayWeight < 0.5 ? '#fca5a5' : '#e2e8f0'
+        nightEvent === 'blood_moon' && dayWeight < 0.5
+          ? '#dc2626'
+          : dayWeight < 0.35
+          ? '#64748b'
+          : '#e2e8f0'
       );
+    }
+
+    // Dim procedural RoomEnvironment IBL at night so white studio reflections never brighten midnight
+    if (scene.environment) {
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.04, 0.28, dayWeight);
     }
 
     // Dynamic fog & backdrop color synced with season, time of day, and Special Night events

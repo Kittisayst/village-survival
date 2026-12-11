@@ -120,6 +120,33 @@ export class GridManager {
     return false;
   }
 
+  /**
+   * Returns the building rotation (0, 90, 180, 270) so local +Z points directly out over the adjacent river.
+   * Used by Fishing Hut so its overhanging wooden jetty always juts into the water automatically.
+   */
+  public waterFacingRotation(gridX: number, gridZ: number, w: number, d: number): number {
+    // South main river or water along the South edge -> local +Z = South (0 deg)
+    if (gridZ + d >= this.height - 2) return 0;
+    let south = 0;
+    let north = 0;
+    let east = 0;
+    let west = 0;
+    for (let dx = 0; dx < w; dx++) {
+      if (this.isWaterCell(gridX + dx, gridZ + d)) south++;
+      if (this.isWaterCell(gridX + dx, gridZ - 1)) north++;
+    }
+    for (let dz = 0; dz < d; dz++) {
+      if (this.isWaterCell(gridX + w, gridZ + dz)) east++;
+      if (this.isWaterCell(gridX - 1, gridZ + dz)) west++;
+    }
+    const best = Math.max(south, east, west, north);
+    if (best === 0) return 0;
+    if (south === best) return 0;
+    if (east === best) return 270;
+    if (west === best) return 90;
+    return 180;
+  }
+
   public canPlaceBridge(gridX: number, gridZ: number): boolean {
     const cell = this.getCell(gridX, gridZ);
     if (!cell || cell.terrain !== 'water' || cell.occupantType !== 'water') return false;
