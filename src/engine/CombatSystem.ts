@@ -6,9 +6,9 @@ import { useUIStore } from '../store/useUIStore';
 import {
   ENEMY_CONFIG,
   FIRST_BEAR_DAY,
-  FIRST_RAID_DAY,
   isRaidDay,
 } from '../data/wavesConfig';
+import { getDifficultyConfig } from '../data/difficulty';
 import {
   BuildingEntity,
   EnemyEntity,
@@ -103,24 +103,25 @@ export class CombatSystem {
 
   public onNewDay(year: number, day: number, _season: string): void {
     const state = useGameStore.getState();
+    const diffCfg = getDifficultyConfig(state.difficulty);
     const totalDaysElapsed = (year - 1) * 25 + day;
 
-    // 1. One-day advance raid warning (e.g., Day 9, 16, 23...)
-    if (isRaidDay(totalDaysElapsed + 1)) {
+    // 1. One-day advance raid warning (e.g., Day 9, 16, 23 on Normal)
+    if (isRaidDay(totalDaysElapsed + 1, state.difficulty)) {
       useUIStore
         .getState()
         .showNotification(
-          totalDaysElapsed + 1 === FIRST_RAID_DAY
+          totalDaysElapsed + 1 === diffCfg.firstRaidDay
             ? '🐺 ໄດ້ຍິນສຽງໝາປ່າໃກ້ໝູ່ບ້ານ! ມື້ອື່ນມັນຈະເຂົ້າມາ!'
             : '🎺 ແຈ້ງເຕືອນໄພ: ພົບກຸ່ມໂຈນປ່າຕັ້ງຄ້າຍໃກ້ໝູ່ບ້ານ! ພວກມັນຈະບຸກມາໃນມື້ອື່ນ!'
         );
     }
 
     // The first attack is a wolf pack, not bandits; it comes with the other animals
-    if (totalDaysElapsed === FIRST_RAID_DAY) return;
+    if (totalDaysElapsed === diffCfg.firstRaidDay) return;
 
-    // 2. Bandit Wave Raid every 7 days
-    if (isRaidDay(totalDaysElapsed)) {
+    // 2. Bandit Wave Raid on schedule
+    if (isRaidDay(totalDaysElapsed, state.difficulty)) {
       const includeBoss = year >= 3 || totalDaysElapsed >= 35;
       const dir = state.spawnBanditWave(undefined, includeBoss);
       useUIStore
@@ -162,16 +163,17 @@ export class CombatSystem {
       return;
     }
 
-    // Day 10 (FIRST_RAID_DAY): 2 hungry wolves as the first real pack test
-    if (totalDaysElapsed === FIRST_RAID_DAY) {
+    const diffCfg = getDifficultyConfig(state.difficulty);
+    // First raid milestone: 2 hungry wolves as the first real pack test
+    if (totalDaysElapsed === diffCfg.firstRaidDay) {
       prowl('wolf');
       prowl('wolf');
-      useUIStore.getState().showNotification('🐺 ຄືນທີ 10: ໝາປ່າ 2 ໂຕ ກຳລັງບຸກເຂົ້າມາ!');
+      useUIStore.getState().showNotification(`🐺 ຄືນທີ ${diffCfg.firstRaidDay}: ໝາປ່າ 2 ໂຕ ກຳລັງບຸກເຂົ້າມາ!`);
       return;
     }
 
     // Bandit Raid days belong to bandits alone
-    if (isRaidDay(totalDaysElapsed)) return;
+    if (isRaidDay(totalDaysElapsed, state.difficulty)) return;
 
     // Every other unscheduled night spawns a balanced wildlife encounter scaled by progression & season
     const spawned: Array<'wolf' | 'bear' | 'alpha_wolf' | 'shadow_wolf' | 'alpha_bear'> = [];

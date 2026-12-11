@@ -1,7 +1,9 @@
 import React from 'react';
 import { useGameStore } from '../../store/useGameStore';
-import { FIRST_RAID_DAY, isRaidDay } from '../../data/wavesConfig';
+import { isRaidDay } from '../../data/wavesConfig';
+import { getDifficultyConfig } from '../../data/difficulty';
 import { DAYS_PER_YEAR, seasonManager } from '../../engine/SeasonManager';
+import { DifficultyId } from '../../types/game.types';
 
 /** How many days ahead a threat starts being counted down. */
 const WARN_DAYS = 2;
@@ -14,10 +16,10 @@ const daysUntilWinter = (day: number): number | null => {
   return null;
 };
 
-const daysUntilRaid = (year: number, day: number): number | null => {
+const daysUntilRaid = (year: number, day: number, difficulty: DifficultyId): number | null => {
   const elapsed = (year - 1) * DAYS_PER_YEAR + day;
   for (let ahead = 1; ahead <= WARN_DAYS; ahead++) {
-    if (isRaidDay(elapsed + ahead)) return ahead;
+    if (isRaidDay(elapsed + ahead, difficulty)) return ahead;
   }
   return null;
 };
@@ -35,10 +37,12 @@ export const Countdowns: React.FC = () => {
   const day = useGameStore((s) => s.day);
   const year = useGameStore((s) => s.year);
   const season = useGameStore((s) => s.season);
+  const difficulty = useGameStore((s) => s.difficulty);
 
   const winter = season === 'winter' ? null : daysUntilWinter(day);
-  const raid = daysUntilRaid(year, day);
-  const wolf = raid !== null && (year - 1) * DAYS_PER_YEAR + day + raid === FIRST_RAID_DAY;
+  const raid = daysUntilRaid(year, day, difficulty);
+  const firstRaid = getDifficultyConfig(difficulty).firstRaidDay;
+  const wolf = raid !== null && (year - 1) * DAYS_PER_YEAR + day + raid === firstRaid;
 
   return (
     <>

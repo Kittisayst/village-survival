@@ -1,4 +1,5 @@
-import { EnemyType } from '../types/game.types';
+import { DifficultyId, EnemyType } from '../types/game.types';
+import { getDifficultyConfig } from './difficulty';
 
 export interface EnemyStatsConfig {
   type: EnemyType;
@@ -27,13 +28,15 @@ export interface EnemyStatsConfig {
   isMiniBoss?: boolean;
 }
 
-/** A bandit wave arrives every this many days. */
+/** A bandit wave arrives every this many days (on Normal difficulty). */
 export const RAID_INTERVAL_DAYS = 7;
 /** The first attack waits longer, because a village starts with nothing. It is a lone wolf. */
 export const FIRST_RAID_DAY = 10;
 
-export const isRaidDay = (day: number): boolean =>
-  day >= FIRST_RAID_DAY && (day - FIRST_RAID_DAY) % RAID_INTERVAL_DAYS === 0;
+export const isRaidDay = (day: number, difficulty: DifficultyId = 'normal'): boolean => {
+  const cfg = getDifficultyConfig(difficulty);
+  return day >= cfg.firstRaidDay && (day - cfg.firstRaidDay) % cfg.raidIntervalDays === 0;
+};
 
 /** Wild animals come out late at night; bandits still arrive as a day begins. */
 export const ANIMAL_HOUR = 23;

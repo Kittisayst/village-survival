@@ -36,6 +36,9 @@ import { hasGearStore, isMineralResource } from '../../data/equipment';
 import { resourceCapacity, storageUpgradeHint } from '../../data/storage';
 import { questsForMap } from '../../data/quests';
 import { computeVillageMorale } from '../../data/morale';
+import { computeEconomyForecast, formatRunway } from '../../data/economyForecast';
+import { getDifficultyConfig } from '../../data/difficulty';
+import { EconomyPopover } from './EconomyPopover';
 import { DAYS_PER_YEAR } from '../../engine/SeasonManager';
 import { evaluateVillagerVoices } from '../../data/villagerVoices';
 import { useMobileLayout } from '../../hooks/useMobile';
@@ -109,7 +112,9 @@ const ResourceRow: React.FC<{
   low: boolean;
   limit?: number;
   hint?: string;
-}> = ({ type, low, limit, hint }) => {
+  runway?: { label: string; tone: 'ok' | 'warn' | 'danger' };
+  onOpenForecast?: () => void;
+}> = ({ type, low, limit, hint, runway, onOpenForecast }) => {
   const value = useGameStore((s) => s.resources[type]);
   const previous = useRef(value);
   const [gain, setGain] = useState<{ key: number; amount: number } | null>(null);
@@ -130,22 +135,38 @@ const ResourceRow: React.FC<{
 
   const tooltip = [
     `${RESOURCE_LABELS[type].name}: ${value}${limit !== undefined ? `/${limit}` : ''}`,
+    runway ? `📊 ຢູ່ໄດ້ ~${runway.label} (ກົດເບິ່ງພະຍາກອນ)` : '',
     full ? '⚠️ ເຕັມສາງແລ້ວ!' : '',
     hint ?? '',
   ]
     .filter(Boolean)
     .join('\n');
 
+  const runwayCls =
+    runway?.tone === 'danger'
+      ? 'bg-rose-950/90 border-rose-400/70 text-rose-200'
+      : runway?.tone === 'warn'
+      ? 'bg-amber-950/85 border-amber-400/60 text-amber-200'
+      : 'bg-emerald-950/80 border-emerald-400/50 text-emerald-200';
+
   return (
     <li
       title={tooltip}
+      onClick={onOpenForecast}
       className={`pointer-events-auto relative flex items-center gap-2 ${
-        low ? 'text-rose-300' : full ? 'text-amber-300' : ''
-      }`}
+        onOpenForecast ? 'cursor-pointer hover:opacity-90' : ''
+      } ${low ? 'text-rose-300' : full ? 'text-amber-300' : ''}`}
     >
       {gain && (
         <span key={gain.key} aria-live="polite" className="absolute right-full mr-2 gather-popup">
           +{gain.amount}
+        </span>
+      )}
+      {runway && (
+        <span
+          className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold tabular-nums leading-none ${runwayCls}`}
+        >
+          {runway.label}
         </span>
       )}
       <Icon className="w-6 h-6" />
@@ -171,13 +192,19 @@ const MobileResourceChip: React.FC<{
   low: boolean;
   limit?: number;
   hint?: string;
-}> = ({ type, low, limit, hint }) => {
+  runway?: { label: string; tone: 'ok' | 'warn' | 'danger' };
+  onOpenForecast?: () => void;
+}> = ({ type, low, limit, hint, runway, onOpenForecast }) => {
   const value = useGameStore((s) => s.resources[type]);
   const showNotification = useUIStore((s) => s.showNotification);
   const Icon = RESOURCE_ICONS[type];
   const full = limit !== undefined && limit > 0 && value >= limit;
 
   const handleTap = () => {
+    if (onOpenForecast) {
+      onOpenForecast();
+      return;
+    }
     const label = RESOURCE_LABELS[type].name;
     const cap = limit !== undefined ? `/${limit}` : '';
     const extra = full ? ` (ເຕັມສາງແລ້ວ${hint ? ` — ${hint}` : ''})` : low ? ' (ໃກ້ໝົດ!)' : '';
@@ -200,6 +227,19 @@ const MobileResourceChip: React.FC<{
       <Icon className="w-3.5 h-3.5 shrink-0" />
       <span className="font-semibold">{value}</span>
       {limit !== undefined && <span className="text-[10px] opacity-65">/{limit}</span>}
+      {runway && (
+        <span
+          className={`text-[9px] font-bold px-1 rounded ${
+            runway.tone === 'danger'
+              ? 'bg-rose-500/30 text-rose-200'
+              : runway.tone === 'warn'
+              ? 'bg-amber-500/30 text-amber-200'
+              : 'bg-emerald-500/25 text-emerald-200'
+          }`}
+        >
+          {runway.label}
+        </span>
+      )}
     </button>
   );
 };
@@ -207,12 +247,46 @@ const MobileResourceChip: React.FC<{
 const useVisibleResources = () => {
   const resources = useGameStore((s) => s.resources);
   const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
+  const activeNightEvent = useGameStore((s) => s.activeNightEvent);
+  const difficulty = useGameStore((s) => s.difficulty);
   const buildings = useGameStore((s) => s.buildings);
-  const villagers = useGameStore((s) => s.villagers.length);
+  const villagers = useGameStore((s) => s.villagers);
+
+  const forecast = computeEconomyForecast({
+    resources,
+    villagers,
+    buildings,
+    season,
+    day,
+    activeNightEvent,
+    difficulty,
+  });
 
   const running = (type: ResourceType) =>
-    (type === 'food' && resources.food < foodForADay(villagers)) ||
+    (type === 'food' && resources.food < foodForADay(villagers.length)) ||
     (type === 'firewood' && season === 'winter' && resources.firewood < nightBurn(season));
+
+  const runwayFor = (
+    type: ResourceType
+  ): { label: string; tone: 'ok' | 'warn' | 'danger' } | undefined => {
+    if (!isFounded(buildings)) return undefined;
+    if (type === 'food') {
+      const d = forecast.foodRunwayDays;
+      return {
+        label: formatRunway(d, 'ມ'),
+        tone: d < 1.5 ? 'danger' : d < 3.5 ? 'warn' : 'ok',
+      };
+    }
+    if (type === 'firewood') {
+      const n = forecast.firewoodRunwayNights;
+      return {
+        label: formatRunway(n, 'ຄ'),
+        tone: n < 1.5 ? 'danger' : n < 3.5 ? 'warn' : 'ok',
+      };
+    }
+    return undefined;
+  };
 
   const showMinerals = hasGearStore(buildings);
   const showHerb =
@@ -228,11 +302,11 @@ const useVisibleResources = () => {
     return !isMineralResource(type) || showMinerals;
   });
 
-  return { visibleResources, running, buildings };
+  return { visibleResources, running, buildings, runwayFor };
 };
 
-const ResourceColumn: React.FC = () => {
-  const { visibleResources, running, buildings } = useVisibleResources();
+const ResourceColumn: React.FC<{ onOpenForecast: () => void }> = ({ onOpenForecast }) => {
+  const { visibleResources, running, buildings, runwayFor } = useVisibleResources();
 
   return (
     <ul
@@ -247,13 +321,18 @@ const ResourceColumn: React.FC = () => {
           low={running(type)}
           limit={resourceCapacity(type, buildings)}
           hint={storageUpgradeHint(type)}
+          runway={runwayFor(type)}
+          onOpenForecast={type === 'food' || type === 'firewood' ? onOpenForecast : undefined}
         />
       ))}
     </ul>
   );
 };
 
-const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) => {
+const MobileTopBar: React.FC<{ hideResources: boolean; onOpenForecast: () => void }> = ({
+  hideResources,
+  onOpenForecast,
+}) => {
   const gameSpeed = useGameStore((s) => s.gameSpeed);
   const setGameSpeed = useGameStore((s) => s.setGameSpeed);
   const setMenu = useUIStore((s) => s.setMenu);
@@ -263,7 +342,7 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
   const season = useGameStore((s) => s.season);
   const hour = useGameStore((s) => Math.floor(s.timeOfDay * 24));
   const temperature = useGameStore((s) => s.temperature);
-  const { visibleResources, running, buildings } = useVisibleResources();
+  const { visibleResources, running, buildings, runwayFor } = useVisibleResources();
   const { isFullscreen, canToggle } = useFullscreenState();
 
   const handleFullscreenToggle = async () => {
@@ -362,6 +441,8 @@ const MobileTopBar: React.FC<{ hideResources: boolean }> = ({ hideResources }) =
                 low={running(type)}
                 limit={resourceCapacity(type, buildings)}
                 hint={storageUpgradeHint(type)}
+                runway={runwayFor(type)}
+                onOpenForecast={type === 'food' || type === 'firewood' ? onOpenForecast : undefined}
               />
             ))}
           </div>
@@ -825,12 +906,25 @@ const DayClock: React.FC = () => {
   const day = useGameStore((s) => s.day);
   const year = useGameStore((s) => s.year);
   const season = useGameStore((s) => s.season);
+  const difficulty = useGameStore((s) => s.difficulty);
   const hour = useGameStore((s) => Math.floor(s.timeOfDay * 24));
   const temperature = useGameStore((s) => s.temperature);
+  const diffCfg = getDifficultyConfig(difficulty);
 
   return (
     <div className="pointer-events-auto hud-ink flex flex-col items-end gap-1 text-white">
       <div className="flex items-center gap-2">
+        {difficulty !== 'normal' && (
+          <span
+            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+              difficulty === 'brutal'
+                ? 'bg-rose-950/90 border-rose-400/70 text-rose-200'
+                : 'bg-emerald-950/90 border-emerald-400/70 text-emerald-200'
+            }`}
+          >
+            {diffCfg.icon} {diffCfg.nameLao}
+          </span>
+        )}
         <AlarmBellButton />
         <RelicBadge />
         <MoraleBadge />
@@ -855,11 +949,13 @@ export const Hud: React.FC = () => {
   // The placement controls take the centre of the bar
   const placing = useUIStore((s) => s.selectedBuildType !== null);
   const { isCompact } = useMobileLayout();
+  const [forecastOpen, setForecastOpen] = useState(false);
 
   if (isCompact) {
     return (
       <>
-        <MobileTopBar hideResources={placing} />
+        <MobileTopBar hideResources={placing} onOpenForecast={() => setForecastOpen((v) => !v)} />
+        {forecastOpen && <EconomyPopover onClose={() => setForecastOpen(false)} />}
         {!placing && <WorldEventStrip compact />}
         {!placing && (
           <footer
@@ -876,7 +972,8 @@ export const Hud: React.FC = () => {
   return (
     <>
       <WorldEventStrip />
-      <ResourceColumn />
+      <ResourceColumn onOpenForecast={() => setForecastOpen((v) => !v)} />
+      {forecastOpen && <EconomyPopover onClose={() => setForecastOpen(false)} />}
       <footer className="fixed inset-x-0 bottom-0 z-30 px-4 pb-2 pt-8 flex items-end justify-between gap-2 pointer-events-none bg-gradient-to-t from-slate-950/60 to-transparent">
         <SystemControls />
         {!placing && (

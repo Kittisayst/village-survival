@@ -47,6 +47,7 @@ import {
 import { combatSystem } from './CombatSystem';
 import { playSfx } from '../utils/audioManager';
 import { PACE, WORK_PACE } from '../data/pace';
+import { getDifficultyConfig } from '../data/difficulty';
 import { isNight, isSleepTime } from '../data/restPose';
 import {
   FETCH_SECONDS,
@@ -175,9 +176,10 @@ export class VillagerAIManager {
     dt: number,
     season: 'spring' | 'summer' | 'autumn' | 'winter'
   ): boolean {
-    v.hunger = Math.max(0, v.hunger - (2.4 / PACE) * dt);
-
     const state = useGameStore.getState();
+    const diffCfg = getDifficultyConfig(state.difficulty);
+    v.hunger = Math.max(0, v.hunger - (2.4 / PACE) * diffCfg.upkeepMultiplier * dt);
+
     const { fireLit, timeOfDay, activeNightEvent, bonfireOverdriveUntilDay } = state;
     const nowDay = (state.year - 1) * 25 + state.day + timeOfDay;
     const overdriveActive = bonfireOverdriveUntilDay > nowDay;
@@ -197,7 +199,7 @@ export class VillagerAIManager {
       (bed.firewoodStock ?? 0) <= 0;
     const coldCamp = !fireLit && isNight(timeOfDay) && v.state === 'GATHERING' && !inside;
 
-    const cold = coldMultiplier(v) * traitColdMultiplier(v);
+    const cold = coldMultiplier(v) * traitColdMultiplier(v) * diffCfg.coldMultiplier;
     const blizzardMult = blizzardActive ? 2.0 : 1.0;
 
     if (overdriveActive || inWarmHouse) {

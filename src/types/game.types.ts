@@ -14,6 +14,15 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export type MapId = 'river_valley' | 'twin_banks';
 
+export type DifficultyId = 'relaxed' | 'normal' | 'brutal';
+
+export interface ActiveVillageEvent {
+  eventId: string;
+  dayTriggered: number;
+  /** Speed before the modal auto-paused so closing resumes smoothly. */
+  resumeSpeed: 0 | 1 | 2;
+}
+
 export type BuildingType =
   | 'campfire'
   | 'town_hall'

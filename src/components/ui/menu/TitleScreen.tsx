@@ -12,7 +12,8 @@ import {
   SlotSummary,
 } from '../../../engine/SaveSystem';
 import { MAP_LIST, MAPS } from '../../../data/maps';
-import { MapId } from '../../../types/game.types';
+import { DIFFICULTY_LIST, getDifficultyConfig } from '../../../data/difficulty';
+import { DifficultyId, MapId } from '../../../types/game.types';
 import { useGameStore } from '../../../store/useGameStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { useMobileLayout } from '../../../hooks/useMobile';
@@ -36,6 +37,7 @@ const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [slots, setSlots] = useState(readSlots);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [pickingMapForSlot, setPickingMapForSlot] = useState<number | null>(null);
+  const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyId>('normal');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importTargetSlot = useRef<number>(1);
@@ -46,7 +48,7 @@ const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const startMapInSlot = (slot: number, mapId: MapId) => {
     if (isTouch) void enterFullscreen();
     setActiveSlot(slot);
-    initNewGame(mapId);
+    initNewGame(mapId, selectedDifficulty);
     setPickingMapForSlot(null);
     setScreen('game');
   };
@@ -114,9 +116,39 @@ const SaveSlots: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           <MapIcon className="w-5 h-5 text-amber-300" />
           <h2 className="text-xl font-semibold">ເລືອກແຜນທີ່ (ຊ່ອງທີ {pickingMapForSlot})</h2>
         </div>
-        <p className="text-xs text-slate-400 text-center mb-4">
-          ເລືອກພູມສັນຖານສຳລັບການເລີ່ມຕົ້ນໝູ່ບ້ານໃໝ່
+        <p className="text-xs text-slate-400 text-center mb-3">
+          ເລືອກລະດັບຄວາມຍາກ ແລະ ພູມສັນຖານສຳລັບໝູ່ບ້ານໃໝ່
         </p>
+
+        {/* Difficulty Selector (3 presets) */}
+        <div className="mb-3.5 rounded-xl bg-slate-900/75 border border-white/10 p-2.5 space-y-2">
+          <div className="grid grid-cols-3 gap-1.5">
+            {DIFFICULTY_LIST.map((d) => {
+              const active = selectedDifficulty === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setSelectedDifficulty(d.id)}
+                  className={`py-2 px-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? d.id === 'relaxed'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow'
+                        : d.id === 'brutal'
+                        ? 'bg-rose-500/25 border-rose-400 text-rose-100 shadow'
+                        : 'bg-amber-500/25 border-amber-400 text-amber-100 shadow'
+                      : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {d.icon} {d.nameLao}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-slate-300 text-center leading-snug">
+            {getDifficultyConfig(selectedDifficulty).summaryLao}
+          </p>
+        </div>
 
         <div className="space-y-3">
           {MAP_LIST.map((m) => (

@@ -28,6 +28,7 @@ const DAYS_PER_YEAR = 25;
 /** Everything needed to resume a village. Projectiles in flight are not worth keeping. */
 const SAVED_FIELDS = [
   'mapId',
+  'difficulty',
   'resources',
   'storageCapacity',
   'day',
@@ -51,6 +52,8 @@ const SAVED_FIELDS = [
   'relics',
   'altarCharged',
   'activeExpedition',
+  'nextEventDay',
+  'recentEventIds',
   'chronicle',
   'buildings',
   'natureNodes',
@@ -82,6 +85,9 @@ function parse(raw: string | null): SaveFile | null {
     const s = data.state;
     // Legacy saves from before multiple maps existed are on the original River Valley map
     s.mapId ??= 'river_valley';
+    s.difficulty ??= 'normal';
+    s.nextEventDay ??= (s.year - 1) * DAYS_PER_YEAR + s.day + 2;
+    s.recentEventIds ??= [];
     // Saves from before deer existed: more wander in each morning
     s.deer ??= [];
     s.questsDone ??= [];

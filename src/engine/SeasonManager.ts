@@ -1,4 +1,5 @@
 import { ANIMAL_HOUR, FIRST_BEAR_DAY } from '../data/wavesConfig';
+import { getDifficultyConfig } from '../data/difficulty';
 import { nightBurn } from '../data/firewood';
 import { isFounded } from '../data/buildingsConfig';
 import { useGameStore } from '../store/useGameStore';
@@ -16,6 +17,7 @@ import {
 import { replenishDeer } from './Wildlife';
 import { useRiverTraderStore } from '../data/riverTrader';
 import { tickExpedition } from '../data/expeditions';
+import { maybeTriggerVillageEvent } from '../data/villageEvents';
 
 /**
  * Phase 3.1 & 3.4:
@@ -156,9 +158,16 @@ export class SeasonManager {
       if (current.bonfireOverdriveUntilDay > now) {
         useGameStore.setState({ fireLit: true });
       } else {
+        const diffCfg = getDifficultyConfig(current.difficulty);
         const baseNeed = nightBurn(nextSeason);
-        const need =
-          current.activeNightEvent === 'blizzard' ? Math.round(baseNeed * 1.5) : baseNeed;
+        const need = Math.max(
+          1,
+          Math.round(
+            baseNeed *
+              (current.activeNightEvent === 'blizzard' ? 1.5 : 1) *
+              diffCfg.upkeepMultiplier
+          )
+        );
         let fireLit = false;
         if (current.resources.firewood >= need) {
           current.consumeResource('firewood', need);
@@ -258,6 +267,7 @@ export class SeasonManager {
 
       combatSystem.onNewDay(nextYear, nextDay, nextSeason);
       replenishDeer(nextSeason);
+      maybeTriggerVillageEvent(nextYear, nextDay, nextSeason);
       replenishForageNodes(nextSeason, seasonChanged);
       replenishTrees(nextSeason);
       replantWoodcutterTrees(nextSeason);

@@ -17,10 +17,12 @@ import { isFighter } from '../data/jobsConfig';
 import { create } from 'zustand';
 import {
   ActiveExpedition,
+  ActiveVillageEvent,
   BuildingEntity,
   BuildingType,
   ChronicleEntry,
   DeerEntity,
+  DifficultyId,
   EnemyEntity,
   EnemyType,
   GameStatus,
@@ -78,9 +80,11 @@ import { ENEMY_CONFIG } from '../data/wavesConfig';
 import { gridManager } from '../engine/GridManager';
 import { addCameraTrauma, markBuildingCompleted } from '../engine/gameFeel';
 import { MAPS } from '../data/maps';
+import { getDifficultyConfig } from '../data/difficulty';
 
 export interface GameState {
   mapId: MapId;
+  difficulty: DifficultyId;
   resources: Resources;
   storageCapacity: number;
   day: number; // 1..20 within a year
@@ -116,6 +120,12 @@ export interface GameState {
   altarCharged: boolean;
   /** Active river expedition launched from the Pier. */
   activeExpedition: ActiveExpedition | null;
+  /** Pending interactive random village dilemma awaiting player choice. */
+  activeVillageEvent: ActiveVillageEvent | null;
+  /** Next absolute day a random village event may trigger (starts Day 4). */
+  nextEventDay: number;
+  /** Recently triggered village event IDs so they don't repeat back-to-back. */
+  recentEventIds: string[];
   /** Village Chronicle recording key historical milestones. */
   chronicle: ChronicleEntry[];
   buildings: BuildingEntity[];
@@ -140,7 +150,7 @@ export interface GameState {
   priorityNatureIds: string[];
   gridVersion: number;
 
-  initNewGame: (mapId?: MapId) => void;
+  initNewGame: (mapId?: MapId, difficulty?: DifficultyId) => void;
   setGameSpeed: (speed: 0 | 1 | 2) => void;
   continueEndlessMode: () => void;
   setRallyPoint: (point: [number, number] | null, slot?: 'A' | 'B') => void;
@@ -241,6 +251,7 @@ const LAO_NAMES = [
 
 export const useGameStore = create<GameState>((set, get) => ({
   mapId: 'twin_banks',
+  difficulty: 'normal',
   resources: { ...INITIAL_RESOURCES },
   storageCapacity: 100,
   day: 1,
@@ -266,6 +277,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   relics: 0,
   altarCharged: false,
   activeExpedition: null,
+  activeVillageEvent: null,
+  nextEventDay: 4,
+  recentEventIds: [],
   chronicle: [],
   buildings: [],
   natureNodes: [],
@@ -285,8 +299,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   priorityNatureIds: [],
   gridVersion: 0,
 
-  initNewGame: (mapId = 'twin_banks') => {
+  initNewGame: (mapId = 'twin_banks', difficulty = 'normal') => {
     gridManager.resetGrid(mapId);
+    const diffCfg = getDifficultyConfig(difficulty);
 
     const natureNodes = gridManager.generateNatureNodes(mapId);
     const [startGX, startGZ] = MAPS[mapId].startGrid;
@@ -335,7 +350,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     set({
       mapId,
-      resources: { ...INITIAL_RESOURCES },
+      difficulty,
+      resources: { ...INITIAL_RESOURCES, ...diffCfg.starterResources },
       storageCapacity: 100,
       day: 1,
       year: 1,
@@ -360,6 +376,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       relics: 0,
       altarCharged: false,
       activeExpedition: null,
+      activeVillageEvent: null,
+      nextEventDay: 4,
+      recentEventIds: [],
       chronicle: [
         {
           id: `chr_start_${Date.now()}`,
@@ -1526,10 +1545,11 @@ export const useGameStore = create<GameState>((set, get) => ({
   spawnEnemy: (type, worldX, worldZ) => {
     const cfg = ENEMY_CONFIG[type];
     const state = get();
-    // Scale enemy HP slightly with year; Blood Moon boosts damage +30%
+    const diffCfg = getDifficultyConfig(state.difficulty);
+    // Scale enemy HP slightly with year & difficulty; Blood Moon boosts damage +30%
     const yearScale = 1 + (state.year - 1) * 0.2;
     const bloodMoonMult = state.activeNightEvent === 'blood_moon' ? 1.3 : 1.0;
-    const maxHp = Math.round(cfg.maxHp * yearScale);
+    const maxHp = Math.round(cfg.maxHp * yearScale * diffCfg.enemyMultiplier);
     const enemy: EnemyEntity = {
       id: `enemy_${type}_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
       type,
@@ -1539,7 +1559,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       rotationY: 0,
       hp: maxHp,
       maxHp,
-      damage: Math.round(cfg.damage * bloodMoonMult),
+      damage: Math.max(1, Math.round(cfg.damage * bloodMoonMult * diffCfg.enemyMultiplier)),
       attackRange: cfg.attackRange,
       moveSpeed: cfg.moveSpeed,
       attackCooldown: 0,

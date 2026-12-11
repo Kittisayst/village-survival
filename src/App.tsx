@@ -13,6 +13,7 @@ import { Quests } from './components/ui/Quests';
 import { VillagerVoices } from './components/ui/VillagerVoices';
 import { TraderModal } from './components/ui/TraderModal';
 import { ExpeditionModal } from './components/ui/ExpeditionModal';
+import { VillageEventModal } from './components/ui/VillageEventModal';
 import { ChroniclePanel } from './components/ui/ChroniclePanel';
 import { Minimap } from './components/ui/Minimap';
 import { AudioDirector } from './components/AudioDirector';
@@ -63,7 +64,7 @@ export const App: React.FC = () => {
       const game = useGameStore.getState();
       if (ui.screen !== 'game' || ui.menu !== null) return;
       if (game.gameStatus === 'gameover' || game.gameStatus === 'victory') return;
-      if (game.activeExpedition?.status === 'event') return;
+      if (game.activeExpedition?.status === 'event' || game.activeVillageEvent) return;
 
       if (e.key === 'Escape') {
         if (!ui.closeTopOverlay()) {
@@ -130,6 +131,9 @@ export const App: React.FC = () => {
 
           {/* Interactive River Expedition Choice Modal */}
           <ExpeditionModal />
+
+          {/* Interactive Random Village Dilemma Modal */}
+          <VillageEventModal />
 
           {/* Village Chronicle Drawer */}
           <ChroniclePanel />
