@@ -36,7 +36,14 @@ export function hasBridgeAcrossRiver(
 
   const byKey = new Map<string, [number, number]>();
   for (const b of bridges) {
-    byKey.set(`${b.gridX},${b.gridZ}`, [b.gridX, b.gridZ]);
+    const [bw, bd] = b.size;
+    for (let dx = 0; dx < bw; dx++) {
+      for (let dz = 0; dz < bd; dz++) {
+        const cx = b.gridX + dx;
+        const cz = b.gridZ + dz;
+        byKey.set(`${cx},${cz}`, [cx, cz]);
+      }
+    }
   }
 
   const visited = new Set<string>();
@@ -227,8 +234,8 @@ export const QUESTS: Quest[] = [
     id: 'bridge',
     requiresInnerRiver: true,
     unlocks: ['bridge'],
-    title: 'ສ້າງຂົວຂ້າມແມ່ນ້ຳໄປອີກຝັ່ງ',
-    hint: 'ໄມ້ 6/ຊ່ອງ. ວາງຂົວຕິດແຄມຝັ່ງແລ້ວຕໍ່ກັນຂ້າມແມ່ນ້ຳໄປຝັ່ງຂວາ ເພື່ອຂ້າມໄປສ້າງເໝືອງແຮ່',
+    title: 'ສ້າງຂົວຂ້າມແມ່ນ້ຳ 1 ອັນ',
+    hint: 'ວາງຂົວ 1 ອັນໃສ່ແມ່ນ້ຳ — ລະບົບຈະຂະຫຍາຍຂ້າມຝັ່ງ ແລະ ຄິດໄລ່ໄມ້ (6/ຊ່ອງ) ອັດຕະໂນມັດ',
     goal: 1,
     progress: (s) => yes(hasBridgeAcrossRiver(s.mapId, s.buildings)),
   },
