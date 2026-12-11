@@ -147,21 +147,52 @@ export class GridManager {
     return 180;
   }
 
+  /**
+   * Computes a full horizontal bridge span across the river at row `gridZ` when hovering/clicking
+   * a water tile (or an adjacent riverbank tile). Returns null if the row cannot be bridged cleanly.
+   */
+  public getBridgeSpan(
+    gridX: number,
+    gridZ: number
+  ): { gridX: number; gridZ: number; length: number } | null {
+    if (gridZ < 2 || gridZ > this.height - 4) return null;
+
+    let seedX = gridX;
+    const center = this.getCell(gridX, gridZ);
+    if (!center || center.terrain !== 'water') {
+      const east = this.getCell(gridX + 1, gridZ);
+      const west = this.getCell(gridX - 1, gridZ);
+      if (east?.terrain === 'water') seedX = gridX + 1;
+      else if (west?.terrain === 'water') seedX = gridX - 1;
+      else return null;
+    }
+
+    let minX = seedX;
+    let maxX = seedX;
+    while (this.getCell(minX - 1, gridZ)?.terrain === 'water') minX--;
+    while (this.getCell(maxX + 1, gridZ)?.terrain === 'water') maxX++;
+
+    const length = maxX - minX + 1;
+    if (length < 2 || length > 10) return null;
+
+    // Both landing shores must be dry land
+    const westShore = this.getCell(minX - 1, gridZ);
+    const eastShore = this.getCell(maxX + 1, gridZ);
+    if (!westShore || westShore.terrain !== 'land' || !eastShore || eastShore.terrain !== 'land') {
+      return null;
+    }
+
+    // Every water cell in the span must be unoccupied (no overlapping existing bridge)
+    for (let x = minX; x <= maxX; x++) {
+      const c = this.getCell(x, gridZ);
+      if (!c || c.terrain !== 'water' || c.occupantType !== 'water') return null;
+    }
+
+    return { gridX: minX, gridZ, length };
+  }
+
   public canPlaceBridge(gridX: number, gridZ: number): boolean {
-    const cell = this.getCell(gridX, gridZ);
-    if (!cell || cell.terrain !== 'water' || cell.occupantType !== 'water') return false;
-    const neighbors: Array<[number, number]> = [
-      [gridX + 1, gridZ],
-      [gridX - 1, gridZ],
-      [gridX, gridZ + 1],
-      [gridX, gridZ - 1],
-    ];
-    return neighbors.some(([nx, nz]) => {
-      const n = this.getCell(nx, nz);
-      if (!n) return false;
-      if (n.terrain === 'land') return true;
-      return n.occupantType === 'building' && Boolean(n.occupantId?.startsWith('building_bridge_'));
-    });
+    return this.getBridgeSpan(gridX, gridZ) !== null;
   }
 
   private syncPathfinderGrid(): void {
@@ -287,17 +318,19 @@ export class GridManager {
     const bridges = buildings.filter((b) => b.type === 'bridge');
     if (bridges.length === 0) return natureNodes;
 
-    const dirs: ReadonlyArray<[number, number]> = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
     const removedIds = new Set<string>();
     for (const b of bridges) {
-      for (const [dx, dz] of dirs) {
-        const lx = b.gridX + dx;
-        const lz = b.gridZ + dz;
+      const [bw, bd] = b.size;
+      const shoreCandidates: Array<[number, number]> = [];
+      for (let dz = 0; dz < bd; dz++) {
+        shoreCandidates.push([b.gridX - 1, b.gridZ + dz]);
+        shoreCandidates.push([b.gridX + bw, b.gridZ + dz]);
+      }
+      for (let dx = 0; dx < bw; dx++) {
+        shoreCandidates.push([b.gridX + dx, b.gridZ - 1]);
+        shoreCandidates.push([b.gridX + dx, b.gridZ + bd]);
+      }
+      for (const [lx, lz] of shoreCandidates) {
         const shore = this.getCell(lx, lz);
         if (!shore || shore.terrain !== 'land') continue;
         // Clear any blocking trees within a 2-tile landing apron around this shore bridgehead
@@ -500,9 +533,13 @@ export class GridManager {
   public occupyBuilding(b: BuildingEntity): void {
     const [w, d] = b.size;
     if (b.type === 'bridge') {
-      const key = `${b.gridX},${b.gridZ}`;
-      if (b.isConstructed && b.level >= 2) this.stoneBridges.add(key);
-      else this.stoneBridges.delete(key);
+      for (let dz = 0; dz < d; dz++) {
+        for (let dx = 0; dx < w; dx++) {
+          const key = `${b.gridX + dx},${b.gridZ + dz}`;
+          if (b.isConstructed && b.level >= 2) this.stoneBridges.add(key);
+          else this.stoneBridges.delete(key);
+        }
+      }
       this.occupyRect(b.gridX, b.gridZ, w, d, 'building', b.id, b.isConstructed);
       return;
     }

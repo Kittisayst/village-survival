@@ -249,105 +249,113 @@ const BRIDGE_GEOS = {
   woodPost: new THREE.BoxGeometry(0.06, 0.22, 0.06),
 };
 
-/** Stylized 3D Bridge tile (Lv.1 hand-painted timber planks, Lv.2 cobblestone & masonry stone bridge). */
-const BridgeMesh: React.FC<{ level: number; season: Season }> = React.memo(({ level, season }) => {
-  const isStone = level >= 2;
-  const woodTex = getGameTexture('wood_planks', 1, 1);
-  const stoneDeckTex = getGameTexture('road_stone', 1, 1);
-  const stoneMasonryTex = getGameTexture('stone_masonry', 1, 1);
+/** Stylized 3D Bridge (1 or more connected tiles spanning across the river; Lv.1 timber, Lv.2 stone). */
+const BridgeMesh: React.FC<{ level: number; season: Season; span?: number }> = React.memo(
+  ({ level, season, span = 1 }) => {
+    const isStone = level >= 2;
+    const woodTex = getGameTexture('wood_planks', 1, 1);
+    const stoneDeckTex = getGameTexture('road_stone', 1, 1);
+    const stoneMasonryTex = getGameTexture('stone_masonry', 1, 1);
 
-  const deckColor = isStone
-    ? season === 'winter'
-      ? '#e2ebf5'
-      : '#dce2e8'
-    : season === 'winter'
-      ? '#ddd6cf'
-      : '#f0dec6';
-  const beamColor = isStone ? '#aeb8c4' : '#9c7856';
-  const railColor = isStone ? '#ccd4de' : '#c9a37a';
+    const deckColor = isStone
+      ? season === 'winter'
+        ? '#e2ebf5'
+        : '#dce2e8'
+      : season === 'winter'
+        ? '#ddd6cf'
+        : '#f0dec6';
+    const beamColor = isStone ? '#aeb8c4' : '#9c7856';
+    const railColor = isStone ? '#ccd4de' : '#c9a37a';
 
-  return (
-    <group>
-      {/* 4 tall corner pilings extending down through the recessed river water into the riverbed */}
-      {[
-        [-0.4, -0.4],
-        [0.4, -0.4],
-        [-0.4, 0.4],
-        [0.4, 0.4],
-      ].map(([px, pz], idx) => (
-        <mesh
-          key={idx}
-          geometry={isStone ? BRIDGE_GEOS.stonePiling : BRIDGE_GEOS.woodPiling}
-          position={[px, -0.95, pz]}
-          receiveShadow
-        >
-          <meshStandardMaterial
-            map={isStone ? stoneMasonryTex : woodTex}
-            color={beamColor}
-            roughness={0.9}
-            flatShading
-          />
-        </mesh>
-      ))}
+    const segments = Array.from({ length: Math.max(1, span) }, (_, i) => i - (Math.max(1, span) - 1) / 2);
 
-      {/* Underwater/waterline cross-bracing beams between bridge pilings */}
-      <mesh geometry={BRIDGE_GEOS.brace} position={[0, -0.42, -0.4]}>
-        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
-      </mesh>
-      <mesh geometry={BRIDGE_GEOS.brace} position={[0, -0.42, 0.4]}>
-        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
-      </mesh>
-
-      {/* Under-deck support stringers */}
-      <mesh geometry={BRIDGE_GEOS.stringer} position={[0, 0.12, -0.34]}>
-        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
-      </mesh>
-      <mesh geometry={BRIDGE_GEOS.stringer} position={[0, 0.12, 0.34]}>
-        <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
-      </mesh>
-
-      {/* Main bridge deck (timber planks or stone cobble slab) */}
-      {isStone ? (
-        <mesh geometry={BRIDGE_GEOS.stoneDeck} position={[0, 0.19, 0]} castShadow receiveShadow>
-          <meshStandardMaterial map={stoneDeckTex} color={deckColor} roughness={0.85} flatShading />
-        </mesh>
-      ) : (
-        [-0.38, -0.22, -0.07, 0.08, 0.23, 0.38].map((px, i) => (
-          <mesh key={i} geometry={BRIDGE_GEOS.woodPlank} position={[px, 0.18, 0]} castShadow receiveShadow>
-            <meshStandardMaterial
-              map={woodTex}
-              color={i % 2 === 0 ? deckColor : '#d9be9c'}
-              roughness={0.9}
-            />
-          </mesh>
-        ))
-      )}
-
-      {/* Low side railings / stone parapets along North & South edges */}
-      {[-0.44, 0.44].map((rz, idx) => (
-        <group key={idx} position={[0, 0, rz]}>
-          <mesh geometry={isStone ? BRIDGE_GEOS.stoneRail : BRIDGE_GEOS.woodRail} position={[0, isStone ? 0.32 : 0.36, 0]} castShadow>
-            <meshStandardMaterial
-              map={isStone ? stoneMasonryTex : woodTex}
-              color={railColor}
-              roughness={0.88}
-            />
-          </mesh>
-          {!isStone && (
-            <>
-              <mesh geometry={BRIDGE_GEOS.woodPost} position={[-0.38, 0.28, 0]}>
-                <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
+    return (
+      <group>
+        {segments.map((ox, segIdx) => (
+          <group key={segIdx} position={[ox, 0, 0]}>
+            {/* 4 tall corner pilings extending down through the recessed river water into the riverbed */}
+            {[
+              [-0.4, -0.4],
+              [0.4, -0.4],
+              [-0.4, 0.4],
+              [0.4, 0.4],
+            ].map(([px, pz], idx) => (
+              <mesh
+                key={idx}
+                geometry={isStone ? BRIDGE_GEOS.stonePiling : BRIDGE_GEOS.woodPiling}
+                position={[px, -0.95, pz]}
+                receiveShadow
+              >
+                <meshStandardMaterial
+                  map={isStone ? stoneMasonryTex : woodTex}
+                  color={beamColor}
+                  roughness={0.9}
+                  flatShading
+                />
               </mesh>
-              <mesh geometry={BRIDGE_GEOS.woodPost} position={[0.38, 0.28, 0]}>
-                <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
+            ))}
+
+            {/* Underwater/waterline cross-bracing beams between bridge pilings */}
+            <mesh geometry={BRIDGE_GEOS.brace} position={[0, -0.42, -0.4]}>
+              <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
+            </mesh>
+            <mesh geometry={BRIDGE_GEOS.brace} position={[0, -0.42, 0.4]}>
+              <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.92} />
+            </mesh>
+
+            {/* Under-deck support stringers */}
+            <mesh geometry={BRIDGE_GEOS.stringer} position={[0, 0.12, -0.34]}>
+              <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
+            </mesh>
+            <mesh geometry={BRIDGE_GEOS.stringer} position={[0, 0.12, 0.34]}>
+              <meshStandardMaterial map={isStone ? stoneMasonryTex : woodTex} color={beamColor} roughness={0.9} />
+            </mesh>
+
+            {/* Main bridge deck (timber planks or stone cobble slab) */}
+            {isStone ? (
+              <mesh geometry={BRIDGE_GEOS.stoneDeck} position={[0, 0.19, 0]} castShadow receiveShadow>
+                <meshStandardMaterial map={stoneDeckTex} color={deckColor} roughness={0.85} flatShading />
               </mesh>
-            </>
-          )}
-        </group>
-      ))}
-    </group>
-  );
-});
+            ) : (
+              [-0.38, -0.22, -0.07, 0.08, 0.23, 0.38].map((px, i) => (
+                <mesh key={i} geometry={BRIDGE_GEOS.woodPlank} position={[px, 0.18, 0]} castShadow receiveShadow>
+                  <meshStandardMaterial
+                    map={woodTex}
+                    color={i % 2 === 0 ? deckColor : '#d9be9c'}
+                    roughness={0.9}
+                  />
+                </mesh>
+              ))
+            )}
+
+            {/* Low side railings / stone parapets along North & South edges */}
+            {[-0.44, 0.44].map((rz, idx) => (
+              <group key={idx} position={[0, 0, rz]}>
+                <mesh geometry={isStone ? BRIDGE_GEOS.stoneRail : BRIDGE_GEOS.woodRail} position={[0, isStone ? 0.32 : 0.36, 0]} castShadow>
+                  <meshStandardMaterial
+                    map={isStone ? stoneMasonryTex : woodTex}
+                    color={railColor}
+                    roughness={0.88}
+                  />
+                </mesh>
+                {!isStone && (
+                  <>
+                    <mesh geometry={BRIDGE_GEOS.woodPost} position={[-0.38, 0.28, 0]}>
+                      <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
+                    </mesh>
+                    <mesh geometry={BRIDGE_GEOS.woodPost} position={[0.38, 0.28, 0]}>
+                      <meshStandardMaterial map={woodTex} color={beamColor} roughness={0.9} />
+                    </mesh>
+                  </>
+                )}
+              </group>
+            ))}
+          </group>
+        ))}
+      </group>
+    );
+  }
+);
 
 /** 3-stage seasonal farm crop overlay (1: sprouts, 2: lush stalks, 3: golden harvest). */
 const FarmCropOverlay: React.FC<{ season: Season; day: number; w: number; d: number }> = ({
@@ -621,7 +629,7 @@ const BuildingMesh: React.FC<{
   const model =
     building.type === 'bridge' ? (
       <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>
-        <BridgeMesh level={building.level} season={season} />
+        <BridgeMesh level={building.level} season={season} span={building.size[0]} />
       </group>
     ) : building.type === 'fishing_hut' ? (
       <group rotation={[0, -THREE.MathUtils.degToRad(building.rotation), 0]}>

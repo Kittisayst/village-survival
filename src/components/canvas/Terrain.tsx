@@ -20,7 +20,7 @@ import { Season } from '../../types/game.types';
 import { buildingUrl, modelUrl, useModelClone } from './GltfModel';
 import { getGameTexture } from '../../utils/textures';
 import { useMobileLayout } from '../../hooks/useMobile';
-import { useGLTF } from '@react-three/drei';
+import { Html, useGLTF } from '@react-three/drei';
 import { confirmPlacement } from '../ui/confirmPlacement';
 
 const SEASON_PALETTES: Record<
@@ -552,15 +552,31 @@ export const Terrain: React.FC = () => {
   const ghostData = useMemo(() => {
     const cell = pinnedCell ?? hoveredGridCell;
     if (!selectedBuildType || !cell) return null;
-    const [gx, gz] = cell;
+    const [rawGx, rawGz] = cell;
     const config = BUILDINGS_CONFIG[selectedBuildType];
+    if (selectedBuildType === 'bridge') {
+      const span = gridManager.getBridgeSpan(rawGx, rawGz);
+      if (span) {
+        const [wx, wz] = gridManager.gridToWorldCenter(span.gridX, span.gridZ, span.length, 1);
+        return {
+          gx: span.gridX,
+          gz: span.gridZ,
+          wx,
+          wz,
+          w: span.length,
+          d: 1,
+          isValid: true,
+          config,
+        };
+      }
+    }
     const [w, d] = getEffectiveSize(selectedBuildType, buildRotation);
-    const [wx, wz] = gridManager.gridToWorldCenter(gx, gz, w, d);
-    const isValid = canPlaceBuilding(selectedBuildType, gx, gz, buildRotation);
+    const [wx, wz] = gridManager.gridToWorldCenter(rawGx, rawGz, w, d);
+    const isValid = canPlaceBuilding(selectedBuildType, rawGx, rawGz, buildRotation);
 
     return {
-      gx,
-      gz,
+      gx: rawGx,
+      gz: rawGz,
       wx,
       wz,
       w,
@@ -798,14 +814,23 @@ export const Terrain: React.FC = () => {
             ]}
           >
             {ghostData.config.type === 'bridge' ? (
-              <mesh position={[0, 0.14, 0]}>
-                <boxGeometry args={[0.96, 0.14, 0.94]} />
-                <meshStandardMaterial
-                  color={ghostData.isValid ? '#4ade80' : '#f87171'}
-                  transparent
-                  opacity={0.72}
-                />
-              </mesh>
+              <group>
+                <mesh position={[0, 0.16, 0]}>
+                  <boxGeometry args={[ghostData.w - 0.04, 0.14, 0.94]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.72}
+                  />
+                </mesh>
+                {ghostData.isValid && (
+                  <Html position={[0, 1.05, 0]} center distanceFactor={24} zIndexRange={[10, 0]}>
+                    <div className="px-2.5 py-1 rounded-full bg-slate-950/90 border border-emerald-400/80 text-emerald-200 text-[11px] font-bold whitespace-nowrap shadow-lg pointer-events-none">
+                      🌉 ຂົວຍາວ {ghostData.w} ຊ່ອງ • 🪵 {ghostData.w * (ghostData.config.levels[0].cost.wood ?? 6)} ໄມ້
+                    </div>
+                  </Html>
+                )}
+              </group>
             ) : ghostData.config.type === 'fishing_hut' ? (
               <group>
                 {/* Stilt deck + overhanging riverside jetty + shelter silhouette */}

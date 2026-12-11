@@ -571,11 +571,18 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
     }
 
-    const [w, d] = state.getEffectiveSize(type, rotation);
+    let placeX = gridX;
+    let placeZ = gridZ;
+    let [w, d] = state.getEffectiveSize(type, rotation);
     if (type === 'bridge') {
-      if (!gridManager.canPlaceBridge(gridX, gridZ)) {
-        return { ok: false, reason: 'ຕ້ອງວາງຂົວເທິງຊ່ອງນ້ຳທີ່ຕິດຝັ່ງ ຫຼື ຕິດກັບຊ່ອງຂົວ!' };
+      const span = gridManager.getBridgeSpan(gridX, gridZ);
+      if (!span) {
+        return { ok: false, reason: 'ຕ້ອງວາງຂົວໃສ່ແມ່ນ້ຳທີ່ມີຝັ່ງດິນທັງ 2 ດ້ານ!' };
       }
+      placeX = span.gridX;
+      placeZ = span.gridZ;
+      w = span.length;
+      d = 1;
     } else if (!gridManager.canPlaceRect(gridX, gridZ, w, d)) {
       return { ok: false, reason: 'ພື້ນທີ່ນີ້ບໍ່ວ່າງ ຫຼື ຕິດສິ່ງກີດຂວາງ!' };
     }
@@ -601,7 +608,11 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     // Fishing Huts automatically face their overhanging jetty straight out over the adjacent river
     const effectiveRotation =
-      type === 'fishing_hut' ? gridManager.waterFacingRotation(gridX, gridZ, w, d) : rotation;
+      type === 'bridge'
+        ? 0
+        : type === 'fishing_hut'
+        ? gridManager.waterFacingRotation(placeX, placeZ, w, d)
+        : rotation;
 
     // Nothing is paid now: villagers carry the materials to the site
     const id = `building_${type}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
@@ -609,8 +620,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     const newBuilding: BuildingEntity = {
       id,
       type,
-      gridX,
-      gridZ,
+      gridX: placeX,
+      gridZ: placeZ,
       size: [w, d],
       rotation: effectiveRotation,
       level: 1,
@@ -784,12 +795,21 @@ export const useGameStore = create<GameState>((set, get) => ({
       return { ok: false, reason: `ຕ້ອງມີ ${missingUp.join(' + ')} ກ່ອນຈຶ່ງອັບເກດໄດ້!` };
     }
 
-    if (!state.canAfford(nextLevelConfig.cost)) {
+    const bridgeSpan =
+      building.type === 'bridge' ? Math.max(1, building.size[0] * building.size[1]) : 1;
+    const upgradeCost: Partial<Resources> =
+      bridgeSpan > 1
+        ? Object.fromEntries(
+            Object.entries(nextLevelConfig.cost).map(([k, v]) => [k, (v ?? 0) * bridgeSpan])
+          )
+        : nextLevelConfig.cost;
+
+    if (!state.canAfford(upgradeCost)) {
       return { ok: false, reason: 'ຊັບພະຍາກອນບໍ່ພຽງພໍສຳລັບການອັບເກດ!' };
     }
 
     const newResources = { ...state.resources };
-    for (const [key, val] of Object.entries(nextLevelConfig.cost)) {
+    for (const [key, val] of Object.entries(upgradeCost)) {
       newResources[key as keyof Resources] -= val ?? 0;
     }
 
@@ -885,7 +905,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (building.type === 'bridge') {
       const someoneOnTile = state.villagers.some((v) => {
         const [vx, vz] = gridManager.worldToGrid(v.x, v.z);
-        return vx === building.gridX && vz === building.gridZ;
+        return (
+          vx >= building.gridX &&
+          vx < building.gridX + building.size[0] &&
+          vz >= building.gridZ &&
+          vz < building.gridZ + building.size[1]
+        );
       });
       if (someoneOnTile) {
         return { ok: false, reason: 'ບໍ່ສາມາດຮື້ຂົວໄດ້ຂະນະທີ່ມີຊາວບ້ານຢືນຢູ່ເທິງ!' };
@@ -893,12 +918,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     // A site gives back everything delivered; a finished building half its cost
-    const refund = building.isConstructed
+    const spanMult =
+      building.type === 'bridge' ? Math.max(1, building.size[0] * building.size[1]) : 1;
+    const baseRefund = building.isConstructed
       ? BUILDINGS_CONFIG[building.type].levels[0].cost
       : building.delivered ?? {};
-    const refundRatio = building.isConstructed ? 0.5 : 1;
+    const refundRatio = building.isConstructed ? 0.5 * spanMult : 1;
     const newResources = { ...state.resources };
-    for (const [key, val] of Object.entries(refund)) {
+    for (const [key, val] of Object.entries(baseRefund)) {
       newResources[key as keyof Resources] = Math.min(
         state.storageCapacity,
         newResources[key as keyof Resources] + Math.floor((val ?? 0) * refundRatio)

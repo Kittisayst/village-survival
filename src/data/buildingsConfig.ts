@@ -665,19 +665,19 @@ export const BUILDINGS_CONFIG: Record<BuildingType, BuildingConfig> = {
     color: '#a16207',
     accentColor: '#78716c',
     height: 0.45,
-    maxCount: 48,
+    maxCount: 6,
     levels: [
       {
         level: 1,
         maxHp: 300,
         cost: { wood: 6 },
-        description: 'ຂົວໄມ້ (1×1 ຕໍ່ຊ່ອງນ້ຳ) — ວາງຕິດຝັ່ງ ຫຼື ຕິດກັບຊ່ອງຂົວເພື່ອຂ້າມແມ່ນ້ຳ (1.0× ຄວາມໄວຍ່າງ)',
+        description: 'ຂົວໄມ້ຂ້າມແມ່ນ້ຳອັດຕະໂນມັດ — ກົດວາງ 1 ຄັ້ງຂ້າມຝັ່ງທັນທີ (6 ໄມ້/ຊ່ອງຄວາມຍາວ)',
       },
       {
         level: 2,
         maxHp: 750,
         cost: { stone: 6, wood: 2 },
-        description: 'ຂົວຫີນແຂງແກ່ນ — ເພີ່ມຄວາມໄວຍ່າງຂ້າມນ້ຳ +35% ຊ່ວຍຂົນແຮ່ຈາກອີກຝັ່ງໄດ້ໄວຂຶ້ນ',
+        description: 'ຂົວຫີນແຂງແກ່ນ — ອັບເກດທັງເສັ້ນ (+35% ຄວາມໄວຍ່າງ, 6 ຫີນ + 2 ໄມ້/ຊ່ອງ)',
         requiresBuildings: ['town_hall'],
       },
     ],

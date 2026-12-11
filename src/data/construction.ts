@@ -90,7 +90,10 @@ export const buildSeconds = (job: JobType, site: BuildingEntity): number => {
   if (site.type === 'campfire' && site.hallProgress === undefined) {
     return BUILD_SECONDS_CAMPFIRE;
   }
-  const base = baseBuildSeconds(site.type, site.hallProgress !== undefined);
+  const base =
+    site.type === 'bridge'
+      ? Math.min(60, 10 + Math.max(1, site.size[0] * site.size[1]) * 6)
+      : baseBuildSeconds(site.type, site.hallProgress !== undefined);
   return job === 'builder' ? base : Math.round(base * LABORER_BUILD_RATIO);
 };
 
@@ -131,8 +134,19 @@ export const estimateSiteProgress = (
   };
 };
 
-export const materialsFor = (type: BuildingType): Partial<Resources> =>
-  type === 'campfire' ? { wood: CAMPFIRE_BUILD_WOOD } : BUILDINGS_CONFIG[type].levels[0].cost;
+export const materialsFor = (type: BuildingType, size?: [number, number]): Partial<Resources> => {
+  if (type === 'campfire') return { wood: CAMPFIRE_BUILD_WOOD };
+  const base = BUILDINGS_CONFIG[type].levels[0].cost;
+  if (type === 'bridge' && size) {
+    const span = Math.max(1, size[0] * size[1]);
+    const scaled: Partial<Resources> = {};
+    for (const [k, v] of Object.entries(base) as [ResourceType, number][]) {
+      scaled[k] = v * span;
+    }
+    return scaled;
+  }
+  return base;
+};
 
 export interface MaterialLine {
   type: ResourceType;
@@ -141,7 +155,7 @@ export interface MaterialLine {
 }
 
 export const materialLines = (b: BuildingEntity): MaterialLine[] =>
-  (Object.entries(materialsFor(b.type)) as [ResourceType, number][])
+  (Object.entries(materialsFor(b.type, b.size)) as [ResourceType, number][])
     .filter(([, required]) => required > 0)
     .map(([type, required]) => ({
       type,

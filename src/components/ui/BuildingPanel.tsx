@@ -1123,7 +1123,13 @@ const More: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const config = BUILDINGS_CONFIG[building.type];
   const campfire = building.type === 'campfire';
   const next = campfire ? undefined : config.levels.find((l) => l.level === building.level + 1);
-  const cost = campfire ? CAMPFIRE_UPGRADE_COST : next?.cost;
+  const bridgeSpan =
+    building.type === 'bridge' ? Math.max(1, building.size[0] * building.size[1]) : 1;
+  const cost = campfire
+    ? CAMPFIRE_UPGRADE_COST
+    : next?.cost && bridgeSpan > 1
+    ? Object.fromEntries(Object.entries(next.cost).map(([k, v]) => [k, (v ?? 0) * bridgeSpan]))
+    : next?.cost;
 
   const upgrade = () => {
     const res = upgradeBuilding(building.id);
