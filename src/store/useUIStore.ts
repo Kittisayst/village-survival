@@ -57,6 +57,8 @@ interface UIState {
   rotateBuildPreview: (degrees?: number) => void;
   /** Where the building will go once confirmed. */
   pinnedCell: [number, number] | null;
+  /** End point for straight-line wall building (PC drag or mobile 2-tap). */
+  wallEndCell: [number, number] | null;
   setHoveredGridCell: (cell: [number, number] | null) => void;
   selectBuilding: (id: string | null) => void;
   selectNature: (id: string | null) => void;
@@ -215,6 +217,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       selectedBuildType: type,
       roadBrush: null,
       pinnedCell: null,
+      wallEndCell: null,
       isSettingRallyPoint: false,
       selectedBuildingId: null,
       selectedNatureId: null,
@@ -227,6 +230,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       roadBrush: brush,
       selectedBuildType: null,
       pinnedCell: null,
+      wallEndCell: null,
       isSettingRallyPoint: false,
       selectedBuildingId: null,
       selectedNatureId: null,
@@ -236,6 +240,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     }),
 
   pinnedCell: null,
+  wallEndCell: null,
 
   rotateBuildPreview: (degrees = 90) =>
     set((state) => ({

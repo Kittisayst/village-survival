@@ -14,6 +14,7 @@ import { VillagerVoices } from './components/ui/VillagerVoices';
 import { TraderModal } from './components/ui/TraderModal';
 import { ExpeditionModal } from './components/ui/ExpeditionModal';
 import { ChroniclePanel } from './components/ui/ChroniclePanel';
+import { Minimap } from './components/ui/Minimap';
 import { AudioDirector } from './components/AudioDirector';
 import { clearSave, saveGame } from './engine/SaveSystem';
 import { useGameStore } from './store/useGameStore';
@@ -120,6 +121,9 @@ export const App: React.FC = () => {
 
           {/* Placement banners and the build panel */}
           <BuildMenu />
+
+          {/* Interactive Tactical Minimap & Raid Jump */}
+          <Minimap />
 
           {/* River Trader Barter Modal & Docked Alert */}
           <TraderModal />

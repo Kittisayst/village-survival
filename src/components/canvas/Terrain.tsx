@@ -21,7 +21,7 @@ import { buildingUrl, modelUrl, useModelClone } from './GltfModel';
 import { getGameTexture } from '../../utils/textures';
 import { useMobileLayout } from '../../hooks/useMobile';
 import { Html, useGLTF } from '@react-three/drei';
-import { confirmPlacement } from '../ui/confirmPlacement';
+import { computeWallLine, confirmPlacement } from '../ui/confirmPlacement';
 
 const SEASON_PALETTES: Record<
   Season,
@@ -445,6 +445,7 @@ export const Terrain: React.FC = () => {
   const buildRotation = useUIStore((s) => s.buildRotation);
   const hoveredGridCell = useUIStore((s) => s.hoveredGridCell);
   const pinnedCell = useUIStore((s) => s.pinnedCell);
+  const wallEndCell = useUIStore((s) => s.wallEndCell);
   const showGridLines = useUIStore((s) => s.showGridLines);
   const setHoveredGridCell = useUIStore((s) => s.setHoveredGridCell);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
@@ -462,11 +463,22 @@ export const Terrain: React.FC = () => {
 
   const isPaintingRoad = useRef(false);
   const lastPaintedCell = useRef<string | null>(null);
+  const wallDragStart = useRef<[number, number] | null>(null);
+  const skipNextWallClick = useRef(false);
 
   useEffect(() => {
     const stopPaint = () => {
       isPaintingRoad.current = false;
       lastPaintedCell.current = null;
+      if (wallDragStart.current) {
+        const start = wallDragStart.current;
+        wallDragStart.current = null;
+        const { selectedBuildType: bType, wallEndCell: end } = useUIStore.getState();
+        if (bType === 'wall' && end && (end[0] !== start[0] || end[1] !== start[1])) {
+          skipNextWallClick.current = true;
+          confirmPlacement();
+        }
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && useUIStore.getState().roadBrush) {
@@ -493,13 +505,23 @@ export const Terrain: React.FC = () => {
   };
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (!roadBrush) return;
-    if (e.pointerType !== 'touch' && e.button !== 0) return;
-    e.stopPropagation();
-    const [gx, gz] = gridManager.worldToGrid(e.point.x, e.point.z);
-    if (!gridManager.isInBounds(gx, gz)) return;
-    isPaintingRoad.current = true;
-    applyRoadAt(gx, gz);
+    if (roadBrush) {
+      if (e.pointerType !== 'touch' && e.button !== 0) return;
+      e.stopPropagation();
+      const [gx, gz] = gridManager.worldToGrid(e.point.x, e.point.z);
+      if (!gridManager.isInBounds(gx, gz)) return;
+      isPaintingRoad.current = true;
+      applyRoadAt(gx, gz);
+      return;
+    }
+    // PC left-button click-drag to draw straight wall rows effortlessly
+    if (selectedBuildType === 'wall' && e.pointerType !== 'touch' && e.button === 0) {
+      e.stopPropagation();
+      const [gx, gz] = gridManager.worldToGrid(e.point.x, e.point.z);
+      if (!gridManager.isInBounds(gx, gz)) return;
+      wallDragStart.current = [gx, gz];
+      useUIStore.setState({ pinnedCell: [gx, gz], wallEndCell: [gx, gz] });
+    }
   };
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
@@ -511,6 +533,11 @@ export const Terrain: React.FC = () => {
       }
       if (isPaintingRoad.current && roadBrush) {
         applyRoadAt(gx, gz);
+      } else if (wallDragStart.current && selectedBuildType === 'wall') {
+        const curEnd = useUIStore.getState().wallEndCell;
+        if (!curEnd || curEnd[0] !== gx || curEnd[1] !== gz) {
+          useUIStore.setState({ wallEndCell: [gx, gz] });
+        }
       }
     } else {
       setHoveredGridCell(null);
@@ -523,6 +550,10 @@ export const Terrain: React.FC = () => {
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    if (skipNextWallClick.current) {
+      skipNextWallClick.current = false;
+      return;
+    }
     if (e.delta > 10) return;
     if (e.button !== 0 || roadBrush) return;
 
@@ -537,10 +568,25 @@ export const Terrain: React.FC = () => {
       return;
     }
 
-    if (selectedBuildType) {
+    if (selectedBuildType === 'wall') {
+      // 2-tap straight-line wall building (ideal for mobile touch without fighting 1-finger pan!)
+      if (!pinnedCell) {
+        useUIStore.setState({ pinnedCell: [gx, gz], wallEndCell: null });
+      } else if (!wallEndCell) {
+        if (pinnedCell[0] === gx && pinnedCell[1] === gz) {
+          confirmPlacement();
+        } else {
+          useUIStore.setState({ wallEndCell: [gx, gz] });
+        }
+      } else if (wallEndCell[0] === gx && wallEndCell[1] === gz) {
+        confirmPlacement();
+      } else {
+        useUIStore.setState({ pinnedCell: [gx, gz], wallEndCell: null });
+      }
+    } else if (selectedBuildType) {
       // First click chooses the spot; clicking it again confirms
       if (pinnedCell && pinnedCell[0] === gx && pinnedCell[1] === gz) confirmPlacement();
-      else useUIStore.setState({ pinnedCell: [gx, gz] });
+      else useUIStore.setState({ pinnedCell: [gx, gz], wallEndCell: null });
     } else {
       selectBuilding(null);
       selectNature(null);
@@ -548,6 +594,20 @@ export const Terrain: React.FC = () => {
       selectEnemy(null);
     }
   };
+
+  const wallLinePreview = useMemo(() => {
+    if (selectedBuildType !== 'wall' || !pinnedCell || !wallEndCell) return null;
+    const rawCells = computeWallLine(pinnedCell, wallEndCell);
+    if (rawCells.length <= 1) return null;
+    const cells = rawCells.map(([gx, gz]) => {
+      const [wx, wz] = gridManager.gridToWorldCenter(gx, gz, 1, 1);
+      const valid = canPlaceBuilding('wall', gx, gz, buildRotation);
+      return { gx, gz, wx, wz, valid };
+    });
+    const validCount = cells.filter((c) => c.valid).length;
+    const mid = cells[Math.floor(cells.length / 2)];
+    return { cells, validCount, midX: mid.wx, midZ: mid.wz };
+  }, [selectedBuildType, pinnedCell, wallEndCell, buildRotation, canPlaceBuilding, gridVersion]);
 
   const ghostData = useMemo(() => {
     const cell = pinnedCell ?? hoveredGridCell;
@@ -789,8 +849,47 @@ export const Terrain: React.FC = () => {
         </group>
       ))}
 
+      {/* Straight-Line Wall Preview (PC drag or mobile 2-tap) */}
+      {wallLinePreview && (
+        <group>
+          {wallLinePreview.cells.map((c) => (
+            <group key={`${c.gx}_${c.gz}`} position={[c.wx, 0, c.wz]}>
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+                <planeGeometry args={[0.92, 0.92]} />
+                <meshBasicMaterial
+                  color={c.valid ? '#22c55e' : '#ef4444'}
+                  transparent
+                  opacity={0.48}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+              <mesh position={[0, 0.62, 0]}>
+                <boxGeometry args={[0.82, 1.18, 0.34]} />
+                <meshStandardMaterial
+                  color={c.valid ? '#4ade80' : '#f87171'}
+                  transparent
+                  opacity={0.68}
+                />
+              </mesh>
+            </group>
+          ))}
+          {wallLinePreview.validCount > 0 && (
+            <Html
+              position={[wallLinePreview.midX, 1.85, wallLinePreview.midZ]}
+              center
+              distanceFactor={24}
+              zIndexRange={[10, 0]}
+            >
+              <div className="px-2.5 py-1 rounded-full bg-slate-950/92 border border-emerald-400/80 text-emerald-200 text-[11px] font-bold whitespace-nowrap shadow-lg pointer-events-none">
+                🧱 ກຳແພງ {wallLinePreview.validCount} ຊ່ອງ • 🪵 {wallLinePreview.validCount * 10} ໄມ້
+              </div>
+            </Html>
+          )}
+        </group>
+      )}
+
       {/* Building Ghost Preview */}
-      {ghostData && (
+      {ghostData && !wallLinePreview && (
         <group position={[ghostData.wx, 0, ghostData.wz]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
             <planeGeometry args={[ghostData.w - 0.08, ghostData.d - 0.08]} />

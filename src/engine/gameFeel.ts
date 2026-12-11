@@ -29,6 +29,7 @@ let pops: FloatingPop[] = [];
 const popListeners = new Set<() => void>();
 
 let cameraFocusGoal: [number, number] | null = null;
+let liveCameraTarget: [number, number] = [0, 0];
 const completedBuildings = new Map<string, number>();
 
 function prefersReducedMotion(): boolean {
@@ -107,6 +108,15 @@ export function peekCameraFocusGoal(): [number, number] | null {
 
 export function clearCameraFocusGoal(): void {
   cameraFocusGoal = null;
+}
+
+export function setLiveCameraTarget(x: number, z: number): void {
+  liveCameraTarget[0] = x;
+  liveCameraTarget[1] = z;
+}
+
+export function getLiveCameraTarget(): [number, number] {
+  return liveCameraTarget;
 }
 
 /** Records a building's completion timestamp so its 3D mesh plays an eased pop-in animation. */

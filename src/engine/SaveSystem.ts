@@ -23,6 +23,7 @@ export const setActiveSlot = (slot: number): void => {
 };
 // Bump when the saved shape changes, and migrate older versions in parse()
 export const SAVE_VERSION = 1;
+const DAYS_PER_YEAR = 25;
 
 /** Everything needed to resume a village. Projectiles in flight are not worth keeping. */
 const SAVED_FIELDS = [
@@ -86,7 +87,7 @@ function parse(raw: string | null): SaveFile | null {
     s.questsDone ??= [];
     // Saves from before strangers came out of the forest
     s.wanderers ??= [];
-    s.nextVisitDay ??= (s.year - 1) * 20 + s.day + 1;
+    s.nextVisitDay ??= (s.year - 1) * DAYS_PER_YEAR + s.day + 1;
     s.welcomed ??= 0;
     // Villages saved before the first-night wolf are past that lesson
     s.firstWolfCame ??= true;
@@ -142,7 +143,7 @@ function parse(raw: string | null): SaveFile | null {
     for (const b of s.buildings) {
       if (b.isConstructed || b.delivered) continue;
       const paid = b.type !== 'campfire' || b.constructionProgress > 0;
-      b.delivered = paid ? { ...materialsFor(b.type) } : {};
+      b.delivered = paid ? { ...materialsFor(b.type, b.size) } : {};
     }
     // Jobs come from buildings now: anyone without one is a general labourer again
     for (const v of s.villagers) {
@@ -194,13 +195,50 @@ export function getSlotSummary(slot: number): SlotSummary {
       slot,
       status: 'ready',
       mapId: state.mapId ?? 'river_valley',
-      day: (state.year - 1) * 20 + state.day,
+      day: (state.year - 1) * DAYS_PER_YEAR + state.day,
       population: state.villagers.length,
       savedAt,
     };
   }
   const present = readKey(slotKey(slot)) || readKey(backupKey(slot));
   return { slot, status: present ? 'unreadable' : 'none' };
+}
+
+/** Returns the most recently saved playable slot across all slots, or null if none exist. */
+export function getLatestReadySlot(): SlotSummary | null {
+  let latest: SlotSummary | null = null;
+  for (let i = 1; i <= SLOT_COUNT; i++) {
+    const sum = getSlotSummary(i);
+    if (sum.status !== 'ready') continue;
+    if (!latest || (sum.savedAt ?? 0) > (latest.savedAt ?? 0)) {
+      latest = sum;
+    }
+  }
+  return latest;
+}
+
+/** Exports a validated JSON string of the given save slot for offline backup. */
+export function exportSlotJson(slot: number): string | null {
+  const save = readSave(slot);
+  if (!save) return null;
+  return JSON.stringify(save, null, 2);
+}
+
+/** Validates and imports a JSON backup string into the specified save slot. */
+export function importSlotJson(slot: number, raw: string): boolean {
+  const parsed = parse(raw);
+  if (!parsed) return false;
+  try {
+    const previous = localStorage.getItem(slotKey(slot));
+    if (parse(previous)) localStorage.setItem(backupKey(slot), previous!);
+    localStorage.setItem(
+      slotKey(slot),
+      JSON.stringify({ ...parsed, savedAt: Date.now() })
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Writes the current village. Returns false if there is nothing to save or storage failed. */

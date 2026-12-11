@@ -23,6 +23,7 @@ import {
   focusCameraAt,
   getActiveFloatingPops,
   peekCameraFocusGoal,
+  setLiveCameraTarget,
   subscribeFloatingPops,
   tickCameraShake,
 } from '../../engine/gameFeel';
@@ -431,6 +432,9 @@ const CameraController: React.FC = () => {
       camera.position.x += clampedX - prevX;
       camera.position.z += clampedZ - prevZ;
     }
+
+    // Publish camera look-at target for the interactive Minimap viewport indicator
+    setLiveCameraTarget(controls.target.x, controls.target.z);
 
     // Apply Trauma² additive camera shake (visual-only, zero drift)
     const [sx, sy, sz] = tickCameraShake(realDt);

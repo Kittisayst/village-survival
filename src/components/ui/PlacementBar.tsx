@@ -4,7 +4,7 @@ import { BUILDINGS_CONFIG } from '../../data/buildingsConfig';
 import { useGameStore } from '../../store/useGameStore';
 import { useUIStore } from '../../store/useUIStore';
 import { BuildingThumb } from './BuildingThumb';
-import { confirmPlacement } from './confirmPlacement';
+import { computeWallLine, confirmPlacement } from './confirmPlacement';
 import { useMobileLayout } from '../../hooks/useMobile';
 
 const round =
@@ -14,17 +14,50 @@ const round =
 export const PlacementBar: React.FC = () => {
   const type = useUIStore((s) => s.selectedBuildType);
   const pinned = useUIStore((s) => s.pinnedCell);
+  const wallEnd = useUIStore((s) => s.wallEndCell);
   const rotation = useUIStore((s) => s.buildRotation);
   const rotate = useUIStore((s) => s.rotateBuildPreview);
   const glow = useUIStore((s) => s.guide?.target === 'confirm');
   const selectBuildType = useUIStore((s) => s.selectBuildType);
   const canPlace = useGameStore((s) => s.canPlaceBuilding);
   useGameStore((s) => s.gridVersion);
-  const { isCompact } = useMobileLayout();
+  const { isCompact, isTouch } = useMobileLayout();
 
   if (!type) return null;
   const config = BUILDINGS_CONFIG[type];
-  const valid = !!pinned && canPlace(type, pinned[0], pinned[1], rotation);
+  const isWallLine = type === 'wall' && Boolean(pinned && wallEnd);
+  const wallValidCount = isWallLine
+    ? computeWallLine(pinned!, wallEnd!).filter(([gx, gz]) => canPlace('wall', gx, gz, rotation))
+        .length
+    : 0;
+  const valid = isWallLine
+    ? wallValidCount > 0
+    : !!pinned && canPlace(type, pinned[0], pinned[1], rotation);
+
+  const woodPerWall = config.levels[0].cost.wood ?? 10;
+
+  let helperText: string;
+  if (type === 'wall') {
+    if (!pinned) {
+      helperText = isTouch
+        ? 'ແຕະຈຸດເລີ່ມ → ແຕະຈຸດປາຍ ເພື່ອວາງກຳແພງເປັນແຖວ'
+        : 'ຄລິກຄ້າງແລ້ວລາກເສັ້ນຊື່ (ຫຼື ຄລິກດຽວວາງ 1 ຊ່ອງ)';
+    } else if (isWallLine && wallValidCount > 0) {
+      helperText = `🧱 ກຳແພງ ${wallValidCount} ຊ່ອງ (🪵 ${wallValidCount * woodPerWall} ໄມ້) — ກົດວາງເພື່ອຢືນຢັນ`;
+    } else if (valid) {
+      helperText = isTouch
+        ? 'ແຕະຈຸດປາຍເພື່ອລາກເປັນແຖວ ຫຼື ກົດ "ວາງອາຄານ" (1 ຊ່ອງ)'
+        : 'ກົດ "ວາງອາຄານ" ຫຼື ຄລິກບ່ອນເດີມອີກເທື່ອ';
+    } else {
+      helperText = 'ວາງບ່ອນນີ້ບໍ່ໄດ້ (ບໍ່ວ່າງ)';
+    }
+  } else {
+    helperText = !pinned
+      ? 'ແຕະເທິງແຜນທີ່ເພື່ອເລືອກບ່ອນ'
+      : valid
+      ? 'ກົດ "ວາງອາຄານ" ຫຼື ແຕະບ່ອນເດີມອີກເທື່ອ'
+      : 'ວາງບ່ອນນີ້ບໍ່ໄດ້ (ບໍ່ວ່າງ)';
+  }
 
   return (
     <>
@@ -52,13 +85,7 @@ export const PlacementBar: React.FC = () => {
           </button>
           <span className="flex-1 border-t-2 border-white/70" />
         </div>
-        <p className="hud-ink text-[11px] md:text-xs text-white text-center px-2">
-          {!pinned
-            ? 'ແຕະເທິງແຜນທີ່ເພື່ອເລືອກບ່ອນ'
-            : valid
-            ? 'ກົດ "ວາງອາຄານ" ຫຼື ແຕະບ່ອນເດີມອີກເທື່ອ'
-            : 'ວາງບ່ອນນີ້ບໍ່ໄດ້ (ບໍ່ວ່າງ)'}
-        </p>
+        <p className="hud-ink text-[11px] md:text-xs text-white text-center px-2">{helperText}</p>
       </div>
 
       <div
@@ -76,7 +103,9 @@ export const PlacementBar: React.FC = () => {
           }`}
         >
           <BuildingThumb type={type} />
-          <span className="text-sm">ວາງອາຄານ</span>
+          <span className="text-sm">
+            {isWallLine && wallValidCount > 1 ? `ວາງ ${wallValidCount} ຊ່ອງ` : 'ວາງອາຄານ'}
+          </span>
         </button>
         <button className={round} onClick={() => rotate(90)} aria-label="ໝຸນຂວາ (R)" title="ໝຸນຂວາ (R)">
           <RotateCw className="w-9 h-9" />
