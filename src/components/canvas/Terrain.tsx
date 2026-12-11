@@ -794,6 +794,62 @@ export const Terrain: React.FC = () => {
                   opacity={0.72}
                 />
               </mesh>
+            ) : ghostData.config.type === 'fishing_hut' ? (
+              <group>
+                {/* Stilt deck + riverside shelter silhouette */}
+                <mesh position={[0, 0.24, 0]}>
+                  <boxGeometry args={[1.76, 0.14, 1.76]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.7}
+                  />
+                </mesh>
+                <mesh position={[-0.22, 0.72, -0.18]}>
+                  <boxGeometry args={[1.05, 0.85, 1.05]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.65}
+                  />
+                </mesh>
+                <mesh position={[-0.22, 1.38, -0.18]} rotation={[0, Math.PI / 4, 0]}>
+                  <coneGeometry args={[1.0, 0.65, 4]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.75}
+                  />
+                </mesh>
+              </group>
+            ) : ghostData.config.type === 'ancient_altar' ? (
+              <group>
+                {/* Sacred Stupa 3x3 courtyard & tiered spire silhouette */}
+                <mesh position={[0, 0.22, 0]}>
+                  <boxGeometry args={[2.7, 0.44, 2.7]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.68}
+                  />
+                </mesh>
+                <mesh position={[0, 1.2, 0]}>
+                  <cylinderGeometry args={[0.45, 0.85, 1.4, 8]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.7}
+                  />
+                </mesh>
+                <mesh position={[0, 2.45, 0]}>
+                  <coneGeometry args={[0.38, 1.25, 8]} />
+                  <meshStandardMaterial
+                    color={ghostData.isValid ? '#4ade80' : '#f87171'}
+                    transparent
+                    opacity={0.76}
+                  />
+                </mesh>
+              </group>
             ) : (
               <Suspense fallback={null}>
                 <GhostModel
