@@ -775,7 +775,7 @@ export class VillagerAIManager {
     v.statusText = `🏹 ຍິງຈາກຫໍຄອຍໃສ່ ${enemy.nameLao}`;
 
     if (v.attackCooldown <= 0) {
-      v.attackCooldown = 1.15;
+      v.attackCooldown = 1.35;
       combatSystem.spawnProjectile(v.x, 3.2, v.z, enemy.x, 0.5, enemy.z, '#fbbf24');
       const hpBefore = enemy.hp;
       combatSystem.damageEnemy(enemy.id, totalDamage, v.id, isCrit);
@@ -845,7 +845,7 @@ export class VillagerAIManager {
     if (dist <= attackRange && (v.job === 'archer' || !wallBetween)) {
       v.statusText = `⚔️ ກຳລັງຕໍ່ສູ້ກັບ ${enemy.nameLao}`;
       if (v.attackCooldown <= 0) {
-        v.attackCooldown = v.job === 'archer' ? 1.15 : 1.0;
+        v.attackCooldown = 1.35;
         if (v.job === 'archer') {
           combatSystem.spawnProjectile(
             v.x,
@@ -2351,7 +2351,8 @@ export class VillagerAIManager {
       if (!b.isConstructed) return false;
       // Multi-purpose Warehouse (ສາງເກັບຂອງ) accepts every resource (Map 1 & Map 2 depot!)
       if (b.type === 'gear_store') return true;
-      if (v.carryingResource === 'food' && (b.type === 'forager_hut' || b.type === 'fishing_hut')) {
+      // Fishers always haul caught fish back into the village (Campfire / Town Hall / Warehouse)
+      if (v.carryingResource === 'food' && v.job !== 'fisher' && b.type === 'forager_hut') {
         return true;
       }
       if (v.carryingResource === 'hide' && (b.type === 'tailor' || b.type === 'hunting_lodge')) {
@@ -2387,7 +2388,10 @@ export class VillagerAIManager {
     v.targetEntityId = dropoff.id;
     v.targetType = 'storage';
     v.state = 'RETURN_TO_STORAGE';
-    v.statusText = `ກຳລັງຂົນສົ່ງໄປ ${BUILDINGS_CONFIG[dropoff.type].nameLao} (+${v.carryingAmount})`;
+    v.statusText =
+      v.job === 'fisher' && v.carryingResource === 'food'
+        ? `🐟 ກຳລັງແບກປາໄປສົ່ງ ${BUILDINGS_CONFIG[dropoff.type].nameLao} (+${v.carryingAmount})`
+        : `ກຳລັງຂົນສົ່ງໄປ ${BUILDINGS_CONFIG[dropoff.type].nameLao} (+${v.carryingAmount})`;
   }
 
   private navigateToBuilding(v: VillagerEntity, b: BuildingEntity, label: string): void {

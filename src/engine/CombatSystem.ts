@@ -345,7 +345,7 @@ export class CombatSystem {
       if (!detouring && targetDist <= effectiveRange) {
         // Attack target
         if (enemy.attackCooldown <= 0) {
-          enemy.attackCooldown = 1.3;
+          enemy.attackCooldown = ENEMY_CONFIG[enemy.type].attackCooldown ?? 1.55;
           if (targetVillager) {
             if (ENEMY_CONFIG[enemy.type].isRanged) {
               this.spawnProjectile(enemy.x, 0.6, enemy.z, targetVillager.x, 0.5, targetVillager.z, '#f87171');

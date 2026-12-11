@@ -259,9 +259,9 @@ const DayNightCycleController: React.FC<{ shadowsEnabled: boolean; shadowMapSize
 };
 
 const POP_TONE_CLASS: Record<FloatingPopTone, string> = {
-  damage: 'text-white text-xs font-extrabold',
-  crit: 'text-amber-300 text-sm font-black tracking-wide',
-  enemy_hit: 'text-rose-400 text-xs font-extrabold',
+  damage: 'text-amber-100 text-[13px] font-black',
+  crit: 'text-amber-300 text-[15px] font-black tracking-wide',
+  enemy_hit: 'text-rose-400 text-[13px] font-black',
   heal: 'text-emerald-300 text-xs font-extrabold',
   level: 'text-yellow-300 text-sm font-black',
 };

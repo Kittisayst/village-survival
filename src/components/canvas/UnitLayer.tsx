@@ -1,7 +1,7 @@
 import { bodyTunicColor, hasCart } from '../../data/equipment';
 import { modelUrl, useModelClone } from './GltfModel';
 import { COAT_COLOUR } from '../../data/hides';
-import React, { Suspense, useCallback, useRef } from 'react';
+import React, { Suspense, useCallback, useRef, useState } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -468,6 +468,17 @@ const VillagerMesh: React.FC<{
   const pouchContentsRef = useRef<THREE.Group>(null);
   const groundPackRef = useRef<THREE.Group>(null);
   const groundContentsRef = useRef<THREE.Group>(null);
+  const [isInjured, setIsInjured] = useState(() => villager.hp < villager.maxHp);
+  const injuredRef = useRef(villager.hp < villager.maxHp);
+  const lastHpRef = useRef(villager.hp);
+  const hitTimerRef = useRef(0);
+  const chipPctRef = useRef(
+    Math.max(0, Math.min(100, (villager.hp / Math.max(1, villager.maxHp)) * 100))
+  );
+  const chipDelayRef = useRef(0);
+  const hpFillRef = useRef<HTMLDivElement>(null);
+  const chipFillRef = useRef<HTMLDivElement>(null);
+  const hpTrackRef = useRef<HTMLDivElement>(null);
 
   const jobCfg = JOBS_CONFIG[villager.job];
   const kind: CharacterKind =
@@ -487,11 +498,49 @@ const VillagerMesh: React.FC<{
     villager.targetType === 'building' &&
     Boolean(villager.targetEntityId);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
     const state = useGameStore.getState();
     const gameSpeed = state.gameSpeed;
+    const realDt = Math.min(delta, 0.05);
     const t = clock.getElapsedTime() * Math.max(1, gameSpeed) + index * 1.3;
+
+    // Live 60fps HP tracking (bypasses React.memo so HP bars & hit recoil react immediately)
+    const hpPct = Math.max(0, Math.min(100, (villager.hp / Math.max(1, villager.maxHp)) * 100));
+    if (villager.hp < lastHpRef.current - 0.01) {
+      hitTimerRef.current = 0.2;
+      chipDelayRef.current = 0.16;
+    }
+    lastHpRef.current = villager.hp;
+    const nowInjured = villager.hp < villager.maxHp - 0.01;
+    if (nowInjured !== injuredRef.current) {
+      injuredRef.current = nowInjured;
+      setIsInjured(nowInjured);
+    }
+    if (hitTimerRef.current > 0) {
+      hitTimerRef.current = Math.max(0, hitTimerRef.current - realDt);
+    }
+    if (chipPctRef.current > hpPct) {
+      if (chipDelayRef.current > 0) {
+        chipDelayRef.current = Math.max(0, chipDelayRef.current - realDt);
+      } else {
+        chipPctRef.current = Math.max(hpPct, chipPctRef.current - realDt * 55);
+      }
+    } else {
+      chipPctRef.current = hpPct;
+    }
+
+    if (hpFillRef.current) {
+      hpFillRef.current.style.width = `${hpPct}%`;
+      hpFillRef.current.style.backgroundColor =
+        hpPct > 50 ? '#34d399' : hpPct > 25 ? '#fbbf24' : '#f43f5e';
+    }
+    if (chipFillRef.current) {
+      chipFillRef.current.style.width = `${chipPctRef.current}%`;
+    }
+    if (hpTrackRef.current) {
+      hpTrackRef.current.style.borderColor = hitTimerRef.current > 0 ? '#ffffff' : '#334155';
+    }
 
     // Working Fishers stand at the tip of their Fishing Hut's overhanging jetty facing the water
     const fishingHut =
@@ -550,6 +599,20 @@ const VillagerMesh: React.FC<{
       } else {
         groupRef.current.position.y = 0;
       }
+    }
+
+    // Subtle hit-recoil squash & jolt when a villager takes combat damage
+    if (hitTimerRef.current > 0 && !isIndoors(villager)) {
+      const p = hitTimerRef.current / 0.2;
+      const bounce = Math.sin(p * Math.PI);
+      groupRef.current.scale.set(1 + bounce * 0.12, 1 - bounce * 0.12, 1 + bounce * 0.12);
+      if (!fishingHut) {
+        groupRef.current.position.y += bounce * 0.12;
+        groupRef.current.position.x -= Math.sin(villager.rotationY) * bounce * 0.12;
+        groupRef.current.position.z -= Math.cos(villager.rotationY) * bounce * 0.12;
+      }
+    } else {
+      groupRef.current.scale.set(1, 1, 1);
     }
 
     const isMoving =
@@ -636,8 +699,8 @@ const VillagerMesh: React.FC<{
     ? gridManager.gridToWorldCenter(home.gridX, home.gridZ, home.size[0], home.size[1])
     : null;
 
-  const showHpBar = !home && (villager.hp < villager.maxHp || isSelected);
-  const hpPercent = Math.max(0, Math.min(100, (villager.hp / villager.maxHp) * 100));
+  const showHpBar = !home && (isInjured || isSelected);
+  const hpPercent = Math.max(0, Math.min(100, (villager.hp / Math.max(1, villager.maxHp)) * 100));
 
   return (
     <>
@@ -751,12 +814,23 @@ const VillagerMesh: React.FC<{
                 {villager.name} • {villager.statusText}
               </div>
             )}
-            <div className="w-12 h-1.5 bg-slate-900/90 border border-slate-700 rounded-full overflow-hidden">
+            <div
+              ref={hpTrackRef}
+              className="relative w-12 h-1.5 bg-slate-950/90 border border-slate-700 rounded-full overflow-hidden shadow"
+            >
               <div
-                className={`h-full ${
-                  hpPercent > 50 ? 'bg-emerald-400' : 'bg-rose-500'
-                }`}
+                ref={chipFillRef}
+                className="absolute inset-y-0 left-0 bg-amber-100/95"
                 style={{ width: `${hpPercent}%` }}
+              />
+              <div
+                ref={hpFillRef}
+                className="relative h-full"
+                style={{
+                  width: `${hpPercent}%`,
+                  backgroundColor:
+                    hpPercent > 50 ? '#34d399' : hpPercent > 25 ? '#fbbf24' : '#f43f5e',
+                }}
               />
             </div>
           </div>
@@ -794,14 +868,66 @@ const EnemyMesh: React.FC<{
       : (enemy.type as CharacterKind);
   const poseRef = useRef<Pose>('idle');
   const last = useRef({ x: enemy.x, z: enemy.z });
+  const lastHpRef = useRef(enemy.hp);
+  const lastShownHpRef = useRef(-1);
+  const hitTimerRef = useRef(0);
+  const chipPctRef = useRef(
+    Math.max(0, Math.min(100, (enemy.hp / Math.max(1, enemy.maxHp)) * 100))
+  );
+  const chipDelayRef = useRef(0);
+  const hpFillRef = useRef<HTMLDivElement>(null);
+  const chipFillRef = useRef<HTMLDivElement>(null);
+  const hpTrackRef = useRef<HTMLDivElement>(null);
+  const hpTextRef = useRef<HTMLSpanElement>(null);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
     const gameSpeed = useGameStore.getState().gameSpeed;
+    const realDt = Math.min(delta, 0.05);
     const t = clock.getElapsedTime() * Math.max(1, gameSpeed);
 
-    groupRef.current.position.x = enemy.x;
-    groupRef.current.position.z = enemy.z;
+    // Live 60fps HP, trailing chip bar & hit-recoil detection (bypasses React.memo)
+    const hpPct = Math.max(0, Math.min(100, (enemy.hp / Math.max(1, enemy.maxHp)) * 100));
+    if (enemy.hp < lastHpRef.current - 0.01) {
+      hitTimerRef.current = 0.22;
+      chipDelayRef.current = 0.16;
+    }
+    lastHpRef.current = enemy.hp;
+
+    if (hitTimerRef.current > 0) {
+      hitTimerRef.current = Math.max(0, hitTimerRef.current - realDt);
+    }
+    if (chipPctRef.current > hpPct) {
+      if (chipDelayRef.current > 0) {
+        chipDelayRef.current = Math.max(0, chipDelayRef.current - realDt);
+      } else {
+        chipPctRef.current = Math.max(hpPct, chipPctRef.current - realDt * 58);
+      }
+    } else {
+      chipPctRef.current = hpPct;
+    }
+
+    const baseScale = cfg.scale;
+    let hitBounceY = 0;
+    let recoilX = 0;
+    let recoilZ = 0;
+    if (hitTimerRef.current > 0) {
+      const p = hitTimerRef.current / 0.22;
+      const bounce = Math.sin(p * Math.PI);
+      groupRef.current.scale.set(
+        baseScale * (1 + bounce * 0.16),
+        baseScale * (1 - bounce * 0.14),
+        baseScale * (1 + bounce * 0.16)
+      );
+      hitBounceY = bounce * 0.16;
+      recoilX = -Math.sin(enemy.rotationY) * bounce * 0.18;
+      recoilZ = -Math.cos(enemy.rotationY) * bounce * 0.18;
+    } else {
+      groupRef.current.scale.set(baseScale, baseScale, baseScale);
+    }
+
+    groupRef.current.position.x = enemy.x + recoilX;
+    groupRef.current.position.z = enemy.z + recoilZ;
     groupRef.current.rotation.y = enemy.rotationY;
 
     // Enemies have no state field. The cooldown is only running after a strike,
@@ -812,12 +938,38 @@ const EnemyMesh: React.FC<{
       enemy.type === 'bandit_raider' || enemy.type === 'bandit_boss' ? 'heavy_attack' : 'attack';
     poseRef.current = moved ? 'walk' : enemy.attackCooldown > 0 ? attackPose : 'idle';
 
-    if (gameSpeed > 0) {
-      groupRef.current.position.y = Math.abs(Math.sin(t * 11)) * 0.08;
+    const walkBob = gameSpeed > 0 ? Math.abs(Math.sin(t * 11)) * 0.08 : 0;
+    groupRef.current.position.y = walkBob + hitBounceY;
+
+    if (hpFillRef.current) {
+      hpFillRef.current.style.width = `${hpPct}%`;
+    }
+    if (chipFillRef.current) {
+      chipFillRef.current.style.width = `${chipPctRef.current}%`;
+    }
+    if (hpTrackRef.current) {
+      hpTrackRef.current.style.borderColor =
+        hitTimerRef.current > 0
+          ? '#ffffff'
+          : enemy.isBoss || enemy.isMiniBoss
+          ? '#fbbf24'
+          : '#881337';
+      hpTrackRef.current.style.transform = hitTimerRef.current > 0 ? 'scale(1.08)' : 'scale(1)';
+    }
+    if (hpTextRef.current) {
+      const showNum =
+        isSelected || enemy.isBoss || enemy.isMiniBoss || enemy.hp < enemy.maxHp - 0.01;
+      hpTextRef.current.style.display = showNum ? 'block' : 'none';
+      const shownHp = Math.max(0, Math.ceil(enemy.hp));
+      if (showNum && shownHp !== lastShownHpRef.current) {
+        lastShownHpRef.current = shownHp;
+        hpTextRef.current.textContent = `${shownHp}/${enemy.maxHp}`;
+      }
     }
   });
 
-  const hpPercent = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
+  const hpPercent = Math.max(0, Math.min(100, (enemy.hp / Math.max(1, enemy.maxHp)) * 100));
+  const isHeavy = Boolean(enemy.isBoss || enemy.isMiniBoss);
 
   return (
     <group
@@ -843,18 +995,36 @@ const EnemyMesh: React.FC<{
         </Suspense>
       )}
 
-      {/* Overhead Enemy HP Bar */}
-      <Html position={[0, 1.4, 0]} center distanceFactor={24}>
+      {/* Overhead Enemy HP Bar (60fps ref-driven with trailing chip bar & live HP readout) */}
+      <Html position={[0, 1.45, 0]} center distanceFactor={24}>
         <div className="flex flex-col items-center gap-0.5 pointer-events-none">
           {(isSelected || enemy.isBoss || enemy.isMiniBoss || enemy.type === 'bandit_thief') && (
-            <span className="text-[10px] font-bold whitespace-nowrap text-rose-300 bg-slate-950/85 px-1.5 py-0.5 rounded">
+            <span className="text-[10px] font-bold whitespace-nowrap text-rose-200 bg-slate-950/90 px-1.5 py-0.5 rounded border border-rose-500/40 shadow">
               {enemy.fleeing ? '💨 ກຳລັງໜີ! ' : ''}
               {enemy.nameLao}
             </span>
           )}
-          <div className="w-10 h-1.5 bg-slate-950 border border-rose-900 rounded-full overflow-hidden">
+          <span
+            ref={hpTextRef}
+            style={{ display: isSelected || isHeavy || enemy.hp < enemy.maxHp ? 'block' : 'none' }}
+            className="text-[9px] font-black tabular-nums leading-none text-white bg-slate-950/85 px-1.5 py-0.5 rounded border border-rose-500/40 shadow"
+          >
+            {Math.max(0, Math.ceil(enemy.hp))}/{enemy.maxHp}
+          </span>
+          <div
+            ref={hpTrackRef}
+            className={`relative ${
+              isHeavy ? 'w-20 h-2.5' : 'w-14 h-2'
+            } bg-slate-950/95 border border-rose-900 rounded-full overflow-hidden shadow-md transition-transform duration-75`}
+          >
             <div
-              className="h-full bg-rose-500 transition-all duration-150"
+              ref={chipFillRef}
+              className="absolute inset-y-0 left-0 bg-amber-100/95"
+              style={{ width: `${hpPercent}%` }}
+            />
+            <div
+              ref={hpFillRef}
+              className="relative h-full bg-gradient-to-r from-rose-600 to-rose-400"
               style={{ width: `${hpPercent}%` }}
             />
           </div>

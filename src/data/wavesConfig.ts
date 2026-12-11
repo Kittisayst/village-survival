@@ -6,6 +6,8 @@ export interface EnemyStatsConfig {
   maxHp: number;
   damage: number;
   attackRange: number;
+  /** Seconds between attacks (defaults to 1.55s in CombatSystem). */
+  attackCooldown?: number;
   moveSpeed: number;
   color: string;
   scale: number;
@@ -43,9 +45,10 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   wolf: {
     type: 'wolf',
     nameLao: '🐺 ໝາປ່າຫິວໂຫຍ',
-    maxHp: 75,
+    maxHp: 140,
     damage: 10,
     attackRange: 1.4,
+    attackCooldown: 2.2,
     moveSpeed: 3.8,
     color: '#64748b',
     scale: 0.9,
@@ -54,9 +57,10 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   bear: {
     type: 'bear',
     nameLao: '🐻 ໝີປ່າຍັກ',
-    maxHp: 180,
+    maxHp: 340,
     damage: 18,
     attackRange: 1.6,
+    attackCooldown: 2.4,
     moveSpeed: 2.8,
     color: '#451a03',
     scale: 1.25,
@@ -65,9 +69,10 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   alpha_wolf: {
     type: 'alpha_wolf',
     nameLao: '🐺 ຈ່າຝູງໝາປ່າ',
-    maxHp: 240,
+    maxHp: 420,
     damage: 22,
     attackRange: 1.5,
+    attackCooldown: 2.1,
     moveSpeed: 4.2,
     color: '#1e293b',
     scale: 1.2,
@@ -76,9 +81,10 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   shadow_wolf: {
     type: 'shadow_wolf',
     nameLao: '☠️ ໝາປ່າເງົາພິດ',
-    maxHp: 135,
+    maxHp: 220,
     damage: 14,
     attackRange: 1.45,
+    attackCooldown: 2.1,
     moveSpeed: 4.3,
     color: '#581c87',
     scale: 1.05,
@@ -88,9 +94,10 @@ export const ENEMY_CONFIG: Record<EnemyType, EnemyStatsConfig> = {
   alpha_bear: {
     type: 'alpha_bear',
     nameLao: '🐻‍❄️ ໝີຍັກຈ່າຝູງ (ບອສຍ່ອຍ)',
-    maxHp: 420,
+    maxHp: 560,
     damage: 26,
     attackRange: 1.8,
+    attackCooldown: 2.3,
     moveSpeed: 2.7,
     color: '#292524',
     scale: 1.52,
