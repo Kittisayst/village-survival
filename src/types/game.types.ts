@@ -239,6 +239,12 @@ export interface BuildingEntity {
   craftQueue?: Partial<Record<EquipmentId, number>>;
   /** Mined ore piled at this quarry / iron_mine / coal_mine awaiting a mine_hauler. */
   oreStock?: number;
+  /** Firewood stored in a House's hearth (0..HOUSE_FIREWOOD_CAPACITY) for nightly warmth. */
+  firewoodStock?: number;
+  /** True while this House's hearth is burning for the current night. */
+  heatedTonight?: boolean;
+  /** Fractional firewood debt used to honor Lv.2 (-20%) & Lv.3 (-40%) house savings. */
+  firewoodDebt?: number;
 }
 
 export interface NatureNodeEntity {
@@ -299,7 +305,7 @@ export interface VillagerEntity {
   statusText: string;
   path: Array<[number, number]>; // World coordinates waypoints [wx, wz]
   targetEntityId?: string;
-  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass' | 'heal' | 'collect_ore' | 'deposit_mine';
+  targetType?: 'nature' | 'building' | 'storage' | 'enemy' | 'deer' | 'withdraw' | 'deliver' | 'unload' | 'sticks' | 'fetch' | 'carcass' | 'heal' | 'collect_ore' | 'deposit_mine' | 'fetch_home_fuel' | 'deposit_home_fuel';
   // Set while fetching or carrying materials for a building site
   haulSiteId?: string;
   haulResource?: ResourceType;

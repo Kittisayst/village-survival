@@ -7,6 +7,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { BUILDINGS_CONFIG, BUILDING_LIST } from '../../data/buildingsConfig';
 import { homeCapacity, needsHouse } from '../../data/housing';
 import { isMineBuilding, mineStockCapacity } from '../../data/deposits';
+import { HOUSE_FIREWOOD_CAPACITY } from '../../data/firewood';
 import { gridManager } from '../../engine/GridManager';
 import { seasonManager } from '../../engine/SeasonManager';
 import { BuildingEntity, BuildingType, Season } from '../../types/game.types';
@@ -610,15 +611,117 @@ const AncientAltarMesh: React.FC<{ season: Season }> = React.memo(({ season }) =
   );
 });
 
+const FIREWOOD_LOG_GEO = new THREE.BoxGeometry(0.11, 0.085, 0.34);
+const SMOKE_PUFF_GEO = new THREE.SphereGeometry(0.14, 6, 5);
+const SMOKE_PUFF_MAT = new THREE.MeshBasicMaterial({
+  color: '#e2e8f0',
+  transparent: true,
+  opacity: 0.34,
+  depthWrite: false,
+});
+
+/** 3D firewood stack outside a House + gentle rising chimney smoke when the hearth is burning. */
+const HouseHearthFX: React.FC<{
+  building: BuildingEntity;
+  season: Season;
+  w: number;
+  d: number;
+  h: number;
+  hasResidents: boolean;
+}> = React.memo(({ building, season, w, d, h, hasResidents }) => {
+  const smokeGroupRef = useRef<THREE.Group>(null);
+  const puffRefs = useRef<Array<THREE.Mesh | null>>([null, null, null]);
+  const stock = Math.min(HOUSE_FIREWOOD_CAPACITY, Math.max(0, building.firewoodStock ?? 0));
+  const phase = ((building.gridX * 13 + building.gridZ * 7) % 10) * 0.37;
+
+  useFrame(({ clock }) => {
+    const grp = smokeGroupRef.current;
+    if (!grp) return;
+    const night = nightGlowFactor(seasonManager.getLiveTimeOfDay());
+    const active =
+      hasResidents &&
+      (Boolean(building.heatedTonight) || (season === 'winter' && stock > 0 && night > 0.1));
+    grp.visible = active;
+    if (!active) return;
+
+    const t = clock.getElapsedTime() * 0.55 + phase;
+    for (let i = 0; i < 3; i++) {
+      const m = puffRefs.current[i];
+      if (!m) continue;
+      const p = (t + i / 3) % 1;
+      m.position.set(
+        Math.sin(p * Math.PI * 2 + i) * 0.14 + p * 0.22,
+        p * 1.25,
+        Math.cos(p * Math.PI * 1.5 + i) * 0.08
+      );
+      const s = 0.55 + p * 1.15;
+      m.scale.set(s, s * 0.85, s);
+    }
+  });
+
+  // 2 rows of 3 split firewood billets tucked neatly beside the house wall
+  const slots: Array<[number, number, number]> = [
+    [-0.12, 0.06, 0],
+    [0.0, 0.06, 0.02],
+    [0.12, 0.06, -0.01],
+    [-0.08, 0.145, 0.01],
+    [0.04, 0.145, -0.01],
+    [0.0, 0.23, 0.0],
+  ];
+
+  return (
+    <group>
+      {/* Neat wooden firewood rack + visible stacked logs (0..6) beside the house */}
+      <group position={[w * 0.44, 0, -d * 0.24]}>
+        <mesh position={[0, 0.015, 0]} receiveShadow>
+          <boxGeometry args={[0.42, 0.03, 0.38]} />
+          <meshStandardMaterial color="#5c3a1e" roughness={0.95} />
+        </mesh>
+        {slots.slice(0, stock).map(([lx, ly, lz], i) => (
+          <mesh
+            key={i}
+            geometry={FIREWOOD_LOG_GEO}
+            position={[lx, ly, lz]}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial
+              color={i % 2 === 0 ? '#9a4418' : '#c25920'}
+              roughness={0.9}
+              flatShading
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Soft rising chimney smoke when the House hearth is lit */}
+      <group ref={smokeGroupRef} position={[w * 0.14, h + 0.08, -d * 0.12]} visible={false}>
+        {[0, 1, 2].map((i) => (
+          <mesh
+            key={i}
+            ref={(el) => {
+              puffRefs.current[i] = el;
+            }}
+            geometry={SMOKE_PUFF_GEO}
+            material={SMOKE_PUFF_MAT}
+          />
+        ))}
+      </group>
+    </group>
+  );
+});
+
 const BuildingMesh: React.FC<{
   building: BuildingEntity;
   season: Season;
   day: number;
   isUnmannedTower: boolean;
   houseVacancy?: { residents: number; capacity: number; hasHomeless: boolean };
+  houseCold?: boolean;
+  houseHasResidents?: boolean;
   isSelected: boolean;
   onSelectId: (id: string, e: ThreeEvent<MouseEvent>) => void;
-}> = React.memo(({ building, season, day, isUnmannedTower, houseVacancy, isSelected, onSelectId }) => {
+}> = React.memo(({ building, season, day, isUnmannedTower, houseVacancy, houseCold, houseHasResidents, isSelected, onSelectId }) => {
   const config = BUILDINGS_CONFIG[building.type];
   const [w, d] = building.size;
   const [wx, wz] = gridManager.gridToWorldCenter(building.gridX, building.gridZ, w, d);
@@ -697,7 +800,20 @@ const BuildingMesh: React.FC<{
             <FarmCropOverlay season={season} day={day} w={w} d={d} />
           )}
           {isMineBuilding(building.type) && <MineOrePile building={building} />}
-          {LIT_BUILDINGS.has(building.type) && (
+          {building.type === 'house' && (
+            <HouseHearthFX
+              building={building}
+              season={season}
+              w={w}
+              d={d}
+              h={h}
+              hasResidents={Boolean(houseHasResidents)}
+            />
+          )}
+          {LIT_BUILDINGS.has(building.type) &&
+            (building.type !== 'house' ||
+              Boolean(building.heatedTonight) ||
+              (building.firewoodStock ?? 0) > 0) && (
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
               position={[0, 0.03, 0]}
@@ -722,17 +838,26 @@ const BuildingMesh: React.FC<{
         </Html>
       )}
 
-      {/* Vacancy badge over constructed House that is not yet full of residents */}
-      {houseVacancy && !isSelected && (
+      {/* House status badges (cold/no-firewood alert + vacancy) */}
+      {(houseCold || houseVacancy) && !isSelected && (
         <Html position={[0, h + 1.05, 0]} center distanceFactor={26}>
-          <div
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shadow pointer-events-none border ${
-              houseVacancy.hasHomeless
-                ? 'bg-sky-950/90 border-sky-400/85 text-sky-200'
-                : 'bg-slate-900/85 border-slate-400/60 text-slate-200'
-            }`}
-          >
-            🏠 ຜູ້ອາໄສ {houseVacancy.residents}/{houseVacancy.capacity}
+          <div className="flex flex-col items-center gap-0.5 pointer-events-none">
+            {houseCold && (
+              <div className="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shadow border bg-rose-950/92 border-rose-400/85 text-rose-200">
+                🪵 ຂາດຟືນ!
+              </div>
+            )}
+            {houseVacancy && (
+              <div
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shadow border ${
+                  houseVacancy.hasHomeless
+                    ? 'bg-sky-950/90 border-sky-400/85 text-sky-200'
+                    : 'bg-slate-900/85 border-slate-400/60 text-slate-200'
+                }`}
+              >
+                🏠 ຜູ້ອາໄສ {houseVacancy.residents}/{houseVacancy.capacity}
+              </div>
+            )}
           </div>
         </Html>
       )}
@@ -828,6 +953,12 @@ export const BuildingLayer: React.FC = () => {
         const residents = cap > 0 ? residentCounts.get(b.id) ?? 0 : 0;
         const houseVacancy =
           cap > 0 && residents < cap ? { residents, capacity: cap, hasHomeless } : undefined;
+        const houseCold =
+          b.type === 'house' &&
+          b.isConstructed &&
+          residents > 0 &&
+          !b.heatedTonight &&
+          (b.firewoodStock ?? 0) <= 0;
         return (
           <BuildingMesh
             key={b.id}
@@ -838,6 +969,8 @@ export const BuildingLayer: React.FC = () => {
               b.type === 'watchtower' && b.isConstructed && !mannedTowerIds.has(b.id)
             }
             houseVacancy={houseVacancy}
+            houseCold={houseCold}
+            houseHasResidents={residents > 0}
             isSelected={selectedBuildingId === b.id}
             onSelectId={handleSelectBuilding}
           />

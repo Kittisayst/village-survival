@@ -37,6 +37,11 @@ import { homeCapacity, homeOf, needsHouse, residentsOf } from '../../data/housin
 import { availableFor, workersAt, workplaceSlots } from '../../data/workplaces';
 import { isMineBuilding, MINE_RESOURCE, mineStockCapacity } from '../../data/deposits';
 import {
+  HOUSE_FIREWOOD_CAPACITY,
+  houseMinFuelNeeded,
+  houseNightBurn,
+} from '../../data/firewood';
+import {
   EXPEDITION_RATIONS_FOOD,
   EXPEDITION_SITES,
   launchExpedition,
@@ -953,6 +958,66 @@ const CraftQueueSection: React.FC<{ building: BuildingEntity }> = ({ building })
   );
 };
 
+const HouseFirewoodCard: React.FC<{ building: BuildingEntity }> = ({ building }) => {
+  const season = useGameStore((s) => s.season);
+  const activeNightEvent = useGameStore((s) => s.activeNightEvent);
+  if (building.type !== 'house' || !building.isConstructed) return null;
+
+  const stock = building.firewoodStock ?? 0;
+  const blizzard = activeNightEvent === 'blizzard';
+  const need = houseMinFuelNeeded(season, blizzard);
+  const burn = houseNightBurn(building, season, blizzard);
+  const pct = Math.min(100, Math.round((stock / HOUSE_FIREWOOD_CAPACITY) * 100));
+  const heated = Boolean(building.heatedTonight);
+  const isEmpty = stock <= 0 && !heated;
+  const isLow = !heated && stock > 0 && stock < need;
+
+  return (
+    <div
+      className={`rounded-xl border px-3 py-2 space-y-1.5 text-xs ${
+        isEmpty
+          ? 'bg-rose-950/45 border-rose-500/45'
+          : heated
+          ? 'bg-amber-950/35 border-amber-500/40'
+          : 'bg-white/[0.07] border-white/15'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-slate-100">🪵 ຟືນໃນເຮືອນ</span>
+        <span
+          className={`font-bold tabular-nums ${
+            isEmpty ? 'text-rose-300' : isLow ? 'text-amber-300' : 'text-emerald-300'
+          }`}
+        >
+          {stock} / {HOUSE_FIREWOOD_CAPACITY}
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+        <div
+          className={`h-full transition-all ${
+            isEmpty ? 'bg-rose-500' : isLow ? 'bg-amber-400' : 'bg-orange-400'
+          }`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className={isEmpty ? 'text-rose-200 font-semibold' : 'text-slate-300'}>
+          {heated
+            ? '🔥 ເຕົາໄຟອຸ່ນຄືນນີ້'
+            : isEmpty
+            ? '🥶 ຂາດຟືນ! ຊາວບ້ານຈະໜາວຕອນນອນ'
+            : isLow
+            ? '🪵 ຟືນໃກ້ໝົດ (ຈະໄປເອົາກ່ອນນອນ)'
+            : '✅ ພ້ອມສຳລັບຄືນນີ້'}
+        </span>
+        <span className="text-slate-400 tabular-nums shrink-0">
+          ~{Number.isInteger(burn) ? burn : burn.toFixed(1)}/ຄືນ
+        </span>
+      </div>
+    </div>
+  );
+};
+
 const MineStockCard: React.FC<{ building: BuildingEntity }> = ({ building }) => {
   const villagers = useGameStore((s) => s.villagers);
   if (!isMineBuilding(building.type)) return null;
@@ -1014,7 +1079,14 @@ const Workers: React.FC<{ building: BuildingEntity }> = ({ building }) => {
     if (building.type === 'gear_store') return <GearStoreView />;
     if (building.type === 'pier') return <PierExpeditionCard />;
     if (building.type === 'ancient_altar') return <AncientAltarCard />;
-    if (isHome) return <Residents building={building} />;
+    if (isHome) {
+      return (
+        <div className="space-y-3">
+          {building.type === 'house' && <HouseFirewoodCard building={building} />}
+          <Residents building={building} />
+        </div>
+      );
+    }
     return <p className="text-xs text-slate-300">ອາຄານນີ້ບໍ່ຕ້ອງໃຊ້ຄົນເຮັດວຽກ.</p>;
   }
 

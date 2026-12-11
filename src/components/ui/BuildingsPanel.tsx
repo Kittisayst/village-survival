@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Building2, Hammer, Heart, Users, X } from 'lucide-react';
 import { BUILDINGS_CONFIG, isVillageCenter } from '../../data/buildingsConfig';
+import { HOUSE_FIREWOOD_CAPACITY } from '../../data/firewood';
 import { homeCapacity, residentsOf } from '../../data/housing';
 import { workersAt, workplaceSlots } from '../../data/workplaces';
 import { useGameStore } from '../../store/useGameStore';
@@ -117,10 +118,23 @@ export const BuildingsPanel: React.FC = () => {
                         {filledSlots}/{totalSlots} ຄົນ
                       </span>
                     ) : houseCap > 0 ? (
-                      <span className="inline-flex items-center gap-1 text-sky-300">
-                        <Users className="w-3 h-3" />
-                        {residents}/{houseCap} ຜູ້ອາໄສ
-                      </span>
+                      <>
+                        <span className="inline-flex items-center gap-1 text-sky-300">
+                          <Users className="w-3 h-3" />
+                          {residents}/{houseCap} ຜູ້ອາໄສ
+                        </span>
+                        {b.type === 'house' && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 tabular-nums font-semibold ${
+                              (b.firewoodStock ?? 0) <= 0 && !b.heatedTonight
+                                ? 'text-rose-300'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            🪵 {b.firewoodStock ?? 0}/{HOUSE_FIREWOOD_CAPACITY}
+                          </span>
+                        )}
+                      </>
                     ) : (
                       <span className="text-slate-400">ພ້ອມໃຊ້ງານ</span>
                     )}

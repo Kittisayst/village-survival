@@ -142,15 +142,12 @@ export class SeasonManager {
       combatSystem.onAnimalHour(nextYear, nextDay, nextSeason);
     }
 
-    // At dawn, relight the fire visually if there is firewood on hand
-    if (
-      prevTime < DAWN &&
-      nextTime >= DAWN &&
-      !state.fireLit &&
-      state.resources.firewood > 0 &&
-      isFounded(state.buildings)
-    ) {
-      useGameStore.setState({ fireLit: true });
+    // At dawn, clear overnight house hearth burn state & relight the campfire if firewood is on hand
+    if (prevTime < DAWN && nextTime >= DAWN && isFounded(state.buildings)) {
+      useGameStore.getState().clearHouseNightHeat();
+      if (!state.fireLit && state.resources.firewood > 0) {
+        useGameStore.setState({ fireLit: true });
+      }
     }
 
     // As night falls the village fire takes firewood (or coal as 1:3 winter backup!)
@@ -181,6 +178,19 @@ export class SeasonManager {
         if (!fireLit) {
           useUIStore.getState().showNotification('⚠️ ຟືນ ແລະ ຖ່ານຫີນບໍ່ພໍ ກອງໄຟມອດ! ຄົນອ້ອມໄຟຈະໜາວ');
         }
+      }
+
+      // Burn nightly firewood inside occupied Houses (ເຮືອນພັກ)
+      const latest = useGameStore.getState();
+      const overdrive = latest.bonfireOverdriveUntilDay > now;
+      const blizzard = latest.activeNightEvent === 'blizzard';
+      const coldHouses = latest.burnHouseFirewoodForNight(nextSeason, blizzard, overdrive);
+      if (coldHouses > 0 && latest.resources.firewood <= 0) {
+        useUIStore
+          .getState()
+          .showNotification(
+            `🥶 ມີ ${coldHouses} ເຮືອນພັກທີ່ບໍ່ມີຟືນຄືນນີ້! ຊາວບ້ານໃນເຮືອນຈະໜາວ`
+          );
       }
     }
 

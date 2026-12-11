@@ -103,11 +103,15 @@ const AWAKE_HEAL = 0.6;
 export const restHealMultiplier = (
   v: VillagerEntity,
   buildings: BuildingEntity[],
-  fireLit: boolean
+  fireLit: boolean,
+  overdriveActive = false
 ): number => {
   if (isIndoors(v)) {
     const bed = bedOf(v, buildings);
     if (bed?.type === 'house') {
+      const warm =
+        overdriveActive || Boolean(bed.heatedTonight) || (bed.firewoodStock ?? 0) > 0;
+      if (!warm) return 0;
       return HOUSE_HEAL_BY_LEVEL[bed.level - 1] ?? HOUSE_HEAL_BY_LEVEL[0];
     }
     return LODGE_HEAL;

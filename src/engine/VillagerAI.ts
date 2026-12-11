@@ -50,6 +50,9 @@ import { PACE, WORK_PACE } from '../data/pace';
 import { isNight, isSleepTime } from '../data/restPose';
 import {
   FETCH_SECONDS,
+  HOUSE_FETCH_SECONDS,
+  HOUSE_FIREWOOD_CAPACITY,
+  HOUSE_FUEL_TRIP,
   SPLIT_SECONDS,
   STICKS_PER_TRIP,
   STICK_SECONDS,
@@ -57,6 +60,7 @@ import {
   WOOD_PER_SPLIT,
   finishedHuts,
   firewoodCapacity,
+  houseMinFuelNeeded,
   nightBurn,
   splitYield,
 } from '../data/firewood';
@@ -178,15 +182,38 @@ export class VillagerAIManager {
     const nowDay = (state.year - 1) * 25 + state.day + timeOfDay;
     const overdriveActive = bonfireOverdriveUntilDay > nowDay;
     const blizzardActive = activeNightEvent === 'blizzard';
-    // Sleeping round a fire that has gone out
-    const coldCamp = !fireLit && isNight(timeOfDay) && v.state === 'GATHERING' && !isIndoors(v);
+    // Sleeping round a fire that has gone out, or indoors in a warm/cold House
+    const inside = isIndoors(v);
+    const bed = inside ? bedOf(v, state.buildings) : undefined;
+    const inWarmHouse =
+      inside &&
+      bed?.type === 'house' &&
+      (overdriveActive || Boolean(bed.heatedTonight) || (bed.firewoodStock ?? 0) > 0);
+    const inColdHouse =
+      inside &&
+      bed?.type === 'house' &&
+      !overdriveActive &&
+      !bed.heatedTonight &&
+      (bed.firewoodStock ?? 0) <= 0;
+    const coldCamp = !fireLit && isNight(timeOfDay) && v.state === 'GATHERING' && !inside;
 
     const cold = coldMultiplier(v) * traitColdMultiplier(v);
     const blizzardMult = blizzardActive ? 2.0 : 1.0;
 
-    if (overdriveActive) {
-      // Bonfire Overdrive radiates warmth across the whole village
+    if (overdriveActive || inWarmHouse) {
+      // Bonfire Overdrive or a heated House hearth radiates steady warmth
       v.warmth = Math.min(100, v.warmth + (5.0 / PACE) * dt);
+    } else if (inColdHouse) {
+      // Unheated House with 0 firewood: chills residents at night and risks frostbite in winter
+      if (season === 'winter' || blizzardActive) {
+        v.warmth = Math.max(0, v.warmth - (2.0 / PACE) * cold * blizzardMult * dt);
+      } else if (season === 'autumn') {
+        v.warmth = Math.max(22, v.warmth - (1.4 / PACE) * cold * dt);
+      } else if (isNight(timeOfDay)) {
+        v.warmth = Math.max(35, v.warmth - (1.0 / PACE) * cold * dt);
+      } else {
+        v.warmth = Math.min(100, v.warmth + (3.0 / PACE) * dt);
+      }
     } else if (season === 'winter' || blizzardActive) {
       v.warmth = Math.max(0, v.warmth - (2.2 / PACE) * cold * blizzardMult * dt);
     } else if (coldCamp) {
@@ -197,11 +224,11 @@ export class VillagerAIManager {
       v.warmth = Math.min(100, v.warmth + (4.0 / PACE) * dt);
     }
 
-    // Illness system: Poison drains HP over time; Frostbite strikes freezing uncloaked villagers outdoors
+    // Illness system: Poison drains HP over time; Frostbite strikes freezing uncloaked villagers outdoors or in cold houses
     if (v.illness === 'poison') {
       v.hp = Math.max(0, v.hp - (1.25 / PACE) * dt);
     } else if (v.illness === 'frostbite') {
-      if (isIndoors(v) || overdriveActive) {
+      if ((inside && !inColdHouse) || overdriveActive) {
         v.illnessTimer = (v.illnessTimer ?? 0) + dt;
         if (v.illnessTimer >= 12) {
           v.illness = undefined;
@@ -211,7 +238,7 @@ export class VillagerAIManager {
       }
     } else if (
       (season === 'winter' || blizzardActive) &&
-      !isIndoors(v) &&
+      (!inside || inColdHouse) &&
       !overdriveActive &&
       v.warmth < 22 &&
       !v.equippedBody
@@ -221,7 +248,7 @@ export class VillagerAIManager {
         v.illness = 'frostbite';
         v.illnessTimer = 0;
         state.sayVillager(v.id, '🥶 ໜາວສັ່ນ! ເປັນໄຂ້ໜາວແລ້ວ!');
-        useUIStore.getState().showNotification(`🥶 ${v.name} ເປັນໄຂ້ໜາວ! ຕ້ອງພັກໃນເຮືອນ ຫຼື ໄປໂຮງຢາ`);
+        useUIStore.getState().showNotification(`🥶 ${v.name} ເປັນໄຂ້ໜາວ! ຕ້ອງພັກໃນເຮືອນອຸ່ນ ຫຼື ໄປໂຮງຢາ`);
       }
     } else if (v.illnessTimer) {
       v.illnessTimer = Math.max(0, v.illnessTimer - dt * 0.5);
@@ -230,8 +257,8 @@ export class VillagerAIManager {
     if (v.hunger <= 0 || v.warmth <= 0) {
       const dmgRate = (v.hunger <= 0 ? 3.5 : 0) + (v.warmth <= 0 ? 4.0 : 0);
       v.hp = Math.max(0, v.hp - (dmgRate / PACE) * dt);
-    } else if (!coldCamp && !v.illness && v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
-      const restBonus = restHealMultiplier(v, state.buildings, fireLit);
+    } else if (!coldCamp && !inColdHouse && !v.illness && v.hunger > 60 && v.warmth > 60 && v.hp < v.maxHp) {
+      const restBonus = restHealMultiplier(v, state.buildings, fireLit, overdriveActive);
       const healing = healingMultiplier(v) * restBonus;
       v.hp = Math.min(v.maxHp, v.hp + (2.5 / PACE) * healing * dt);
     }
@@ -251,7 +278,10 @@ export class VillagerAIManager {
     }
 
     if (v.state !== 'SEEKING_FOOD' && v.state !== 'SEEKING_WARMTH' && v.state !== 'COMBAT') {
-      if (v.warmth < 28 && (season === 'winter' || blizzardActive)) {
+      if (
+        (v.warmth < 28 && (season === 'winter' || blizzardActive)) ||
+        (inColdHouse && v.warmth < 32 && fireLit)
+      ) {
         this.sendToWarmShelter(v);
       } else if (
         (v.illness || v.hp < v.maxHp * 0.6) &&
@@ -319,12 +349,17 @@ export class VillagerAIManager {
 
     const slot = this.homelessSlot(v, index);
     const sleepTime = this.isResting(v);
+    const doingHomeFuel =
+      v.targetType === 'fetch_home_fuel' || v.targetType === 'deposit_home_fuel';
     const canBeCalled =
-      v.state === 'IDLE' || v.state === 'MOVE_TO_TARGET' || v.state === 'WORK';
+      !doingHomeFuel &&
+      (v.state === 'IDLE' || v.state === 'MOVE_TO_TARGET' || v.state === 'WORK');
     // Bed time: home if they have one, else the fire. Fighters keep the opposite hours.
     if (sleepTime && canBeCalled && v.carryingAmount === 0) {
       if (this.sendToBed(v, index)) {
-        state.sayVillager(v.id, 'ຮອດເວລານອນແລ້ວ');
+        if (v.targetType !== 'fetch_home_fuel') {
+          state.sayVillager(v.id, 'ຮອດເວລານອນແລ້ວ');
+        }
         return;
       }
     }
@@ -342,10 +377,18 @@ export class VillagerAIManager {
         }
         if (!this.moveAlongPath(v, effectiveSpeed, dt)) break;
         if (atHome) {
+          const nowDay = (state.year - 1) * 25 + state.day + state.timeOfDay;
+          const houseCold =
+            bed?.type === 'house' &&
+            state.bonfireOverdriveUntilDay <= nowDay &&
+            !bed.heatedTonight &&
+            (bed.firewoodStock ?? 0) <= 0;
           v.statusText =
             bed && bed.type !== 'house'
               ? `😴 ນອນຫຼັບຢູ່${BUILDINGS_CONFIG[bed.type].nameLao}`
-              : '😴 ນອນຫຼັບຢູ່ເຮືອນ';
+              : houseCold
+              ? '🥶 ນອນໃນເຮືອນເຢັນ (ບໍ່ມີຟືນ!)'
+              : '😴 ນອນຫຼັບອຸ່ນຢູ່ເຮືອນ';
         } else {
           this.faceCenter(v);
           v.statusText = sleepTime ? '😴 ນອນຫຼັບຢູ່ກອງໄຟ' : '🔥 ນັ່ງອ້ອມກອງໄຟ';
@@ -505,6 +548,26 @@ export class VillagerAIManager {
       case 'RETURN_TO_STORAGE': {
         const arrived = this.moveAlongPath(v, effectiveSpeed, dt);
         if (arrived) {
+          if (v.targetType === 'deposit_home_fuel' && v.targetEntityId) {
+            const added = useGameStore
+              .getState()
+              .depositHouseFirewood(v.targetEntityId, v.carryingAmount);
+            if (added < v.carryingAmount && v.carryingResource) {
+              useGameStore
+                .getState()
+                .depositResource(v.carryingResource, v.carryingAmount - added);
+            }
+            v.carryingResource = undefined;
+            v.carryingAmount = 0;
+            v.haulSiteId = undefined;
+            if (this.isResting(v)) {
+              state.sayVillager(v.id, '🔥 ໃສ່ຟືນໃນເຮືອນແລ້ວ, ນອນອຸ່ນ!');
+              this.sendToBed(v, index, true);
+            } else {
+              this.resetToIdle(v, '🪵 ເກັບຟືນເຂົ້າເຮືອນແລ້ວ');
+            }
+            break;
+          }
           if (v.targetType === 'deposit_mine' && v.targetEntityId) {
             const added = useGameStore.getState().depositMineStock(v.targetEntityId, v.carryingAmount);
             if (added < v.carryingAmount && v.carryingResource) {
@@ -547,13 +610,38 @@ export class VillagerAIManager {
     return isFounded(buildings) && !bedOf(v, buildings) ? index : null;
   }
 
-  private sendToBed(v: VillagerEntity, index: number): boolean {
-    const home = bedOf(v, useGameStore.getState().buildings);
+  private sendToBed(v: VillagerEntity, index: number, skipFuelFetch = false): boolean {
+    const state = useGameStore.getState();
+    const home = bedOf(v, state.buildings);
     const path = home
       ? gridManager.findPathWorld(v.x, v.z, home.gridX, home.gridZ, home.size[0], home.size[1])
       : null;
     // No house, or no way to it: sleep by the fire
     if (!home || !path) return this.sendToCampfire(v, index);
+
+    // Before sleeping in a House (ເຮືອນພັກ), fetch firewood if the house hearth is running low!
+    if (!skipFuelFetch && !state.alarmActive && home.type === 'house') {
+      const nowDay = (state.year - 1) * 25 + state.day + state.timeOfDay;
+      const overdrive = state.bonfireOverdriveUntilDay > nowDay;
+      const need = houseMinFuelNeeded(state.season, state.activeNightEvent === 'blizzard');
+      const stock = home.firewoodStock ?? 0;
+
+      if (!overdrive && !home.heatedTonight && stock < need) {
+        const alreadyFetching = state.villagers.some(
+          (o) =>
+            o.id !== v.id &&
+            (o.targetType === 'fetch_home_fuel' || o.targetType === 'deposit_home_fuel') &&
+            (o.haulSiteId === home.id || o.targetEntityId === home.id)
+        );
+        if (!alreadyFetching && state.resources.firewood > 0) {
+          if (this.sendToFetchHouseFuel(v, home)) {
+            return true;
+          }
+        } else if (stock <= 0 && !alreadyFetching && state.resources.firewood <= 0) {
+          state.sayVillager(v.id, '🥶 ເຮືອນບໍ່ມີຟືນ!');
+        }
+      }
+    }
 
     v.path = path;
     this.dropHaul(v);
@@ -563,8 +651,43 @@ export class VillagerAIManager {
     v.workTimer = 0;
     v.statusText =
       home.type === 'house'
-        ? '🏠 ກຳລັງກັບເຮືອນ'
+        ? (home.firewoodStock ?? 0) <= 0 && !home.heatedTonight
+          ? '🥶 ກັບເຮືອນ (ເຮືອນບໍ່ມີຟືນ!)'
+          : '🏠 ກຳລັງກັບເຮືອນ'
         : `🏠 ກຳລັງໄປນອນຢູ່${BUILDINGS_CONFIG[home.type].nameLao}`;
+    return true;
+  }
+
+  /** Sends a resident to grab firewood from the nearest Woodcutter / Warehouse / Campfire for their House. */
+  private sendToFetchHouseFuel(v: VillagerEntity, home: BuildingEntity): boolean {
+    const state = useGameStore.getState();
+    const sources = [
+      ...finishedHuts(state.buildings),
+      ...state.buildings.filter(
+        (b) => b.isConstructed && (b.type === 'gear_store' || isVillageCenter(b))
+      ),
+    ];
+    const source = this.findNearestBuilding(v, sources);
+    if (!source) return false;
+    const path = gridManager.findPathWorld(
+      v.x,
+      v.z,
+      source.gridX,
+      source.gridZ,
+      source.size[0],
+      source.size[1]
+    );
+    if (!path) return false;
+
+    this.dropHaul(v);
+    v.path = path;
+    v.state = 'MOVE_TO_TARGET';
+    v.targetEntityId = source.id;
+    v.targetType = 'fetch_home_fuel';
+    v.haulSiteId = home.id;
+    v.workTimer = 0;
+    v.statusText = '🪵 ກຳລັງໄປເອົາຟືນເຂົ້າເຮືອນກ່ອນນອນ';
+    state.sayVillager(v.id, '🪵 ໄປເອົາຟືນເຂົ້າເຮືອນກ່ອນນອນ');
     return true;
   }
 
@@ -887,12 +1010,16 @@ export class VillagerAIManager {
     return enemies.filter((e) => gridManager.findWallOnLine(v.x, v.z, e.x, e.z) === null);
   }
 
-  /** Burns firewood for one warm-up; upgraded houses need less. False if the store is empty. */
+  /** Burns firewood for one warm-up; heated houses reuse their hearth, upgraded houses need less. */
   private burnFirewood(v: VillagerEntity): boolean {
     const { buildings, resources, consumeResource } = useGameStore.getState();
+    const shelter = buildings.find((b) => b.id === v.targetEntityId);
+    // Already warming up inside a House whose hearth is burning tonight
+    if (shelter?.type === 'house' && shelter.heatedTonight) {
+      return true;
+    }
     if (resources.firewood <= 0) return false;
 
-    const shelter = buildings.find((b) => b.id === v.targetEntityId);
     const saving =
       shelter?.type === 'house'
         ? BUILDINGS_CONFIG.house.levels.find((l) => l.level === shelter.level)?.firewoodSaving ?? 0
@@ -933,6 +1060,10 @@ export class VillagerAIManager {
     const meal = mealAt(state.timeOfDay, state.day, state.year);
     const due = meal !== null && v.lastMeal !== meal;
     if (!due && v.hunger >= STARVING_HUNGER) return;
+    // Finish delivering carried resources (e.g. fish/ore/wood) to storage before sitting down for a routine meal
+    if (v.state === 'RETURN_TO_STORAGE' && v.carryingAmount > 0 && v.hunger >= STARVING_HUNGER) {
+      return;
+    }
 
     const seat = this.seatPath(v, state.villagers.indexOf(v));
     if (!seat) return;
@@ -973,9 +1104,12 @@ export class VillagerAIManager {
 
   private sendToWarmShelter(v: VillagerEntity): void {
     const state = useGameStore.getState();
-    // Where they sleep if they have such a place, else the village fire
+    const ownBed = bedOf(v, state.buildings);
+    const ownHouseCold =
+      ownBed?.type === 'house' && !ownBed.heatedTonight && (ownBed.firewoodStock ?? 0) <= 0;
+    // Use own bed unless it is an unheated empty house — in that case head to the lit Campfire!
     const house =
-      bedOf(v, state.buildings) ??
+      (!ownHouseCold ? ownBed : undefined) ??
       this.findNearestBuilding(
         v,
         state.buildings.filter((b) => isVillageCenter(b) && b.isConstructed)
@@ -1001,8 +1135,10 @@ export class VillagerAIManager {
 
     v.state = 'SEEKING_WARMTH';
     v.workTimer = 0;
-    v.statusText = '❄️ ໜາວຫຼາຍ! ກຳລັງກັບເຮືອນໄປຜີງໄຟ...';
-    state.sayVillager(v.id, 'ໜາວຫຼາຍ!');
+    v.statusText = ownHouseCold
+      ? '🥶 ເຮືອນບໍ່ມີຟືນ! ອອກມາຜີງກອງໄຟ...'
+      : '❄️ ໜາວຫຼາຍ! ກຳລັງກັບເຮືອນໄປຜີງໄຟ...';
+    state.sayVillager(v.id, ownHouseCold ? '🥶 ເຮືອນບໍ່ມີຟືນ!' : 'ໜາວຫຼາຍ!');
   }
 
   private moveAlongPath(v: VillagerEntity, speed: number, dt: number): boolean {
@@ -1871,6 +2007,7 @@ export class VillagerAIManager {
     if (v.targetType === 'carcass') return SKINNING_SECONDS;
     if (v.targetType === 'sticks') return STICK_SECONDS;
     if (v.targetType === 'fetch') return FETCH_SECONDS;
+    if (v.targetType === 'fetch_home_fuel') return HOUSE_FETCH_SECONDS;
     if (v.targetType === 'nature') {
       const node = natureNodes.find((n) => n.id === v.targetEntityId);
       if (!node) return null;
@@ -1891,7 +2028,7 @@ export class VillagerAIManager {
     if (b.type === 'fishing_hut') {
       const season = useGameStore.getState().season;
       const lvl = BUILDINGS_CONFIG.fishing_hut.levels.find((l) => l.level === b.level);
-      const base = season === 'winter' ? 21 : 14;
+      const base = season === 'winter' ? 12 : 8;
       return base / (lvl?.productionBonus ?? 1);
     }
     return b.type === 'farm' ? FARM_SECONDS : null;
@@ -2010,6 +2147,52 @@ export class VillagerAIManager {
       v.carryingResource = 'firewood';
       v.carryingAmount = STICKS_PER_TRIP;
       this.sendToTownHall(v);
+      return;
+    }
+    if (v.targetType === 'fetch_home_fuel') {
+      const home = state.buildings.find(
+        (b) => b.id === v.haulSiteId && b.type === 'house' && b.isConstructed
+      );
+      if (!home) {
+        v.haulSiteId = undefined;
+        this.resetToIdle(v, 'ເຮືອນບໍ່ມີແລ້ວ');
+        return;
+      }
+      const room = Math.max(0, HOUSE_FIREWOOD_CAPACITY - (home.firewoodStock ?? 0));
+      const want = Math.min(HOUSE_FUEL_TRIP, room);
+      const load = want > 0 ? state.consumeResource('firewood', want) : 0;
+      if (load <= 0) {
+        v.haulSiteId = undefined;
+        if (this.isResting(v)) {
+          const idx = state.villagers.findIndex((o) => o.id === v.id);
+          state.sayVillager(v.id, '🥶 ຟືນໝົດ! ຕ້ອງນອນໜາວໃນເຮືອນ');
+          this.sendToBed(v, Math.max(0, idx), true);
+        } else {
+          this.resetToIdle(v, '⚠️ ຟືນໃນສາງໝົດ!');
+        }
+        return;
+      }
+      const path = gridManager.findPathWorld(
+        v.x,
+        v.z,
+        home.gridX,
+        home.gridZ,
+        home.size[0],
+        home.size[1]
+      );
+      if (!path) {
+        state.depositResource('firewood', load);
+        v.haulSiteId = undefined;
+        this.resetToIdle(v, '🧱 ກັບເຮືອນບໍ່ໄດ້ (ທາງຖືກກັ້ນ)');
+        return;
+      }
+      v.carryingResource = 'firewood';
+      v.carryingAmount = load;
+      v.path = path;
+      v.targetEntityId = home.id;
+      v.targetType = 'deposit_home_fuel';
+      v.state = 'RETURN_TO_STORAGE';
+      v.statusText = `🪵 ກຳລັງແບກຟືນເຂົ້າເຮືອນ (+${load})`;
       return;
     }
     if (v.targetType === 'fetch') {
@@ -2175,8 +2358,15 @@ export class VillagerAIManager {
   private storeHands(v: VillagerEntity): void {
     const state = useGameStore.getState();
     const broughtFirewood = v.carryingResource === 'firewood' && v.carryingAmount > 0;
+    const deliveredFish =
+      v.job === 'fisher' && v.carryingResource === 'food' && v.carryingAmount > 0
+        ? v.carryingAmount
+        : 0;
     if (v.carryingResource && v.carryingAmount > 0) {
       state.depositResource(v.carryingResource, v.carryingAmount);
+    }
+    if (deliveredFish > 0) {
+      spawnFloatingPop(v.x, 1.55, v.z, `+${deliveredFish} 🐟`, 'heal');
     }
     if (v.carryingHide) state.depositResource('hide', v.carryingHide);
     v.carryingResource = undefined;
@@ -2500,6 +2690,13 @@ export class VillagerAIManager {
     if (v.targetType === 'fetch') {
       return state.resources.firewood > 0 && finishedHuts(state.buildings).length > 0;
     }
+    if (v.targetType === 'fetch_home_fuel') {
+      return (
+        state.resources.firewood > 0 &&
+        state.buildings.some((b) => b.id === v.targetEntityId && b.isConstructed) &&
+        state.buildings.some((b) => b.id === v.haulSiteId && b.type === 'house' && b.isConstructed)
+      );
+    }
     if (v.targetType === 'heal') {
       return (
         v.hp < v.maxHp &&
@@ -2524,6 +2721,7 @@ export class VillagerAIManager {
     if (v.job === 'toolsmith') return '🔨 ກຳລັງຕີເຫຼັກ...';
     if (v.targetType === 'sticks') return 'ກຳລັງເກັບກິ່ງໄມ້ເປັນຟືນ...';
     if (v.targetType === 'fetch') return 'ກຳລັງຂົນຟືນອອກຈາກໂຮງ...';
+    if (v.targetType === 'fetch_home_fuel') return '🪵 ກຳລັງກອບຟືນກັບເຮືອນ...';
     if (v.targetType === 'building') {
       const b = useGameStore.getState().buildings.find((item) => item.id === v.targetEntityId);
       if (b && isBuildSite(b)) {

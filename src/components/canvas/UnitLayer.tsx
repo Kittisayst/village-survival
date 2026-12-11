@@ -464,10 +464,20 @@ const VillagerMesh: React.FC<{
   const groupRef = useRef<THREE.Group>(null);
   const poseRef = useRef<Pose>('idle');
   const carryBundleRef = useRef<THREE.Mesh>(null);
+  const carryBundleMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const fishCarryRef = useRef<THREE.Group>(null);
   const pouchRef = useRef<THREE.Group>(null);
   const pouchContentsRef = useRef<THREE.Group>(null);
   const groundPackRef = useRef<THREE.Group>(null);
   const groundContentsRef = useRef<THREE.Group>(null);
+  const [isFishingNow, setIsFishingNow] = useState(
+    () =>
+      villager.job === 'fisher' &&
+      villager.state === 'WORK' &&
+      villager.targetType === 'building' &&
+      Boolean(villager.targetEntityId)
+  );
+  const isFishingRef = useRef(isFishingNow);
   const [isInjured, setIsInjured] = useState(() => villager.hp < villager.maxHp);
   const injuredRef = useRef(villager.hp < villager.maxHp);
   const lastHpRef = useRef(villager.hp);
@@ -492,11 +502,6 @@ const VillagerMesh: React.FC<{
   const sleeping =
     isAtFire(villager) &&
     restPoseFor(villager.job, useGameStore.getState().timeOfDay) === 'sleep';
-  const isFishing =
-    villager.job === 'fisher' &&
-    villager.state === 'WORK' &&
-    villager.targetType === 'building' &&
-    Boolean(villager.targetEntityId);
 
   useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
@@ -552,6 +557,12 @@ const VillagerMesh: React.FC<{
             (b) => b.id === villager.targetEntityId && b.type === 'fishing_hut' && b.isConstructed
           )
         : undefined;
+
+    const nowFishing = Boolean(fishingHut);
+    if (nowFishing !== isFishingRef.current) {
+      isFishingRef.current = nowFishing;
+      setIsFishingNow(nowFishing);
+    }
 
     if (fishingHut) {
       const [hx, hz] = gridManager.gridToWorldCenter(
@@ -658,8 +669,22 @@ const VillagerMesh: React.FC<{
       ? 'walk'
       : 'idle';
 
+    const carryingFish =
+      villager.job === 'fisher' &&
+      villager.carryingResource === 'food' &&
+      villager.carryingAmount > 0;
     if (carryBundleRef.current) {
-      carryBundleRef.current.visible = villager.carryingAmount > 0;
+      carryBundleRef.current.visible = villager.carryingAmount > 0 && !carryingFish;
+      if (carryBundleRef.current.visible && carryBundleMatRef.current) {
+        carryBundleMatRef.current.color.set(
+          villager.carryingResource
+            ? RESOURCE_BUNDLE_COLORS[villager.carryingResource]
+            : '#d97706'
+        );
+      }
+    }
+    if (fishCarryRef.current) {
+      fishCarryRef.current.visible = carryingFish;
     }
 
     // Sync 3D backpack (ຖົງຕິດຕົວ): worn on back while awake, set neatly upright outside campfire while sleeping!
@@ -741,7 +766,7 @@ const VillagerMesh: React.FC<{
       </Suspense>
 
       {isEating(villager) && <MealProps />}
-      {isFishing && <FishingRodFX phase={index * 1.7} />}
+      {isFishingNow && <FishingRodFX phase={index * 1.7} />}
 
       {sleeping && (
         <Html position={[0, 0.7, -0.9]} center distanceFactor={22}>
@@ -786,8 +811,24 @@ const VillagerMesh: React.FC<{
       {/* Carried Resource Bundle */}
       <mesh ref={carryBundleRef} position={[0, 0.5, 0.34]} visible={false} castShadow>
         <boxGeometry args={[0.2, 0.18, 0.2]} />
-        <meshStandardMaterial color={bundleColor} roughness={0.8} />
+        <meshStandardMaterial ref={carryBundleMatRef} color={bundleColor} roughness={0.8} />
       </mesh>
+
+      {/* Carried 3D Fish Basket when Fisher hauls freshly caught fish back to village storage */}
+      <group ref={fishCarryRef} position={[0, 0.44, 0.34]} visible={false}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.14, 0.11, 0.18, 8]} />
+          <meshStandardMaterial color="#b48347" roughness={0.92} flatShading />
+        </mesh>
+        <mesh position={[-0.04, 0.12, 0.02]} rotation={[0.35, 0.3, -0.3]} castShadow>
+          <capsuleGeometry args={[0.042, 0.16, 4, 6]} />
+          <meshStandardMaterial color="#38bdf8" metalness={0.35} roughness={0.35} flatShading />
+        </mesh>
+        <mesh position={[0.05, 0.11, -0.02]} rotation={[-0.25, -0.4, 0.35]} castShadow>
+          <capsuleGeometry args={[0.038, 0.14, 4, 6]} />
+          <meshStandardMaterial color="#e0f2fe" metalness={0.4} roughness={0.3} flatShading />
+        </mesh>
+      </group>
 
       {/* 3D Lao Bamboo Backpack (ຖົງຕິດຕົວ) worn on back while working/walking */}
       <ResourcePack3D

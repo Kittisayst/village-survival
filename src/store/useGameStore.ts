@@ -1,4 +1,8 @@
-import { firewoodCapacity } from '../data/firewood';
+import {
+  consumeHouseNightFuel,
+  firewoodCapacity,
+  HOUSE_FIREWOOD_CAPACITY,
+} from '../data/firewood';
 import { resourceCapacity } from '../data/storage';
 import {
   autoAssignHousing,
@@ -176,6 +180,9 @@ export interface GameState {
   consumeResource: (resource: ResourceType, amount: number) => number;
   depositMineStock: (buildingId: string, amount: number) => number;
   takeMineStock: (buildingId: string, amount: number) => number;
+  depositHouseFirewood: (buildingId: string, amount: number) => number;
+  burnHouseFirewoodForNight: (season: Season, blizzard: boolean, overdriveActive: boolean) => number;
+  clearHouseNightHeat: () => void;
   markNaturePriority: (nodeId: string) => void;
   setVillagerJob: (villagerId: string, job: JobType) => { ok: boolean; reason?: string };
   assignWorker: (
@@ -1083,6 +1090,77 @@ export const useGameStore = create<GameState>((set, get) => ({
       });
     }
     return taken;
+  },
+
+  depositHouseFirewood: (buildingId, amount) => {
+    if (amount <= 0) return 0;
+    const state = get();
+    const b = state.buildings.find(
+      (item) => item.id === buildingId && item.type === 'house' && item.isConstructed
+    );
+    if (!b) return 0;
+    const current = b.firewoodStock ?? 0;
+    const added = Math.max(0, Math.min(amount, HOUSE_FIREWOOD_CAPACITY - current));
+    if (added <= 0) return 0;
+
+    const nowDay = (state.year - 1) * 25 + state.day + state.timeOfDay;
+    const overdrive = state.bonfireOverdriveUntilDay > nowDay;
+    const isNightNow = state.timeOfDay >= 19 / 24 || state.timeOfDay < 6 / 24;
+    const stockedHouse: BuildingEntity = { ...b, firewoodStock: current + added };
+
+    // If brought home after nightfall and the hearth isn't lit yet, light it right away!
+    const updated =
+      isNightNow && !b.heatedTonight
+        ? {
+            ...stockedHouse,
+            ...consumeHouseNightFuel(
+              stockedHouse,
+              state.season,
+              state.activeNightEvent === 'blizzard',
+              overdrive
+            ),
+          }
+        : stockedHouse;
+
+    set({
+      buildings: state.buildings.map((item) => (item.id === buildingId ? updated : item)),
+    });
+    return added;
+  },
+
+  burnHouseFirewoodForNight: (season, blizzard, overdriveActive) => {
+    const state = get();
+    let coldOccupiedHouses = 0;
+    let changed = false;
+    const nextBuildings = state.buildings.map((b) => {
+      if (b.type !== 'house' || !b.isConstructed) return b;
+      const hasResidents = residentsOf(state.villagers, b.id).length > 0;
+      if (!hasResidents) {
+        if (b.heatedTonight) {
+          changed = true;
+          return { ...b, heatedTonight: false };
+        }
+        return b;
+      }
+      changed = true;
+      const next = consumeHouseNightFuel(b, season, blizzard, overdriveActive);
+      if (!next.heatedTonight) coldOccupiedHouses += 1;
+      return { ...b, ...next };
+    });
+    if (changed) {
+      set({ buildings: nextBuildings });
+    }
+    return coldOccupiedHouses;
+  },
+
+  clearHouseNightHeat: () => {
+    const state = get();
+    if (!state.buildings.some((b) => b.heatedTonight)) return;
+    set({
+      buildings: state.buildings.map((b) =>
+        b.heatedTonight ? { ...b, heatedTonight: false } : b
+      ),
+    });
   },
 
   markNaturePriority: (nodeId) => {
