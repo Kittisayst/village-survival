@@ -594,6 +594,27 @@ export const Inspector: React.FC = () => {
   const selectedNatureId = useUIStore((s) => s.selectedNatureId);
   const selectedVillagerId = useUIStore((s) => s.selectedVillagerId);
   const selectedEnemyId = useUIStore((s) => s.selectedEnemyId);
+
+  if (!selectedBuildingId && !selectedNatureId && !selectedVillagerId && !selectedEnemyId) {
+    return null;
+  }
+
+  return (
+    <InspectorContent
+      selectedBuildingId={selectedBuildingId}
+      selectedNatureId={selectedNatureId}
+      selectedVillagerId={selectedVillagerId}
+      selectedEnemyId={selectedEnemyId}
+    />
+  );
+};
+
+const InspectorContent: React.FC<{
+  selectedBuildingId: string | null;
+  selectedNatureId: string | null;
+  selectedVillagerId: string | null;
+  selectedEnemyId: string | null;
+}> = ({ selectedBuildingId, selectedNatureId, selectedVillagerId, selectedEnemyId }) => {
   const selectNature = useUIStore((s) => s.selectNature);
   const selectEnemy = useUIStore((s) => s.selectEnemy);
   const drawerClass = useDrawerClass();

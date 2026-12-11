@@ -7,7 +7,6 @@ import { VillagerPortrait } from './VillagerPortrait';
 /** Interactive event modal displayed when an expedition team arrives at its destination. */
 export const ExpeditionModal: React.FC = () => {
   const activeExpedition = useGameStore((s) => s.activeExpedition);
-  const villagers = useGameStore((s) => s.villagers);
   const setGameSpeed = useGameStore((s) => s.setGameSpeed);
   const [result, setResult] = useState<{
     outcome: 'triumph' | 'partial' | 'escape';
@@ -23,7 +22,9 @@ export const ExpeditionModal: React.FC = () => {
   if (activeExpedition.status !== 'event' && !result) return null;
 
   const site = siteById(activeExpedition.siteId);
-  const crew = villagers.filter((v) => activeExpedition.crewIds.includes(v.id));
+  const crew = useGameStore
+    .getState()
+    .villagers.filter((v) => activeExpedition.crewIds.includes(v.id));
 
   const strTotal = teamPowerForStat(crew, 'str');
   const agiTotal = teamPowerForStat(crew, 'agi');

@@ -1,5 +1,5 @@
 import { populationCap } from '../../data/housing';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Anvil,
@@ -251,20 +251,32 @@ const useVisibleResources = () => {
   const activeNightEvent = useGameStore((s) => s.activeNightEvent);
   const difficulty = useGameStore((s) => s.difficulty);
   const buildings = useGameStore((s) => s.buildings);
-  const villagers = useGameStore((s) => s.villagers);
-
-  const forecast = computeEconomyForecast({
-    resources,
-    villagers,
-    buildings,
-    season,
-    day,
-    activeNightEvent,
-    difficulty,
+  const villagerCount = useGameStore((s) => s.villagers.length);
+  // Compact signature that only changes when villager jobs/homes/expeditions change (never on 3Hz walk sync!)
+  const villagerEconomySig = useGameStore((s) => {
+    let sig = `${s.villagers.length}`;
+    for (const v of s.villagers) {
+      sig += `|${v.job}:${v.homeId ?? ''}:${v.onExpeditionId ? 1 : 0}`;
+    }
+    return sig;
   });
 
+  const forecast = useMemo(
+    () =>
+      computeEconomyForecast({
+        resources,
+        villagers: useGameStore.getState().villagers,
+        buildings,
+        season,
+        day,
+        activeNightEvent,
+        difficulty,
+      }),
+    [resources, buildings, season, day, activeNightEvent, difficulty, villagerEconomySig]
+  );
+
   const running = (type: ResourceType) =>
-    (type === 'food' && resources.food < foodForADay(villagers.length)) ||
+    (type === 'food' && resources.food < foodForADay(villagerCount)) ||
     (type === 'firewood' && season === 'winter' && resources.firewood < nightBurn(season));
 
   const runwayFor = (

@@ -35,6 +35,11 @@ function needIconColor(pct: number, lowColor = 'text-rose-500'): string {
 
 export const JobPanel: React.FC = () => {
   const isJobPanelOpen = useUIStore((s) => s.isJobPanelOpen);
+  if (!isJobPanelOpen) return null;
+  return <JobPanelContent />;
+};
+
+const JobPanelContent: React.FC = () => {
   const toggleJobPanel = useUIStore((s) => s.toggleJobPanel);
   const selectVillager = useUIStore((s) => s.selectVillager);
 
@@ -65,8 +70,6 @@ export const JobPanel: React.FC = () => {
     if (!sortBy) return base;
     return [...base].sort((a, b) => b[sortBy] - a[sortBy] || b.level - a.level);
   }, [villagers, effectiveTab, sortBy]);
-
-  if (!isJobPanelOpen) return null;
 
   const maxPopulation = populationCap(buildings);
   const headerTitle =

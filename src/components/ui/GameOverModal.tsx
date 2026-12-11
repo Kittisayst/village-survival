@@ -5,6 +5,11 @@ import { clearSave } from '../../engine/SaveSystem';
 
 export const GameOverModal: React.FC = () => {
   const gameStatus = useGameStore((s) => s.gameStatus);
+  if (gameStatus !== 'gameover' && gameStatus !== 'victory') return null;
+  return <GameOverModalContent gameStatus={gameStatus} />;
+};
+
+const GameOverModalContent: React.FC<{ gameStatus: 'gameover' | 'victory' }> = ({ gameStatus }) => {
   const gameOverReason = useGameStore((s) => s.gameOverReason);
   const year = useGameStore((s) => s.year);
   const day = useGameStore((s) => s.day);
@@ -13,8 +18,6 @@ export const GameOverModal: React.FC = () => {
   const altarCharged = useGameStore((s) => s.altarCharged);
   const initNewGame = useGameStore((s) => s.initNewGame);
   const continueEndlessMode = useGameStore((s) => s.continueEndlessMode);
-
-  if (gameStatus !== 'gameover' && gameStatus !== 'victory') return null;
 
   const isVictory = gameStatus === 'victory';
 

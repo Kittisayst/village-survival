@@ -455,6 +455,28 @@ const ResourcePack3D: React.FC<{
   </group>
 );
 
+const CARRY_BUNDLE_GEO = new THREE.BoxGeometry(0.2, 0.18, 0.2);
+const FISH_BASKET_GEO = new THREE.CylinderGeometry(0.14, 0.11, 0.18, 8);
+const FISH_BODY_A_GEO = new THREE.CapsuleGeometry(0.042, 0.16, 4, 6);
+const FISH_BODY_B_GEO = new THREE.CapsuleGeometry(0.038, 0.14, 4, 6);
+const FISH_BASKET_MAT = new THREE.MeshStandardMaterial({
+  color: '#b48347',
+  roughness: 0.92,
+  flatShading: true,
+});
+const FISH_BODY_A_MAT = new THREE.MeshStandardMaterial({
+  color: '#38bdf8',
+  metalness: 0.35,
+  roughness: 0.35,
+  flatShading: true,
+});
+const FISH_BODY_B_MAT = new THREE.MeshStandardMaterial({
+  color: '#e0f2fe',
+  metalness: 0.4,
+  roughness: 0.3,
+  flatShading: true,
+});
+
 const VillagerMesh: React.FC<{
   villager: VillagerEntity;
   index: number;
@@ -726,6 +748,8 @@ const VillagerMesh: React.FC<{
 
   const showHpBar = !home && (isInjured || isSelected);
   const hpPercent = Math.max(0, Math.min(100, (villager.hp / Math.max(1, villager.maxHp)) * 100));
+  const usesConstructionPack =
+    villager.job === 'laborer' || villager.job === 'builder' || (villager.pouchAmount ?? 0) > 0;
 
   return (
     <>
@@ -809,42 +833,54 @@ const VillagerMesh: React.FC<{
       )}
 
       {/* Carried Resource Bundle */}
-      <mesh ref={carryBundleRef} position={[0, 0.5, 0.34]} visible={false} castShadow>
-        <boxGeometry args={[0.2, 0.18, 0.2]} />
+      <mesh
+        ref={carryBundleRef}
+        geometry={CARRY_BUNDLE_GEO}
+        position={[0, 0.5, 0.34]}
+        visible={false}
+        castShadow
+      >
         <meshStandardMaterial ref={carryBundleMatRef} color={bundleColor} roughness={0.8} />
       </mesh>
 
-      {/* Carried 3D Fish Basket when Fisher hauls freshly caught fish back to village storage */}
-      <group ref={fishCarryRef} position={[0, 0.44, 0.34]} visible={false}>
-        <mesh castShadow>
-          <cylinderGeometry args={[0.14, 0.11, 0.18, 8]} />
-          <meshStandardMaterial color="#b48347" roughness={0.92} flatShading />
-        </mesh>
-        <mesh position={[-0.04, 0.12, 0.02]} rotation={[0.35, 0.3, -0.3]} castShadow>
-          <capsuleGeometry args={[0.042, 0.16, 4, 6]} />
-          <meshStandardMaterial color="#38bdf8" metalness={0.35} roughness={0.35} flatShading />
-        </mesh>
-        <mesh position={[0.05, 0.11, -0.02]} rotation={[-0.25, -0.4, 0.35]} castShadow>
-          <capsuleGeometry args={[0.038, 0.14, 4, 6]} />
-          <meshStandardMaterial color="#e0f2fe" metalness={0.4} roughness={0.3} flatShading />
-        </mesh>
-      </group>
+      {/* Carried 3D Fish Basket (mounted only for Fishers; shared GPU geometries & materials) */}
+      {villager.job === 'fisher' && (
+        <group ref={fishCarryRef} position={[0, 0.44, 0.34]} visible={false}>
+          <mesh geometry={FISH_BASKET_GEO} material={FISH_BASKET_MAT} castShadow />
+          <mesh
+            geometry={FISH_BODY_A_GEO}
+            material={FISH_BODY_A_MAT}
+            position={[-0.04, 0.12, 0.02]}
+            rotation={[0.35, 0.3, -0.3]}
+            castShadow
+          />
+          <mesh
+            geometry={FISH_BODY_B_GEO}
+            material={FISH_BODY_B_MAT}
+            position={[0.05, 0.11, -0.02]}
+            rotation={[-0.25, -0.4, 0.35]}
+            castShadow
+          />
+        </group>
+      )}
 
-      {/* 3D Lao Bamboo Backpack (ຖົງຕິດຕົວ) worn on back while working/walking */}
-      <ResourcePack3D
-        packRef={pouchRef}
-        contentsRef={pouchContentsRef}
-        position={[0, 0.36, -0.24]}
-        showStraps
-      />
-
-      {/* Same 3D Backpack set neatly upright on the ground outside the campfire while sleeping */}
-      <ResourcePack3D
-        packRef={groundPackRef}
-        contentsRef={groundContentsRef}
-        position={[0.38, 0.0, -0.82]}
-        showStraps={false}
-      />
+      {/* 3D Lao Bamboo Backpack (ຖົງຕິດຕົວ) — mounted only for laborers/builders who haul site pouches */}
+      {usesConstructionPack && (
+        <>
+          <ResourcePack3D
+            packRef={pouchRef}
+            contentsRef={pouchContentsRef}
+            position={[0, 0.36, -0.24]}
+            showStraps
+          />
+          <ResourcePack3D
+            packRef={groundPackRef}
+            contentsRef={groundContentsRef}
+            position={[0.38, 0.0, -0.82]}
+            showStraps={false}
+          />
+        </>
+      )}
 
       {/* Floating HP Bar & Info Tag */}
       {showHpBar && (

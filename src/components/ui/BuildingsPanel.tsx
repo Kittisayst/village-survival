@@ -23,6 +23,11 @@ function sortWeight(b: BuildingEntity): number {
 /** Quick-select list of all buildings in the village (especially handy at night when villagers crowd the campfire). */
 export const BuildingsPanel: React.FC = () => {
   const isOpen = useUIStore((s) => s.isBuildingsPanelOpen);
+  if (!isOpen) return null;
+  return <BuildingsPanelContent />;
+};
+
+const BuildingsPanelContent: React.FC = () => {
   const toggle = useUIStore((s) => s.toggleBuildingsPanel);
   const selectBuilding = useUIStore((s) => s.selectBuilding);
   const buildings = useGameStore((s) => s.buildings);
@@ -38,8 +43,6 @@ export const BuildingsPanel: React.FC = () => {
       ),
     [buildings]
   );
-
-  if (!isOpen) return null;
 
   return (
     <aside

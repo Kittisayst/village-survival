@@ -611,7 +611,19 @@ const AncientAltarMesh: React.FC<{ season: Season }> = React.memo(({ season }) =
   );
 });
 
+const FIREWOOD_RACK_GEO = new THREE.BoxGeometry(0.42, 0.03, 0.38);
+const FIREWOOD_RACK_MAT = new THREE.MeshStandardMaterial({ color: '#5c3a1e', roughness: 0.95 });
 const FIREWOOD_LOG_GEO = new THREE.BoxGeometry(0.11, 0.085, 0.34);
+const FIREWOOD_LOG_MAT_A = new THREE.MeshStandardMaterial({
+  color: '#9a4418',
+  roughness: 0.9,
+  flatShading: true,
+});
+const FIREWOOD_LOG_MAT_B = new THREE.MeshStandardMaterial({
+  color: '#c25920',
+  roughness: 0.9,
+  flatShading: true,
+});
 const SMOKE_PUFF_GEO = new THREE.SphereGeometry(0.14, 6, 5);
 const SMOKE_PUFF_MAT = new THREE.MeshBasicMaterial({
   color: '#e2e8f0',
@@ -673,24 +685,21 @@ const HouseHearthFX: React.FC<{
     <group>
       {/* Neat wooden firewood rack + visible stacked logs (0..6) beside the house */}
       <group position={[w * 0.44, 0, -d * 0.24]}>
-        <mesh position={[0, 0.015, 0]} receiveShadow>
-          <boxGeometry args={[0.42, 0.03, 0.38]} />
-          <meshStandardMaterial color="#5c3a1e" roughness={0.95} />
-        </mesh>
+        <mesh
+          geometry={FIREWOOD_RACK_GEO}
+          material={FIREWOOD_RACK_MAT}
+          position={[0, 0.015, 0]}
+          receiveShadow
+        />
         {slots.slice(0, stock).map(([lx, ly, lz], i) => (
           <mesh
             key={i}
             geometry={FIREWOOD_LOG_GEO}
+            material={i % 2 === 0 ? FIREWOOD_LOG_MAT_A : FIREWOOD_LOG_MAT_B}
             position={[lx, ly, lz]}
             castShadow
             receiveShadow
-          >
-            <meshStandardMaterial
-              color={i % 2 === 0 ? '#9a4418' : '#c25920'}
-              roughness={0.9}
-              flatShading
-            />
-          </mesh>
+          />
         ))}
       </group>
 

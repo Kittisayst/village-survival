@@ -10,7 +10,6 @@ export const VillageEventModal: React.FC = () => {
   const activeEvent = useGameStore((s) => s.activeVillageEvent);
   const canAfford = useGameStore((s) => s.canAfford);
   const setGameSpeed = useGameStore((s) => s.setGameSpeed);
-  const fullState = useGameStore();
   const [result, setResult] = useState<{
     icon: string;
     title: string;
@@ -23,6 +22,7 @@ export const VillageEventModal: React.FC = () => {
 
   const def = activeEvent ? getVillageEventById(activeEvent.eventId) : undefined;
   if (!def && !result) return null;
+  const snapshot = useGameStore.getState();
 
   const handleChoose = (choiceId: string) => {
     if (!def) return;
@@ -93,7 +93,7 @@ export const VillageEventModal: React.FC = () => {
               <div className="space-y-2">
                 {def.choices.map((c) => {
                   const affordOk = !c.cost || canAfford(c.cost);
-                  const customCheck = c.canChoose ? c.canChoose(fullState) : { ok: true };
+                  const customCheck = c.canChoose ? c.canChoose(snapshot) : { ok: true };
                   const enabled = affordOk && customCheck.ok;
                   const costLabel = c.cost
                     ? (Object.entries(c.cost) as Array<[ResourceType, number]>)
